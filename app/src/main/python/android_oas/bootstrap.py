@@ -159,6 +159,45 @@ def _install_image():
         setattr(parent,name,getattr(rpc,name))
     parent.rpc=rpc
 
+# rapidocr 3.10 的模型文件名：与桌面端 module/ocr/ppocr.py 用的是同一套 PP-OCRv6（多语种）。
+_RAPID_MODELS=(('Det','PP-OCRv6_det_small.onnx'),('Rec','PP-OCRv6_rec_small.onnx'),('Cls','ch_ppocr_mobile_v2.0_cls_mobile.onnx'))
+
+
+def _rapid_ocr_params():
+    # 模型一起打进快照的 rapidocr/models/，解压后是真实路径；不传路径 rapidocr 会去包里找，
+    # 而包在 imy/zip 里 onnxruntime 打不开。
+    params=dict({'Global.log_level':'error','Global.use_vertical_padding':False,
+                 'Det.limit_side_len':960,'Det.limit_type':'max','Det.box_thresh':0.4,'Det.unclip_ratio':1.6})
+    for section,filename in _RAPID_MODELS:
+        path=_root/'rapidocr'/'models'/filename
+        if path.is_file():params[f'{section}.model_path']=str(path)
+    return params
+
+
+def _build_ocr_client():
+    """RapidOCR + PP-OCRv6：桌面端 module/ocr/ppocr.py 的原样后端，日文/繁中/英文都能识别。
+
+    桌面走 zerorpc 子进程，这里直接在同进程构造；模型路径通过 params 注入，
+    避免 rapidocr 去 imy 包里读 .onnx（Java 侧 onnxruntime 只能打开真实文件）。
+    """
+    import sys as _sys
+    import rapidocr as _rapidocr
+    base=_rapidocr.RapidOCR
+    if not getattr(base,'_oasa_patched',False):
+        class _AndroidRapidOCR(base):
+            _oasa_patched=True
+            def __init__(self,config_path=None,params=None,**kwargs):
+                merged=_rapid_ocr_params()
+                if params:merged.update(params)
+                super().__init__(config_path=config_path,params=merged,**kwargs)
+        _rapidocr.RapidOCR=_AndroidRapidOCR
+        loaded=_sys.modules.get('module.ocr.ppocr')
+        if loaded is not None:loaded.RapidOCR=_AndroidRapidOCR
+        print('[OASA] OCR backend: rapidocr PP-OCRv6',flush=True)
+    from module.ocr.ppocr import TextSystem
+    return TextSystem()
+
+
 def _install_ocr():
     class _AndroidDeployConfig:
         OcrClientAddress='in-process'
@@ -174,8 +213,13 @@ def _install_ocr():
     instance=[]
     def get_ocr_client(*args,**kwargs):
         if not instance:
-            from ppocronnx.predict_system import TextSystem
-            instance.append(TextSystem(ort_providers=['CPUExecutionProvider']))
+            try:
+                instance.append(_build_ocr_client())
+            except Exception as error:
+                # Never break the engine over OCR: fall back to the old Chinese-only stack.
+                print(f'[OASA] rapidocr unavailable ({error}), falling back to ppocronnx',flush=True)
+                from ppocronnx.predict_system import TextSystem
+                instance.append(TextSystem(ort_providers=['CPUExecutionProvider']))
         return instance[0]
     _module('module.ocr.rpc',get_ocr_client=get_ocr_client,ensure_ocr_server_started=lambda:True,
             ensure_ocr_server_ready=lambda:True,shutdown_ocr_server=lambda **kwargs:False)

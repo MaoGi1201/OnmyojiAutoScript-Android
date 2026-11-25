@@ -29,10 +29,12 @@ for filename in ('LICENSE','LICENSE.txt','script.py','config/deploy.template.yam
     if (source/filename).is_file():entries[filename]=source/filename
 entries['dev_tools/assets_test.py']=source/'dev_tools/assets_test.py'
 site=source/'toolkit/Lib/site-packages'
-for package in ('ppocronnx','paho','onepush'):
+for package in ('ppocronnx','paho','onepush','rapidocr','omegaconf','colorlog'):
     for path in sorted((site/package).rglob('*')):
         if path.is_file() and path.suffix.lower() in allowed and '__pycache__' not in path.parts:
             entries[path.relative_to(site).as_posix()]=path
+# six ships as a single module (omegaconf / rapidocr depend on it).
+if (site/'six.py').is_file():entries['six.py']=site/'six.py'
 manifest=[]
 imports=set()
 with zipfile.ZipFile(destination/'oas-runtime.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
