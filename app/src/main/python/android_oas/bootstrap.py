@@ -13,6 +13,7 @@ import threading
 import time
 import types
 import traceback
+from typing import Any
 
 _root=None
 _host=None
@@ -29,6 +30,9 @@ _stop_event=threading.Event()
 _wakeup_event=threading.Event()
 _recent_logs=deque(maxlen=200)
 _RESERVED_PRESETS={'template','android-audit','Home','home'}
+# Tasks that cannot run in this shell: Hyakkiyakou is deferred upstream, Chess needs the
+# desktop minitouch/uiautomator2 stack.
+_DEFERRED_TASKS={'Hyakkiyakou','Chess'}
 
 class Cancelled(BaseException):
     pass
@@ -75,6 +79,11 @@ def initialize(root,host):
     _root=Path(str(root));os.chdir(_root);sys.path.insert(0,str(_root));sys.dont_write_bytecode=True
     os.environ.setdefault('OPENBLAS_NUM_THREADS','2');os.environ.setdefault('OMP_NUM_THREADS','2')
     time.sleep=sleep
+    # Every saved preset must agree with this device's package name before any
+    # Config() is built; audits and the scheduler reload them independently.
+    for preset in sorted((_root/'config').glob('*.json')):
+        _sanitize_device_json(preset)
+    _install_adbutils_stub()
     _install_image()
     _install_ocr()
     from android_oas.device import install
@@ -136,7 +145,7 @@ def _install_image():
     from module.exception import ScriptError
     source=(_root/'module/image/rpc.py').read_text(encoding='utf-8-sig')
     node=next(node for node in ast.parse(source).body if isinstance(node,ast.ClassDef) and node.name=='ImageClient')
-    namespace=dict(np=np,pickle=pickle,ScriptError=ScriptError,__name__='module.image.rpc')
+    namespace=dict(np=np,pickle=pickle,ScriptError=ScriptError,Any=Any,__name__='module.image.rpc')
     exec(compile(ast.Module(body=[node],type_ignores=[]),str(_root/'module/image/rpc.py'),'exec'),namespace)
     class LocalImageClient(namespace['ImageClient']):
         def __init__(self):
@@ -181,6 +190,70 @@ def _validate_preset_name(name):
         raise ValueError('名称只能包含中英文、数字、空格、下划线或连字符')
     return clean
 
+def _install_adbutils_stub():
+    """Some upstream tasks reach adbutils at module level through desktop method code.
+
+    Only AdbError is actually used on paths that stay reachable on Android; anything
+    that would really talk to adb raises so it fails loudly instead of silently.
+    """
+    if 'adbutils' in sys.modules:
+        return
+    package=types.ModuleType('adbutils')
+    errors=types.ModuleType('adbutils.errors')
+    class AdbError(Exception):
+        pass
+    AdbError.__module__='adbutils.errors'
+    errors.AdbError=AdbError
+    def _unavailable(*args,**kwargs):
+        raise AdbError('adbutils is not available on Android; use the Shizuku bridge')
+    package.errors=errors
+    package.AdbError=AdbError
+    package.adb=types.SimpleNamespace(device=_unavailable)
+    # method/utils.py and connection.py import the whole client surface even though
+    # Android never uses these classes.
+    for _name in ('AdbClient','AdbDevice','ForwardItem','ReverseItem','_AdbStreamConnection'):
+        setattr(package,_name,type(_name,(),{}))
+    package.AdbTimeout=type('AdbTimeout',(Exception,),{})
+    sys.modules['adbutils']=package
+    sys.modules['adbutils.errors']=errors
+    # module.device.method.minitouch also imports uiautomator2 at module level.
+    if 'uiautomator2' not in sys.modules:
+        u2=types.ModuleType('uiautomator2')
+        u2._Service=type('_Service',(),{})
+        u2.connect=_unavailable
+        u2.Device=type('Device',(),{})
+        sys.modules['uiautomator2']=u2
+
+
+def _sanitize_device_json(path):
+    """Rewrite desktop-only device values that this OAS build's enum rejects.
+
+    Must run before Config() is constructed: validation happens in ConfigModel.__init__,
+    so a saved desktop package name would abort before _normalize_android_device runs.
+    """
+    try:
+        if not path.is_file():
+            return
+        saved=json.loads(path.read_text(encoding='utf-8-sig'))
+        device=saved.get('script',{}).get('device',{})
+        if not isinstance(device,dict):
+            return
+        changed=False
+        if device.get('control_method')=='ADB':
+            device['control_method']='adb';changed=True
+        if device.get('screenshot_method') not in ('ADB','window_background','ldopengl','nemu_ipc'):
+            device['screenshot_method']='ADB';changed=True
+        host_package=str(_host.gamePackage()) if _host is not None else ''
+        if host_package and device.get('package_name')!=host_package:
+            device['package_name']=host_package;changed=True
+        if changed:
+            path.write_text(json.dumps(saved,ensure_ascii=False,indent=2),encoding='utf-8')
+            # Visible in logcat: the audit and the scheduler both reload from disk.
+            print(f'[OASA] sanitized {path.name} package_name={device.get("package_name")}',flush=True)
+    except Exception:
+        pass
+
+
 def _normalize_android_device(settings):
     # Platform selectors do not describe a desktop emulator on a phone.
     settings.model.script.device.control_method='adb'
@@ -195,17 +268,7 @@ def config():
     global _config,_config_name
     if _config is None:
         from module.config.config import Config
-        path=_root/'config'/f'{_config_name}.json'
-        if path.is_file():
-            saved=json.loads(path.read_text(encoding='utf-8-sig'))
-            device=saved.get('script',{}).get('device',{})
-            changed=False
-            if device.get('control_method')=='ADB':
-                device['control_method']='adb';changed=True
-            if device.get('screenshot_method') not in ('ADB','window_background','ldopengl','nemu_ipc'):
-                device['screenshot_method']='ADB';changed=True
-            if changed:
-                path.write_text(json.dumps(saved,ensure_ascii=False,indent=2),encoding='utf-8')
+        _sanitize_device_json(_root/'config'/f'{_config_name}.json')
         _config=_normalize_android_device(Config(_config_name))
     return _config
 
@@ -368,7 +431,9 @@ def catalog():
     result=[]
     for name in names:
         key=next((key for key in type(settings.model).model_fields if type(settings.model).type(key)==name),None)
-        deferred=name=='Hyakkiyakou'
+        # Hyakkiyakou is deferred upstream; Chess depends on the desktop minitouch /
+        # uiautomator2 stack that cannot load on Android.
+        deferred=name in _DEFERRED_TASKS
         result.append(dict(id=name,label=translations.get(name,name)+('（暂缓）' if deferred else ''),configKey=key,runnable=not deferred,deferred=deferred))
     for name,key in (('GlobalGame','global_game'),('Script','script')):
         result.append(dict(id=name,label=translations.get(name,name),configKey=key,runnable=False))
@@ -461,7 +526,12 @@ def task_config(name):
     return json.dumps(dict(value=value,schema=schema),ensure_ascii=False)
 
 def form_cases():
-    from tasks.CustomTask.config import CustomTask,TASK_TYPES
+    # tasks.CustomTask only exists in some OAS forks (the upstream custom-task
+    # builder). A source tree without it simply has no custom-task form.
+    try:
+        from tasks.CustomTask.config import CustomTask,TASK_TYPES
+    except Exception:
+        return json.dumps([],ensure_ascii=False)
     model=CustomTask()
     for task in TASK_TYPES:model.add(task)
     definition=json.loads(task_config('CustomTask'));definition['value']=model.model_dump(mode='json')
@@ -782,7 +852,10 @@ def run(name,host=None):
 
 def scheduled_plan():
     with _config_lock:
-        settings=config();settings.reload();settings.update_scheduler()
+        settings=config()
+        # reload() re-validates from disk, so the file must be corrected first.
+        _sanitize_device_json(_root/'config'/f'{settings.config_name}.json')
+        settings.reload();settings.update_scheduler()
         allowed={entry['id'] for entry in json.loads(catalog()) if entry['runnable']}
         pending=[task for task in settings.pending_task if task.command in allowed]
         pending.sort(key=lambda t:(0 if t.command=='Restart' else 1,t.next_run))
@@ -891,7 +964,52 @@ def validate_task_config(name,data):
     model=getattr(config().model,entry['configKey'])
     return type(model).model_validate(json.loads(str(data))).model_dump_json()
 
-def equal_config(left,right):return json.loads(str(left))==json.loads(str(right))
+def _subset_equal(original,normalized):
+    """Every key of the original must survive unchanged; extra defaults are allowed.
+
+    OAS fills newly added pydantic fields (preset_enable, continuous_battle…) on
+    validation, so a strict equality would flag an untouched config as edited.
+    """
+    if isinstance(original,dict) and isinstance(normalized,dict):
+        return all(key in normalized and _subset_equal(value,normalized[key]) for key,value in original.items())
+    if isinstance(original,list) and isinstance(normalized,list):
+        return len(original)==len(normalized) and all(_subset_equal(a,b) for a,b in zip(original,normalized))
+    return original==normalized
+
+
+def _first_diff(original,normalized,path=''):
+    if isinstance(original,dict) and isinstance(normalized,dict):
+        for key,value in original.items():
+            if key not in normalized:return f'{path}.{key} (missing)'
+            found=_first_diff(value,normalized[key],f'{path}.{key}')
+            if found:return found
+        return ''
+    if isinstance(original,list) and isinstance(normalized,list):
+        if len(original)!=len(normalized):return f'{path} (len {len(original)}!={len(normalized)})'
+        for index,(a,b) in enumerate(zip(original,normalized)):
+            found=_first_diff(a,b,f'{path}[{index}]')
+            if found:return found
+        return ''
+    return '' if original==normalized else f'{path} ({original!r}!={normalized!r})'
+
+
+def equal_config(left,right):
+    try:
+        original=json.loads(str(left));normalized=json.loads(str(right))
+    except Exception:
+        try:
+            import ast as _ast
+            original=_ast.literal_eval(str(left));normalized=_ast.literal_eval(str(right))
+        except Exception:
+            return False
+    if _subset_equal(original,normalized):
+        return True
+    try:
+        from module.logger import logger
+        logger.warning('[OASA] config form diff at '+_first_diff(original,normalized))
+    except Exception:
+        pass
+    return False
 
 def audit():
     import socket

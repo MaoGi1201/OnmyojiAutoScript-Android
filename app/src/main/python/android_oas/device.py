@@ -31,7 +31,7 @@ def install(root,host,check):
     importlib.import_module('module.device.method')
     namespace=dict(vars(utils))
     namespace.update(dict(__name__='module.device.control',time=time,np=np,Timer=Timer,cached_property=cached_property,logger=logger,IS_WINDOWS=False))
-    for name in ('Minitouch','Adb','Scrcpy','Window','Platform','Screenshot','AppControl'):
+    for name in ('Minitouch','Adb','Scrcpy','Window','WindowWin32','Platform','Screenshot','AppControl','DroidCast','NemuIpc','Uiautomator2'):
         namespace[name]=type(name,(),{})
     def original_class(filename,name):
         parsed=ast.parse((root/filename).read_text(encoding='utf-8-sig'))
@@ -39,7 +39,16 @@ def install(root,host,check):
         exec(compile(ast.Module(body=[node],type_ignores=[]),str(root/filename),'exec'),namespace)
         return namespace[name]
     Control=original_class('module/device/control.py','Control')
+    # Screenshot / AppControl are real device-layer mixins: the placeholders above only
+    # exist so Control's method-layer bases resolve. Without the real Screenshot mixin
+    # image_frame_stale / reset_image_batch_cache disappear and every task fails.
+    original_class('module/device/screenshot.py','Screenshot')
+    original_class('module/device/app_control.py','AppControl')
     namespace.update(dict(deque=deque,datetime=datetime,get_server_next_update=get_server_next_update))
+    # device.py resolves control_method/screenshot_method through env.enum_value; the AST
+    # extraction only copies the class body, so its module-level imports must be supplied.
+    from module.device.env import enum_value,is_desktop_mode,IS_WINDOWS
+    namespace.update(dict(enum_value=enum_value,is_desktop_mode=is_desktop_mode,IS_WINDOWS=IS_WINDOWS))
     namespace.update(vars(exception))
     namespace['__name__']='module.device.device'
     OriginalDevice=original_class('module/device/device.py','Device')
@@ -73,6 +82,10 @@ def install(root,host,check):
             self._last_screenshot=0;self._screenshot_seconds=.3;self.screenshot_interval_set()
             self.is_mumu_family=False;self.is_nox_family=False;self.is_bluestacks_family=False
             self.is_network_device=False;self.is_over_http=False
+            self.image_frame_expires_at=0.0
+        # The desktop Platform class is never built on Android; OAS reads this flag to
+        # decide between window and adb controls.
+        is_desktop=False
         def screenshot(self):
             check();self.stuck_record_check()
             time.sleep(max(0,self._last_screenshot+self._screenshot_seconds-time.monotonic()))
@@ -93,7 +106,9 @@ def install(root,host,check):
                 self.image=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB)
             from module.image.rpc import get_image_client
             entry=get_image_client().register_frame(self.image,self.config.config_name)
-            self.image_frame_id=entry['frame_id'];self.reset_image_batch_cache(self.image_frame_id)
+            self.image_frame_id=entry['frame_id']
+            self.image_frame_expires_at=time.monotonic()+float(entry.get('expire_seconds',30.0))
+            self.reset_image_batch_cache(self.image_frame_id)
             try:self.screenshot_deque.append((int(time.time()*1000),self.image.copy()))
             except Exception:pass
             return self.image
