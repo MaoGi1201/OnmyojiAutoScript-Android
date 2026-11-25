@@ -23,8 +23,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun OasAppScreen(controller: OasController) {
     var destination by rememberSaveable { mutableIntStateOf(0) }
-    var showWorkspace by rememberSaveable { mutableStateOf(false) }
-    var homeTab by rememberSaveable { mutableIntStateOf(0) }
+    var homeTab by rememberSaveable { mutableIntStateOf(1) }
     var workspaceTask by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deviceSheet by rememberSaveable { mutableStateOf(false) }
@@ -59,8 +58,10 @@ fun OasAppScreen(controller: OasController) {
             if(editing != null) {
                 TaskEditor(controller, editing!!, onBack = { editing = null })
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                // Match OASX primary_navigation_shell breakpoint: 80 + 170 + 16 + 360 = 626dp.
-                val wide = maxWidth >= 626.dp
+                // Navigation rail keeps the OASX 626dp breakpoint (80 + 170 + 16 + 360).
+                val railWide = maxWidth >= 626.dp
+                // Three-column workbench needs OASX 0.3.25's 900dp; below that it uses page tabs.
+                val workbenchWide = maxWidth >= 900.dp
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     topBar = {
@@ -82,10 +83,10 @@ fun OasAppScreen(controller: OasController) {
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                         )
                     },
-                    bottomBar = { if(!wide) AppBottomNavigation(destination) { destination = it } }
+                    bottomBar = { if(!railWide) AppBottomNavigation(destination) { destination = it } }
                 ) { padding ->
                     Row(Modifier.fillMaxSize().padding(padding)) {
-                        if(wide) {
+                        if(railWide) {
                             AppNavigationRail(destination) { destination = it }
                             VerticalDivider()
                         }
@@ -93,9 +94,7 @@ fun OasAppScreen(controller: OasController) {
                             when(destination) {
                                 0 -> HomeWorkbench(
                                     controller = controller,
-                                    wide = wide,
-                                    showWorkspace = showWorkspace,
-                                    onShowWorkspace = { showWorkspace = it },
+                                    wide = workbenchWide,
                                     tab = homeTab,
                                     onTab = { homeTab = it; workspaceTask = null },
                                     activeTask = workspaceTask,

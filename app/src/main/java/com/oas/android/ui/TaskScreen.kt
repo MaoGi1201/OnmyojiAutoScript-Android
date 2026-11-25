@@ -3,16 +3,20 @@
 package com.oas.android.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -20,11 +24,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oas.android.R
 import java.time.Instant
 import java.time.LocalDate
@@ -35,45 +41,89 @@ import java.time.format.DateTimeFormatter
 
 private enum class OverviewBucket { RUNNING, PENDING, WAITING }
 
+/**
+ * OASX `_PanelToolbar`: a teal "view" chip, the count text and a 28dp refresh square.
+ * The task list has no search field upstream — search lives in the catalog only.
+ */
 @Composable
-fun TaskStatusPanel(controller: OasController, onEdit: (String) -> Unit, onDevice: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun OasxPanelToolbar(
+    label: String,
+    countText: String,
+    onRefresh: (() -> Unit)? = null
+) {
+    val teal = oasxTeal()
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+            color = oasxTealDim(),
+            border = BorderStroke(1.dp, teal.copy(alpha = 0.45f))
+        ) {
+            Box(Modifier.height(OasDesignTokens.Size.chip + 2.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = teal)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            countText,
+            fontSize = 12.sp,
+            color = oasxText3(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if(onRefresh != null) {
+            Surface(
+                onClick = onRefresh,
+                modifier = Modifier.size(OasDesignTokens.Size.iconButton),
+                shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+                color = oasxSurface2(),
+                border = BorderStroke(1.dp, oasxBorder())
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Refresh, "刷新", modifier = Modifier.size(16.dp), tint = oasxText2())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TaskStatusPanel(controller: OasController, onEdit: (String) -> Unit, onDevice: () -> Unit, dayIndex: Int = 0) {
     var editingTimeFor by remember { mutableStateOf<TaskItem?>(null) }
 
-    val enabled = remember(controller.tasks, query, controller.active) {
+    val enabled = remember(controller.tasks, controller.active, dayIndex) {
+        val today = LocalDate.now()
         val list = controller.tasks
-            .filter { it.enabled && it.runnable && (query.isBlank() || it.title.contains(query.trim(), true) || it.id.contains(query.trim(), true)) }
+            .filter { it.enabled && it.runnable && dashboardDayIndex(it, today) == dayIndex }
         list.sortedWith(compareBy<TaskItem> { bucketPriority(bucketOf(it)) }.thenBy { it.nextRun })
     }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("搜索任务") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = if(query.isNotEmpty()) {
-                { IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "清除搜索") } }
-            } else null,
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp)
+        OasxPanelToolbar(
+            label = "任务",
+            countText = "共 ${enabled.size} 项",
+            onRefresh = { controller.refresh() }
         )
-        Spacer(Modifier.height(12.dp))
         if(!controller.connected || !controller.environmentReady) {
-            DeviceReadinessCard(controller, onDevice)
-            Spacer(Modifier.height(10.dp))
+            Box(Modifier.padding(horizontal = 12.dp)) { DeviceReadinessCard(controller, onDevice) }
+            Spacer(Modifier.height(8.dp))
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
             if(enabled.isEmpty()) {
                 item {
-                    EmptyPanel("暂无已启用任务", "在任务页勾选加入计划")
+                    EmptyPanel("暂无已启用任务", "在总览页勾选加入计划")
                 }
             } else {
-                items(enabled, key = { it.id }) { task ->
+                itemsIndexed(enabled, key = { _, task -> task.id }) { index, task ->
                     TaskStatusRow(
                         task = task,
+                        // OASX marks the head of the queue as the row that will run next.
+                        selected = index == 0,
                         locked = task.running || task.id in controller.pending || controller.bulkMode != "none",
+                        onToggleEnabled = { controller.setEnabled(task, !task.enabled) },
                         onQuickRun = { controller.quickRun(task) },
                         onQuickWait = { controller.quickWait(task) },
                         onEditTask = { onEdit(task.id) },
@@ -97,66 +147,115 @@ fun TaskStatusPanel(controller: OasController, onEdit: (String) -> Unit, onDevic
     }
 }
 
+/**
+ * OASX `_TaskRowTile`: a 44dp single line with a 15dp enable circle, a 44dp HH:mm column,
+ * the task name, and four 13dp glyphs (type, run, wait, params).
+ *
+ * The selection bar used to be an inline 2dp box; upstream lays it over the left inset
+ * with a Stack so the row content does not shift by 10px when it becomes selected.
+ */
 @Composable
 private fun TaskStatusRow(
     task: TaskItem,
+    selected: Boolean,
     locked: Boolean,
+    onToggleEnabled: () -> Unit,
     onQuickRun: () -> Unit,
     onQuickWait: () -> Unit,
     onEditTask: () -> Unit,
     onClickTime: () -> Unit
 ) {
     val bucket = bucketOf(task)
-    val scheme = MaterialTheme.colorScheme
-    val background = when(bucket) {
-        OverviewBucket.RUNNING -> scheme.tertiaryContainer.copy(alpha = 0.24f)
-        OverviewBucket.PENDING -> scheme.secondaryContainer.copy(alpha = 0.20f)
-        OverviewBucket.WAITING -> scheme.surfaceContainerHigh
-    }
-    val borderColor = when(bucket) {
-        OverviewBucket.RUNNING -> OasDesignTokens.StatusColors.Running.copy(alpha = 0.28f)
-        OverviewBucket.PENDING -> OasDesignTokens.StatusColors.Pending.copy(alpha = 0.30f)
-        OverviewBucket.WAITING -> scheme.outlineVariant.copy(alpha = 0.70f)
-    }
-    val (iconRes, iconTint) = when(bucket) {
-        OverviewBucket.RUNNING -> R.drawable.ic_oasx_flash_on to OasDesignTokens.StatusColors.Running
-        OverviewBucket.PENDING -> R.drawable.ic_oasx_layers to OasDesignTokens.StatusColors.Pending
-        OverviewBucket.WAITING -> R.drawable.ic_oasx_schedule to OasDesignTokens.StatusColors.Waiting
-    }
+    val teal = oasxTeal()
     val canSchedule = task.schedulable && !locked
+    val typeIconRes = when(bucket) {
+        OverviewBucket.RUNNING -> R.drawable.ic_oasx_flash_on
+        OverviewBucket.PENDING -> R.drawable.ic_oasx_layers
+        OverviewBucket.WAITING -> R.drawable.ic_oasx_schedule
+    }
+    val typeColor = when(bucket) {
+        OverviewBucket.RUNNING -> oasxStateGreen()
+        OverviewBucket.PENDING -> oasxStateYellow()
+        OverviewBucket.WAITING -> oasxText3()
+    }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = background,
-        border = BorderStroke(1.dp, borderColor)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 3.dp)
+            .height(OasDesignTokens.Size.row)
+            .clip(RoundedCornerShape(OasDesignTokens.Radius.menu))
+            .background(if(selected) oasxSelectedBg() else androidx.compose.ui.graphics.Color.Transparent)
+            .border(
+                1.dp,
+                if(selected) oasxSelectedBorder() else androidx.compose.ui.graphics.Color.Transparent,
+                RoundedCornerShape(OasDesignTokens.Radius.menu)
+            ),
+        contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.fillMaxSize().padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(iconRes), null, modifier = Modifier.size(22.dp), tint = iconTint)
+            // 15dp glyph padded to a 25dp hit area — the icon alone is too small to tap.
+            Box(
+                Modifier.size(25.dp).clickable(enabled = !locked, onClick = onToggleEnabled),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(if(task.enabled) R.drawable.ic_oasx_check_circle else R.drawable.ic_oasx_unchecked),
+                    if(task.enabled) "禁用 ${task.title}" else "启用 ${task.title}",
+                    modifier = Modifier.size(15.dp),
+                    tint = if(locked) oasxStateGreen() else teal
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(task.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val timeLabel = formatOasxNextRun(task.nextRun)
-                if(timeLabel.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        timeLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if(!locked) scheme.primary else scheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(enabled = canSchedule, onClick = onClickTime)
-                    )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                formatOasxClockOnly(task.nextRun).ifBlank { "--:--" },
+                fontSize = 12.sp,
+                color = oasxText3(),
+                maxLines = 1,
+                modifier = Modifier
+                    .width(44.dp)
+                    .clickable(enabled = canSchedule, onClick = onClickTime)
+            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    task.title,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if(locked) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = oasxStateGreen().copy(alpha = 0.12f),
+                        modifier = Modifier.padding(start = 6.dp)
+                    ) {
+                        Box(Modifier.padding(horizontal = 6.dp, vertical = 1.dp)) {
+                            Text("运行中", fontSize = 10.5.sp, color = oasxStateGreen())
+                        }
+                    }
                 }
             }
-            TaskActionButtons(
-                canQuickSchedule = canSchedule,
-                onQuickRun = onQuickRun,
-                onQuickWait = onQuickWait,
-                onOpenParams = onEditTask
+            Spacer(Modifier.width(6.dp))
+            // Unfilled type glyph, then the three 26dp quick-action squares.
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                Icon(painterResource(typeIconRes), null, modifier = Modifier.size(13.dp), tint = typeColor)
+            }
+            RowActionIcon(R.drawable.ic_oasx_flash_on, "立即运行", canSchedule, onQuickRun)
+            RowActionIcon(R.drawable.ic_oasx_schedule, "置为等待", canSchedule, onQuickWait)
+            RowActionIcon(R.drawable.ic_oasx_tune, "打开任务参数", true, onEditTask)
+        }
+        if(selected) {
+            Box(
+                Modifier
+                    .padding(start = 4.dp)
+                    .width(2.dp)
+                    .height(18.dp)
+                    .background(teal, RoundedCornerShape(2.dp))
             )
         }
     }
@@ -165,56 +264,43 @@ private fun TaskStatusRow(
 @Composable
 fun TaskScreen(controller: OasController, onEdit: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("全部任务") }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var filterMenu by remember { mutableStateOf(false) }
 
-    val filters = listOf("全部任务", "已启用", "未启用")
-    val visible = controller.tasks.filter { it.groupId.isNotEmpty() && !it.deferred }.filter {
-        (when(filter) { "已启用" -> it.enabled; "未启用" -> !it.enabled; else -> true }) &&
-            (query.isBlank() || it.title.contains(query.trim(), true) || it.id.contains(query.trim(), true))
+    val catalog = controller.tasks.filter { it.groupId.isNotEmpty() && !it.deferred }
+    val enabledCount = catalog.count { it.enabled }
+    val visible = catalog.filter {
+        query.isBlank() || it.title.contains(query.trim(), true) || it.id.contains(query.trim(), true)
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("搜索任务") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = if(query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "清除搜索") } }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp)
+        OasxPanelToolbar(
+            label = "总览",
+            countText = "共 ${catalog.size} 项 · 已启用 $enabledCount",
+            onRefresh = { controller.refresh() }
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(32.dp),
+            placeholder = { Text("搜索任务", fontSize = 12.5.sp, color = oasxText3()) },
+            leadingIcon = {
+                Icon(Icons.Default.Search, null, Modifier.size(16.dp), tint = oasxText3())
+            },
+            trailingIcon = if(query.isNotEmpty()) {
+                { Icon(Icons.Default.Close, "清除搜索", Modifier.size(16.dp).clickable { query = "" }, tint = oasxText3()) }
+            } else null,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.5.sp),
+            shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = oasxSurface2(),
+                unfocusedContainerColor = oasxSurface2(),
+                focusedBorderColor = oasxBorder(),
+                unfocusedBorderColor = oasxBorder()
             )
-            Box {
-                IconButton(onClick = { filterMenu = true }) {
-                    Icon(
-                        painterResource(R.drawable.ic_oasx_filter_list),
-                        "筛选任务",
-                        tint = if(filter != "全部任务") MaterialTheme.colorScheme.primary else LocalContentColor.current
-                    )
-                }
-                DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
-                    filters.forEach { value ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    value,
-                                    fontWeight = if(value == filter) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if(value == filter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            onClick = { filter = value; filterMenu = false }
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        )
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
             if(controller.loading && controller.tasks.isEmpty()) item { LoadingPanel("正在载入完整任务…") }
             if(controller.error.isNotBlank()) item { ErrorPanel(controller.error, controller::refresh) }
 
@@ -250,91 +336,126 @@ private fun CatalogSectionCard(
     onEdit: (String) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if(expanded) scheme.surfaceContainerLowest else scheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !forceExpanded, onClick = onToggleExpand)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !forceExpanded, onClick = onToggleExpand)
+                .padding(horizontal = 4.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(if(expanded) R.drawable.ic_oasx_expand_less else R.drawable.ic_oasx_expand_more),
+                null,
+                modifier = Modifier.size(15.dp),
+                tint = scheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(2.dp))
+            Text(
+                category,
+                fontSize = 11.5.sp,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(tasks.size.toString(), fontSize = 11.5.sp, color = scheme.onSurfaceVariant)
+        }
+        if(expanded) {
+            // OASX renders the catalog as a two-column grid of 32dp chips.
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(category, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(tasks.size.toString(), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    painterResource(if(expanded) R.drawable.ic_oasx_expand_less else R.drawable.ic_oasx_expand_more),
-                    null,
-                    modifier = Modifier.size(22.dp),
-                    tint = scheme.onSurfaceVariant
-                )
-            }
-            if(expanded) {
-                tasks.forEachIndexed { index, task ->
-                    if(index > 0) {
-                        HorizontalDivider(
-                            Modifier.padding(horizontal = 12.dp),
-                            thickness = 0.5.dp,
-                            color = scheme.outlineVariant.copy(alpha = 0.6f)
-                        )
-                    } else {
-                        HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant.copy(alpha = 0.6f))
+                tasks.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        pair.forEach { task ->
+                            CatalogTaskChip(task, controller, onEdit, Modifier.weight(1f))
+                        }
+                        if(pair.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    CatalogTaskRow(task, controller, onEdit)
                 }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** 目录里的 32dp 任务 chip：勾选 + 名称 + 立即执行 / 延后，整格点开参数。 */
+@Composable
+private fun CatalogTaskChip(
+    task: TaskItem,
+    controller: OasController,
+    onEdit: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val teal = oasxTeal()
+    val isPending = task.id in controller.pending
+    val locked = task.running || isPending || controller.bulkMode != "none"
+    val canQuick = task.runnable && task.schedulable && !task.deferred && !locked && task.enabled
+    val highlighted = task.enabled && !task.deferred
+
+    Surface(
+        onClick = { if(!task.deferred) onEdit(task.id) },
+        modifier = modifier.height(32.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = if(highlighted) teal.copy(alpha = 0.10f) else scheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if(highlighted) teal.copy(alpha = 0.30f) else scheme.outlineVariant.copy(alpha = 0.55f)
+        )
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if(task.schedulable && !task.deferred) {
+                if(isPending) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.5.dp)
+                } else {
+                    Icon(
+                        painterResource(if(task.enabled) R.drawable.ic_oasx_check_circle else R.drawable.ic_oasx_unchecked),
+                        if(task.enabled) "禁用 ${task.title}" else "启用 ${task.title}",
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clickable(enabled = !locked) { controller.setEnabled(task, !task.enabled) },
+                        tint = if(task.enabled) teal else scheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Box(Modifier.size(13.dp))
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                task.title,
+                fontSize = 12.sp,
+                color = if(highlighted) scheme.onSurface else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if(!task.deferred) {
+                ChipIcon(R.drawable.ic_oasx_flash_on, canQuick, if(canQuick) "立即运行" else "任务未启用") { controller.quickRun(task) }
+                ChipIcon(R.drawable.ic_oasx_schedule, canQuick, if(canQuick) "置为等待" else "任务未启用") { controller.quickWait(task) }
             }
         }
     }
 }
 
 @Composable
-private fun CatalogTaskRow(task: TaskItem, controller: OasController, onEdit: (String) -> Unit) {
-    val isPending = task.id in controller.pending
-    val locked = task.running || isPending || controller.bulkMode != "none"
-    val canQuickSchedule = task.runnable && task.schedulable && !task.deferred && !locked
+private fun ChipIcon(iconRes: Int, enabled: Boolean, label: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !task.deferred) { onEdit(task.id) }
-            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        Modifier.size(26.dp).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        if(task.schedulable && !task.deferred) {
-            if(isPending) {
-                CircularProgressIndicator(Modifier.size(22.dp).padding(2.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    painterResource(if(task.enabled) R.drawable.ic_oasx_check_circle else R.drawable.ic_oasx_unchecked),
-                    if(task.enabled) "禁用 ${task.title}" else "启用 ${task.title}",
-                    modifier = Modifier.size(22.dp).clickable(enabled = !locked) { controller.setEnabled(task, !task.enabled) },
-                    tint = if(task.enabled) scheme.onSurface else scheme.onSurfaceVariant
-                )
-            }
-        } else {
-            Icon(
-                if(task.deferred) Icons.Default.Info else if(!task.runnable) Icons.Default.Settings else Icons.Default.PlayArrow,
-                null,
-                modifier = Modifier.size(22.dp),
-                tint = scheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if(!task.deferred) {
-            TaskActionButtons(
-                canQuickSchedule = canQuickSchedule,
-                onQuickRun = { controller.quickRun(task) },
-                onQuickWait = { controller.quickWait(task) },
-                onOpenParams = { onEdit(task.id) }
-            )
-        }
+        Icon(
+            painterResource(iconRes),
+            label,
+            modifier = Modifier.size(13.dp),
+            tint = if(enabled) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.30f)
+        )
     }
 }
 
@@ -346,14 +467,29 @@ private fun TaskActionButtons(
     onOpenParams: () -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onQuickRun, enabled = canQuickSchedule, modifier = Modifier.size(36.dp)) {
-            Icon(painterResource(R.drawable.ic_oasx_flash_on), "立即运行", modifier = Modifier.size(20.dp))
-        }
-        IconButton(onClick = onQuickWait, enabled = canQuickSchedule, modifier = Modifier.size(36.dp)) {
-            Icon(painterResource(R.drawable.ic_oasx_schedule), "置为等待", modifier = Modifier.size(20.dp))
-        }
-        IconButton(onClick = onOpenParams, modifier = Modifier.size(36.dp)) {
-            Icon(painterResource(R.drawable.ic_oasx_tune), "打开任务参数", modifier = Modifier.size(20.dp))
+        RowActionIcon(R.drawable.ic_oasx_flash_on, "立即运行", canQuickSchedule, onQuickRun)
+        RowActionIcon(R.drawable.ic_oasx_schedule, "置为等待", canQuickSchedule, onQuickWait)
+        RowActionIcon(R.drawable.ic_oasx_tune, "打开任务参数", true, onOpenParams)
+    }
+}
+
+/** 26dp 圆角方块快捷键，对齐 OASX _RowIconButton(filled: true)：surface2 底 + 13dp 图标。 */
+@Composable
+private fun RowActionIcon(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.padding(start = 3.dp).size(26.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = oasxSurface2()
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(iconRes),
+                label,
+                modifier = Modifier.size(13.dp),
+                tint = if(enabled) oasxText3() else oasxText3().copy(alpha = 0.30f)
+            )
         }
     }
 }
@@ -396,7 +532,8 @@ private fun bucketPriority(bucket: OverviewBucket): Int = when(bucket) {
 
 fun formatOasxClockOnly(value: String): String {
     val dt = parseOasxDateTime(value) ?: return ""
-    return dt.format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+    // OASX shows HH:mm in list rows and preset previews; seconds only add noise there.
+    return dt.format(DateTimeFormatter.ofPattern("HH:mm"))
 }
 
 private fun formatOasxNextRun(value: String): String {

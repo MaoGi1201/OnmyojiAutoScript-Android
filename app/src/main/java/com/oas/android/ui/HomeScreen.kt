@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oas.android.R
 import org.json.JSONObject
 
@@ -56,12 +58,20 @@ private enum class ScriptStateFilter(val label: String) {
     ALL("全部"), RUNNING("运行中"), STOPPED("已停止"), ABNORMAL("异常")
 }
 
+/** 工作台页签：顺序按 OASX 0.3.25，共 总览 / 任务 / 日志 / 统计 四页。 */
+enum class ScreenPage(val label: String) {
+    OVERVIEW("总览"), TASKS("任务"), LOGS("日志"), STATS("统计");
+
+    companion object {
+        fun of(index: Int): ScreenPage = entries[index.coerceIn(0, entries.size - 1)]
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeWorkbench(
     controller: OasController,
     wide: Boolean,
-    showWorkspace: Boolean,
-    onShowWorkspace: (Boolean) -> Unit,
     tab: Int,
     onTab: (Int) -> Unit,
     activeTask: String?,
@@ -69,56 +79,112 @@ fun HomeWorkbench(
     onDevice: () -> Unit,
     onEdit: (String) -> Unit
 ) {
-    BackHandler(enabled = !wide && showWorkspace && activeTask == null) { onShowWorkspace(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var showAdd by rememberSaveable { mutableStateOf(false) }
+    var addSource by remember { mutableStateOf<String?>(null) }
 
-    Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if(wide) {
-            Box(Modifier.width(240.dp).fillMaxHeight()) {
-                ConfigCollectionPanel(
-                    controller = controller,
-                    activeHighlight = true,
-                    onOpenWorkspace = { onShowWorkspace(true) },
-                    onDevice = onDevice,
-                    onEdit = onEdit
-                )
-            }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                ActiveConfigPanel(
-                    controller = controller,
-                    tab = tab,
-                    onTab = onTab,
-                    activeTask = activeTask,
-                    onCloseTask = onCloseTask,
-                    onBackToScripts = null,
-                    onDevice = onDevice,
-                    onEdit = onEdit
-                )
-            }
-        } else if(!showWorkspace) {
-            ConfigCollectionPanel(
+    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        HomeHeader(
+            controller = controller,
+            onOpenAll = { showAll = true },
+            onAdd = { addSource = null; showAdd = true },
+            onDuplicate = { source -> addSource = source; showAdd = true },
+            onDevice = onDevice,
+            onEdit = onEdit
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(8.dp))
+        if(activeTask != null) {
+            OasxTaskParameterPanel(
                 controller = controller,
-                activeHighlight = false,
-                onOpenWorkspace = { onShowWorkspace(true) },
-                onDevice = onDevice,
-                onEdit = onEdit
+                id = activeTask,
+                onBack = onCloseTask,
+                showTopTitleBar = true
             )
+        } else if(wide) {
+            Row(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.weight(10f).fillMaxHeight()) { OverviewColumn(controller, onDevice, onEdit) }
+                Box(Modifier.weight(11f).fillMaxHeight()) { TasksColumn(controller, onEdit, onDevice) }
+                Box(Modifier.weight(10f).fillMaxHeight()) { SideColumn(controller) }
+            }
         } else {
-            ActiveConfigPanel(
-                controller = controller,
-                tab = tab,
-                onTab = onTab,
-                activeTask = activeTask,
-                onCloseTask = onCloseTask,
-                onBackToScripts = { onCloseTask(); onShowWorkspace(false) },
-                onDevice = onDevice,
-                onEdit = onEdit
-            )
+            MobilePageTabs(tab, onTab)
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when(ScreenPage.of(tab)) {
+                    ScreenPage.OVERVIEW -> OverviewColumn(controller, onDevice, onEdit)
+                    ScreenPage.TASKS -> TasksColumn(controller, onEdit, onDevice)
+                    ScreenPage.LOGS -> LogCenterPanel(controller)
+                    ScreenPage.STATS -> OasxPanel(Modifier.fillMaxSize()) { StatisticsPanel(controller) }
+                }
+            }
+        }
+    }
+
+    if(showAll) {
+        AllConfigsSheet(
+            controller = controller,
+            onDismiss = { showAll = false },
+            onOpenWorkspace = { showAll = false },
+            onDevice = onDevice,
+            onEdit = onEdit
+        )
+    }
+    if(showAdd) {
+        AddPresetDialog(
+            suggestedName = controller.suggestPresetName(),
+            existingPresets = controller.presets.map { it.name },
+            initialSource = addSource,
+            onPickJson = { callback -> controller.onPickJsonFile?.invoke(callback) },
+            onDismiss = { showAdd = false; addSource = null },
+            onConfirm = { name, source, importJson ->
+                showAdd = false
+                addSource = null
+                controller.createPreset(name, source, importJson) { onTab(ScreenPage.TASKS.ordinal) }
+            }
+        )
+    }
+}
+
+/** 窄屏页签行：OASX 0.3.25 手机端为四等宽块，默认落在「任务」。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MobilePageTabs(tab: Int, onTab: (Int) -> Unit) {
+    val current = ScreenPage.of(tab)
+    val teal = oasxTeal()
+    val order = listOf(ScreenPage.TASKS, ScreenPage.OVERVIEW, ScreenPage.LOGS, ScreenPage.STATS)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        order.forEach { page ->
+            val selected = page == current
+            Surface(
+                onClick = { onTab(page.ordinal) },
+                modifier = Modifier.weight(1f).height(OasDesignTokens.Size.accountTab),
+                shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+                color = if(selected) oasxTealDim() else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    1.dp,
+                    if(selected) teal.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        page.label,
+                        fontSize = 13.sp,
+                        fontWeight = if(selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if(selected) teal else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ConfigCollectionPanel(
+internal fun ConfigCollectionPanel(
     controller: OasController,
     activeHighlight: Boolean,
     onOpenWorkspace: () -> Unit,
@@ -362,16 +428,17 @@ private fun ConfigCollectionPanel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddPresetDialog(
+internal fun AddPresetDialog(
     suggestedName: String,
     existingPresets: List<String>,
     onPickJson: ((String, String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, source: String?, importJson: String?) -> Unit
+    onConfirm: (name: String, source: String?, importJson: String?) -> Unit,
+    initialSource: String? = null
 ) {
     var name by remember { mutableStateOf(suggestedName) }
     val templateChoices = remember(existingPresets) { listOf("__template__" to "默认模板 (template)") + existingPresets.map { it to it } }
-    var selectedSource by remember { mutableStateOf("__template__") }
+    var selectedSource by remember { mutableStateOf(initialSource ?: "__template__") }
     var expandedDropdown by remember { mutableStateOf(false) }
     var pickedFileName by remember { mutableStateOf<String?>(null) }
     var importedJson by remember { mutableStateOf("") }
@@ -456,7 +523,7 @@ private fun AddPresetDialog(
 }
 
 @Composable
-private fun RenamePresetDialog(
+internal fun RenamePresetDialog(
     oldName: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
@@ -494,87 +561,308 @@ private fun TaskPreviewRow(iconRes: Int, tint: Color, text: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 总览列（窄屏总览页 / 宽屏左栏）：配置卡 + 任务目录，结构与 OASX _OverviewColumn 一致。 */
 @Composable
-private fun ActiveConfigPanel(
-    controller: OasController,
-    tab: Int,
-    onTab: (Int) -> Unit,
-    activeTask: String?,
-    onCloseTask: () -> Unit,
-    onBackToScripts: (() -> Unit)?,
-    onDevice: () -> Unit,
-    onEdit: (String) -> Unit
-) {
+internal fun OverviewColumn(controller: OasController, onDevice: () -> Unit, onEdit: (String) -> Unit) {
+    // Today's totals feed the config card strip; only refetch when the config changed.
+    LaunchedEffect(controller.activePreset) {
+        val current = controller.statsDay
+        if(current == null || current.scriptName != controller.activePreset) {
+            controller.loadStats(java.time.LocalDate.now().toString())
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ActiveConfigCard(controller, onDevice, onEdit)
+        OasxPanel(Modifier.weight(1f).fillMaxWidth()) {
+            TaskScreen(controller, onEdit)
+        }
+    }
+}
+
+/** 配置卡（OASX _CurrentConfigCard，152dp）：名称与启停 / 下一个任务 / 今日三项统计。 */
+@Composable
+private fun ActiveConfigCard(controller: OasController, onDevice: () -> Unit, onEdit: (String) -> Unit) {
     val hasBulkTasks = controller.tasks.any { it.enabled && it.runnable && it.schedulable }
     val bulkIdle = controller.bulkMode == "none"
+    val runningTask = controller.tasks.firstOrNull { it.running }
+    val nextTask = controller.tasks
+        .filter { it.enabled && it.runnable && !it.running }
+        .minByOrNull { it.nextRun }
+    val nextText = when {
+        runningTask != null -> runningTask.title
+        nextTask != null -> listOf(formatOasxClockOnly(nextTask.nextRun), nextTask.title)
+            .filter { it.isNotBlank() }.joinToString(" ")
+        else -> ""
+    }
+    val stats = controller.statsDay
+    val teal = oasxTeal()
+    // Green while the device chain is healthy, amber when Shizuku or the engine is missing.
+    val deviceHealthy = controller.connected && controller.environmentReady
 
-    OasCard(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if(onBackToScripts != null) {
-                    IconButton(onClick = onBackToScripts, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "脚本列表")
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(152.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.card),
+        color = oasxCard(),
+        border = BorderStroke(1.dp, oasxBorder())
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                // Row 1: name + rename pencil, device link, bulk actions, start/stop.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clickable { onEdit("Script") }
+                            .padding(vertical = 2.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            controller.activePreset.ifBlank { "未选择配置" },
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Default.Edit, "重命名", modifier = Modifier.size(13.dp), tint = oasxText3())
                     }
+                    Spacer(Modifier.width(8.dp))
+                    ConfigSquareButton(
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.ic_oasx_devices),
+                                "设备与游戏",
+                                Modifier.size(15.dp),
+                                tint = if(deviceHealthy) teal else oasxStateYellow()
+                            )
+                        },
+                        linked = deviceHealthy,
+                        onClick = onDevice
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    ConfigSquareButton(
+                        icon = { BulkQuickGlyph(R.drawable.ic_oasx_flash_on, bulkIdle && hasBulkTasks) },
+                        loading = controller.bulkMode == "runNow",
+                        enabled = bulkIdle && hasBulkTasks,
+                        onClick = { controller.bulkQuickSchedule(true) }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    ConfigSquareButton(
+                        icon = { BulkQuickGlyph(R.drawable.ic_oasx_schedule, bulkIdle && hasBulkTasks) },
+                        loading = controller.bulkMode == "waitNow",
+                        enabled = bulkIdle && hasBulkTasks,
+                        onClick = { controller.bulkQuickSchedule(false) }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ConfigActionButton(
+                        label = if(controller.active) "停止配置" else "启动配置",
+                        filled = true,
+                        danger = controller.active,
+                        onClick = { toggleScriptPower(controller, onDevice) }
+                    )
                 }
-                Text(controller.activePreset, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                BulkQuickButton(
-                    iconRes = R.drawable.ic_oasx_flash_on,
-                    tooltip = "全部立即运行",
-                    loading = controller.bulkMode == "runNow",
-                    enabled = bulkIdle && hasBulkTasks,
-                    onClick = { controller.bulkQuickSchedule(true) }
-                )
-                BulkQuickButton(
-                    iconRes = R.drawable.ic_oasx_schedule,
-                    tooltip = "全部置为等待",
-                    loading = controller.bulkMode == "waitNow",
-                    enabled = bulkIdle && hasBulkTasks,
-                    onClick = { controller.bulkQuickSchedule(false) }
-                )
-                Spacer(Modifier.width(6.dp))
-                ConfigStateBadge(controller, onDevice)
-                Spacer(Modifier.width(4.dp))
-                IconButton(
-                    onClick = { toggleScriptPower(controller, onDevice) },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_oasx_power),
-                        if(controller.active) "停止脚本" else "启动脚本",
-                        tint = if(controller.active) OasDesignTokens.StatusColors.Running else LocalContentColor.current
+                Spacer(Modifier.height(8.dp))
+                // Row 2: running task or the next scheduled one, plus the schedule editor.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if(runningTask != null) "当前" else "下一个",
+                        fontSize = 12.sp,
+                        color = if(runningTask != null) oasxStateGreen() else oasxText3()
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        nextText.ifBlank { "没有已排期任务" },
+                        fontSize = 12.5.sp,
+                        fontWeight = if(runningTask != null) FontWeight.Medium else FontWeight.Normal,
+                        color = if(nextText.isBlank()) oasxText3() else if(runningTask != null) MaterialTheme.colorScheme.onSurface else oasxText2(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ConfigActionButton(
+                        label = "调整计划",
+                        filled = false,
+                        onClick = { onEdit("Script") }
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val safeTab = tab.coerceIn(0, 4)
-                listOf("总览", "任务", "日志", "统计", "收益").forEachIndexed { index, label ->
-                    FilterChip(
-                        selected = safeTab == index,
-                        onClick = { onTab(index) },
-                        label = { Text(label) },
-                        leadingIcon = null
-                    )
+            HorizontalDivider(color = oasxBorder())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ConfigStatCell("今日运行", stats?.let { formatStatsDuration(it.totalRuntimeSeconds) } ?: "--", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(26.dp).background(oasxBorder()))
+                ConfigStatCell("任务次数", stats?.totalTaskRunCount?.toString() ?: "--", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(26.dp).background(oasxBorder()))
+                ConfigStatCell("战斗场次", stats?.totalBattleCount?.toString() ?: "--", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** OASX `_RunButton` / `_PillButton`: both are 78×30 so the two rows' right edges line up. */
+@Composable
+private fun ConfigActionButton(label: String, filled: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+    val teal = oasxTeal()
+    val fill = when {
+        !filled -> androidx.compose.ui.graphics.Color.Transparent
+        danger -> oasxRed()
+        else -> teal
+    }
+    val stroke = when {
+        !filled -> oasxBorder()
+        danger -> oasxRed()
+        else -> teal
+    }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(78.dp).height(30.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = fill,
+        border = BorderStroke(1.dp, stroke)
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                fontSize = 12.5.sp,
+                fontWeight = if(filled) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    !filled -> oasxText2()
+                    danger -> androidx.compose.ui.graphics.Color.White
+                    else -> androidx.compose.ui.graphics.Color.White
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** 28×28 square used by the device link and the two bulk actions. */
+@Composable
+private fun ConfigSquareButton(
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    linked: Boolean = false
+) {
+    val teal = oasxTeal()
+    Surface(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = Modifier.size(OasDesignTokens.Size.iconButton),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = if(linked) oasxTealDim() else oasxSurface2(),
+        border = BorderStroke(1.dp, if(linked) teal.copy(alpha = 0.5f) else oasxBorder())
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if(loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = teal)
+            else icon()
+        }
+    }
+}
+
+/** OASX `_DoubleIcon`: two offset copies of the glyph to read as "all". */
+@Composable
+private fun BulkQuickGlyph(iconRes: Int, enabled: Boolean) {
+    val tint = if(enabled) oasxTeal() else oasxText3()
+    Box(Modifier.size(20.dp, 18.dp)) {
+        Icon(
+            painterResource(iconRes),
+            null,
+            modifier = Modifier.align(Alignment.BottomStart).size(13.dp),
+            tint = tint.copy(alpha = 0.5f)
+        )
+        Icon(painterResource(iconRes), null, modifier = Modifier.align(Alignment.TopEnd).size(14.dp), tint = tint)
+    }
+}
+
+@Composable
+private fun ConfigStatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            label,
+            fontSize = 10.5.sp,
+            color = oasxText3(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            value,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // Tabular figures keep the three cells from jittering as numbers change.
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+        )
+    }
+}
+
+/** 任务列（窄屏任务页 / 宽屏中栏）：日期分布 + 今日调度队列，结构与 OASX _TasksColumn 一致。 */
+@Composable
+internal fun TasksColumn(controller: OasController, onEdit: (String) -> Unit, onDevice: () -> Unit) {
+    var dayIndex by rememberSaveable { mutableIntStateOf(0) }
+    val schedulable = remember(controller.tasks) {
+        controller.tasks.filter { it.enabled && it.runnable }
+    }
+
+    Column(
+        Modifier.fillMaxSize().fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        DateDistributionCard(schedulable, dayIndex) { dayIndex = it }
+        OasxPanel(Modifier.weight(1f).fillMaxWidth()) {
+            TaskStatusPanel(controller, onEdit, onDevice, dayIndex)
+        }
+    }
+}
+
+/** 队列面板工具栏已并入 OasxPanelToolbar（TaskScreen.kt），此函数保留空位说明以免误引用。 */
+
+/** 宽屏右栏：日志 / 统计 二选一。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SideColumn(controller: OasController) {
+    var sub by rememberSaveable { mutableIntStateOf(0) }
+    val labels = listOf("日志", "统计")
+
+    OasCard(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                labels.forEachIndexed { index, label ->
+                    val selected = sub == index
+                    Surface(
+                        onClick = { sub = index },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if(selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if(selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if(activeTask != null) {
-                    OasxTaskParameterPanel(
-                        controller = controller,
-                        id = activeTask,
-                        onBack = onCloseTask,
-                        showTopTitleBar = false
-                    )
-                } else {
-                    when(tab.coerceIn(0, 4)) {
-                        0 -> TaskStatusPanel(controller, onEdit, onDevice)
-                        1 -> TaskScreen(controller, onEdit)
-                        2 -> LogCenterPanel(controller)
-                        3 -> StatisticsPanel(controller)
-                        else -> IncomePanel(controller)
-                    }
+                when(sub) {
+                    0 -> LogCenterPanel(controller)
+                    else -> OasxPanel(Modifier.fillMaxSize()) { StatisticsPanel(controller) }
                 }
             }
         }
@@ -589,31 +877,10 @@ private fun BulkQuickButton(iconRes: Int, tooltip: String, loading: Boolean, ena
     }
 }
 
-@Composable
-private fun ConfigStateBadge(controller: OasController, onDevice: () -> Unit) {
-    val color = when {
-        controller.active -> OasDesignTokens.StatusColors.Running
-        !controller.connected -> OasDesignTokens.StatusColors.AbnormalAccent
-        !controller.environmentReady -> OasDesignTokens.StatusColors.Pending
-        else -> OasDesignTokens.StatusColors.Stopped
-    }
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .clickable(onClick = onDevice),
-        contentAlignment = Alignment.Center
-    ) {
-        if(controller.active || !controller.connected) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(color))
-        } else {
-            Icon(painterResource(R.drawable.ic_oasx_donut), "设备状态", modifier = Modifier.size(18.dp), tint = color)
-        }
-    }
-}
+// ConfigStateBadge retired: the config card now carries the same information through the
+// device-link square (teal when healthy, amber when Shizuku/engine is missing).
 
-private fun toggleScriptPower(controller: OasController, onDevice: () -> Unit) {
+internal fun toggleScriptPower(controller: OasController, onDevice: () -> Unit) {
     if(controller.active) {
         controller.stop()
     } else if(!controller.connected || !controller.environmentReady) {
@@ -670,76 +937,66 @@ private fun LogCenterPanel(controller: OasController) {
     val selectedError = controller.selectedError
     val showTextActions = logTab == 0 || selectedError != null
 
+    OasxPanel(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow {
-                listOf("信息", "错误").forEachIndexed { index, label ->
-                    SegmentedButton(
-                        selected = logTab == index,
-                        onClick = { logTab = index },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        icon = {},
-                        label = { Text(label) }
-                    )
-                }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("信息", "错误").forEachIndexed { index, label ->
+                LogTabChip(label = label, selected = logTab == index, onClick = { logTab = index })
+                Spacer(Modifier.width(6.dp))
             }
             Spacer(Modifier.weight(1f))
             if(showTextActions) {
-                IconButton(onClick = { wrapLines = !wrapLines }, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_oasx_wrap_text),
-                        "自动换行",
-                        modifier = Modifier.size(20.dp),
-                        tint = if(wrapLines) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                LogIconButton(
+                    iconRes = R.drawable.ic_oasx_wrap_text,
+                    tooltip = "自动换行",
+                    active = wrapLines,
+                    onClick = { wrapLines = !wrapLines }
+                )
             }
             if(logTab == 0) {
-                IconButton(onClick = { autoScroll = !autoScroll }, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_oasx_auto_scroll),
-                        "自动滚动",
-                        modifier = Modifier.size(20.dp),
-                        tint = if(autoScroll) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                LogIconButton(
+                    iconRes = R.drawable.ic_oasx_auto_scroll,
+                    tooltip = "自动滚动",
+                    active = autoScroll,
+                    onClick = { autoScroll = !autoScroll }
+                )
             } else if(selectedError == null) {
-                IconButton(onClick = controller::refreshErrorLogs, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Refresh, "刷新错误日志", modifier = Modifier.size(20.dp))
-                }
+                LogIconButton(
+                    iconRes = R.drawable.ic_oasx_upload,
+                    tooltip = "刷新错误日志",
+                    active = false,
+                    onClick = controller::refreshErrorLogs
+                )
             }
             if(showTextActions) {
-                IconButton(
+                LogIconButton(
+                    iconRes = R.drawable.ic_oasx_copy,
+                    tooltip = "复制日志",
+                    active = false,
                     onClick = {
                         val text = if(logTab == 0) infoLines.joinToString("\n") else selectedError?.logText.orEmpty()
                         val manager = context.getSystemService(ClipboardManager::class.java)
                         manager?.setPrimaryClip(ClipData.newPlainText("OASA Log", text))
                         controller.notify("已复制日志")
-                    },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_oasx_copy), "复制日志", modifier = Modifier.size(20.dp))
-                }
+                    }
+                )
             }
-            IconButton(
+            LogIconButton(
+                iconRes = R.drawable.ic_oasx_delete,
+                tooltip = if(logTab == 0) "清空日志" else "删除报错记录",
+                active = false,
+                enabled = if(logTab == 0) infoLines.isNotEmpty() else controller.errorLogs.isNotEmpty(),
                 onClick = {
                     if(logTab == 0) controller.clearLogs()
                     else if(selectedError != null) controller.deleteErrorLog(selectedError.item.id)
                     else controller.deleteErrorLog(null)
-                },
-                enabled = if(logTab == 0) infoLines.isNotEmpty() else controller.errorLogs.isNotEmpty(),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(painterResource(R.drawable.ic_oasx_delete), if(logTab == 0) "清空日志" else "删除报错记录", modifier = Modifier.size(20.dp))
-            }
+                }
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-        ) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
             if(logTab == 0) {
                 if(infoLines.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -773,9 +1030,64 @@ private fun LogCenterPanel(controller: OasController) {
             }
         }
     }
+    }
 
     previewImagePath?.let { path ->
         ErrorImagePreviewDialog(path = path, onDismiss = { previewImagePath = null })
+    }
+}
+
+/** OASX `_LogTabChip`: a 26dp pill, teal-tinted when it is the active segment. */
+@Composable
+private fun LogTabChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val teal = oasxTeal()
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.height(OasDesignTokens.Size.chip),
+        shape = RoundedCornerShape(999.dp),
+        color = if(selected) oasxTealDim() else Color.Transparent,
+        border = BorderStroke(1.dp, if(selected) teal.copy(alpha = 0.45f) else oasxBorder())
+    ) {
+        Box(Modifier.padding(horizontal = 12.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                fontSize = 11.5.sp,
+                fontWeight = if(selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if(selected) teal else oasxText2()
+            )
+        }
+    }
+}
+
+/** OASX `_LogIconButton`: 28dp square, surface2 fill, 1px border, 15dp glyph. */
+@Composable
+private fun LogIconButton(
+    iconRes: Int,
+    tooltip: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.padding(start = 6.dp).size(OasDesignTokens.Size.iconButton),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = oasxSurface2(),
+        border = BorderStroke(1.dp, oasxBorder())
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(iconRes),
+                tooltip,
+                modifier = Modifier.size(15.dp),
+                tint = when {
+                    !enabled -> oasxText3().copy(alpha = 0.4f)
+                    active -> oasxTeal()
+                    else -> oasxText2()
+                }
+            )
+        }
     }
 }
 

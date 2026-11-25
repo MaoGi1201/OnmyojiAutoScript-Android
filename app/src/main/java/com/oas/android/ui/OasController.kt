@@ -82,7 +82,7 @@ class OasController(private val activity: Activity) {
     var mode by mutableStateOf(preferences.getBoolean("primaryMode", session.primaryMode)); private set
     var dpi by mutableIntStateOf(preferences.getInt("dpi", 240)); private set
     var appearance by mutableStateOf(preferences.getString("appearance", "system") ?: "system"); private set
-    var gamePackage by mutableStateOf(preferences.getString("package", detectPackage()) ?: detectPackage()); private set
+    var gamePackage by mutableStateOf(savedPackage()); private set
     var activePreset by mutableStateOf(preferences.getString("activePreset", "android") ?: "android"); private set
     var presets by mutableStateOf<List<PresetItem>>(emptyList()); private set
     var presetBusy by mutableStateOf(false); private set
@@ -92,6 +92,8 @@ class OasController(private val activity: Activity) {
     var statsDates by mutableStateOf<List<String>>(emptyList()); private set
     var statsSelectedDate by mutableStateOf(""); private set
     var statsDay by mutableStateOf<StatsDayData?>(null); private set
+    /** Previous day, drawn as the comparison track under today's hours. */
+    var statsCompareDay by mutableStateOf<StatsDayData?>(null); private set
     var statsLoading by mutableStateOf(false); private set
     var statsError by mutableStateOf(""); private set
     var incomeDates by mutableStateOf<List<String>>(emptyList()); private set
@@ -448,55 +450,71 @@ class OasController(private val activity: Activity) {
                     dates.isNotEmpty() -> dates.first()
                     else -> today
                 }
-                val snap = JSONObject(mod.callAttr("stats_day", chosen, scriptName).toString())
-                val tasksObj = snap.optJSONObject("tasks") ?: JSONObject()
-                val taskList = mutableListOf<StatsTaskSummary>()
-                val keys = tasksObj.keys()
-                while(keys.hasNext()) {
-                    val key = keys.next()
-                    val t = tasksObj.getJSONObject(key)
-                    val tb = t.optJSONObject("battle")
-                    val runsArr = t.optJSONArray("runs") ?: JSONArray()
-                    val runs = (0 until runsArr.length()).map { idx ->
-                        val r = runsArr.getJSONObject(idx)
-                        val rb = r.optJSONObject("battle")
-                        StatsTaskRun(
-                            startTime = r.optString("start_time", ""),
-                            endTime = r.optString("end_time", ""),
-                            durationSeconds = r.optDouble("duration_seconds", 0.0),
-                            battleCount = rb?.optInt("count", 0) ?: 0,
-                            battleAvgDurationSeconds = rb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0
-                        )
-                    }
-                    taskList.add(
-                        StatsTaskSummary(
-                            taskName = key,
-                            runCount = t.optInt("run_count", 0),
-                            totalDurationSeconds = t.optDouble("total_duration_seconds", 0.0),
-                            battleCount = tb?.optInt("count", 0) ?: 0,
-                            battleAvgDurationSeconds = tb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0,
-                            runs = runs
-                        )
-                    )
+                val dayData = readStatsDay(mod, chosen, scriptName)
+                // The hour track draws the previous day underneath today's for comparison;
+                // a missing previous day simply hides that track.
+                val previousDate = runCatching {
+                    java.time.LocalDate.parse(chosen).minusDays(1).toString()
+                }.getOrNull()
+                val previousDay = previousDate?.let { date ->
+                    runCatching { readStatsDay(mod, date, scriptName) }
+                        .getOrNull()
+                        ?.takeIf { it.totalRuntimeSeconds > 0.0 || it.tasks.isNotEmpty() }
                 }
-                val dayData = StatsDayData(
-                    scriptName = snap.optString("script_name", scriptName),
-                    date = snap.optString("date", chosen),
-                    totalRuntimeSeconds = snap.optDouble("total_runtime_seconds", 0.0),
-                    totalTaskRunCount = snap.optInt("total_task_run_count", 0),
-                    totalBattleCount = snap.optInt("total_battle_count", 0),
-                    tasks = taskList
-                )
                 ui {
                     statsDates = if(chosen in dates) dates else (listOf(chosen) + dates).distinct()
                     statsSelectedDate = chosen
                     statsDay = dayData
+                    statsCompareDay = previousDay
                     statsLoading = false
                 }
             } catch(problem: Throwable) {
                 ui { statsError = problem.message ?: "统计加载失败"; statsLoading = false }
             }
         }
+    }
+
+    /** Reads one `/stats` day snapshot; shared by the selected day and its comparison day. */
+    private fun readStatsDay(mod: com.chaquo.python.PyObject, date: String, scriptName: String): StatsDayData {
+        val snap = JSONObject(mod.callAttr("stats_day", date, scriptName).toString())
+        val tasksObj = snap.optJSONObject("tasks") ?: JSONObject()
+        val taskList = mutableListOf<StatsTaskSummary>()
+        val keys = tasksObj.keys()
+        while(keys.hasNext()) {
+            val key = keys.next()
+            val t = tasksObj.getJSONObject(key)
+            val tb = t.optJSONObject("battle")
+            val runsArr = t.optJSONArray("runs") ?: JSONArray()
+            val runs = (0 until runsArr.length()).map { idx ->
+                val r = runsArr.getJSONObject(idx)
+                val rb = r.optJSONObject("battle")
+                StatsTaskRun(
+                    startTime = r.optString("start_time", ""),
+                    endTime = r.optString("end_time", ""),
+                    durationSeconds = r.optDouble("duration_seconds", 0.0),
+                    battleCount = rb?.optInt("count", 0) ?: 0,
+                    battleAvgDurationSeconds = rb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0
+                )
+            }
+            taskList.add(
+                StatsTaskSummary(
+                    taskName = key,
+                    runCount = t.optInt("run_count", 0),
+                    totalDurationSeconds = t.optDouble("total_duration_seconds", 0.0),
+                    battleCount = tb?.optInt("count", 0) ?: 0,
+                    battleAvgDurationSeconds = tb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0,
+                    runs = runs
+                )
+            )
+        }
+        return StatsDayData(
+            scriptName = snap.optString("script_name", scriptName),
+            date = snap.optString("date", date),
+            totalRuntimeSeconds = snap.optDouble("total_runtime_seconds", 0.0),
+            totalTaskRunCount = snap.optInt("total_task_run_count", 0),
+            totalBattleCount = snap.optInt("total_battle_count", 0),
+            tasks = taskList
+        )
     }
     fun loadIncome(targetDate: String? = null, days: Int = incomeHistoryDays) {
         if(incomeLoading) return
@@ -781,9 +799,19 @@ class OasController(private val activity: Activity) {
         try { val info = activity.packageManager.getApplicationInfo(pkg, 0); pkg to activity.packageManager.getApplicationLabel(info).toString() }
         catch(_: Exception) { null }
     }
-    private fun detectPackage(): String = candidates.firstOrNull { try { activity.packageManager.getApplicationInfo(it, 0); true } catch(_: Exception) { false } } ?: candidates[0]
+    private fun isInstalled(pkg: String): Boolean = try {
+        activity.packageManager.getApplicationInfo(pkg, 0); true
+    } catch(_: Exception) { false }
+    /** Keeps a saved package only while it is still installed; OAS rejects names outside its own enum. */
+    private fun savedPackage(): String {
+        val saved = preferences.getString("package", null)
+        if(saved == "auto" || (saved != null && isInstalled(saved))) return saved
+        return detectPackage()
+    }
+    private fun detectPackage(): String = candidates.firstOrNull { isInstalled(it) } ?: "auto"
     fun dispose() { disposed = true; session.removeListener(listener); executor.shutdownNow() }
     companion object {
-        val candidates = listOf("com.netease.onmyoji", "com.netease.onmyoji.wyzymnqsd_cps", "com.netease.onmyoji.bili", "com.netease.onmyoji.mi", "com.netease.onmyoji.huawei", "com.netease.onmyoji.vivo", "com.netease.onmyoji.nearme.gamecenter", "com.netease.onmyoji.m4399", "com.tencent.tmgp.yys.zqb")
+        // Japan client first: the bundled OAS build (fix-jp) only accepts "auto" or com.netease.onmyoji.na.
+        val candidates = listOf("com.netease.onmyoji.na", "com.netease.onmyoji", "com.netease.onmyoji.wyzymnqsd_cps", "com.netease.onmyoji.bili", "com.netease.onmyoji.mi", "com.netease.onmyoji.huawei", "com.netease.onmyoji.vivo", "com.netease.onmyoji.nearme.gamecenter", "com.netease.onmyoji.m4399", "com.tencent.tmgp.yys.zqb")
     }
 }
