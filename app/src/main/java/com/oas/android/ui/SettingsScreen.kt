@@ -324,18 +324,22 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("关闭 Google 服务（GMS）", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        if(controller.gmsDisabled) "已关闭 · 避免 Play Games 抢 display 导致虚拟屏进程崩溃"
-                        else "未关闭 · 日服启动时可能因 Play Games 崩溃",
+                        when {
+                            !controller.connected -> "连接设备服务后可切换"
+                            !controller.gmsInstalled -> "本机未安装 GMS，无需关闭（国产 ROM / 模拟器常见）"
+                            controller.gmsDisabled -> "已关闭 · 避免 Play Games 抢 display 导致虚拟屏进程崩溃"
+                            else -> "未关闭 · 日服启动时可能因 Play Games 崩溃"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if(controller.gmsDisabled) MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if(controller.gmsDisabled || !controller.gmsInstalled || !controller.connected) MaterialTheme.colorScheme.onSurfaceVariant
                         else OasDesignTokens.StatusColors.AbnormalAccent
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 Switch(
-                    checked = controller.gmsDisabled,
+                    checked = controller.gmsDisabled && controller.gmsInstalled,
                     onCheckedChange = { controller.applyGmsPolicy(it) },
-                    enabled = controller.connected && !controller.gmsBusy
+                    enabled = controller.connected && controller.gmsInstalled && !controller.gmsBusy
                 )
             }
             Button(

@@ -716,6 +716,8 @@ class OasController(private val activity: Activity) {
 
     /** GMS 关闭状态：默认 true —— 日服客户端连 Play Games 时会因虚拟屏拿不到 display 直接崩溃。 */
     var gmsDisabled by mutableStateOf(preferences.getBoolean("gmsDisabled", true)); private set
+    /** 本机是否真的装了 GMS：国产 ROM / 模拟器常常根本没有这个包。 */
+    var gmsInstalled by mutableStateOf(true); private set
     var gmsBusy by mutableStateOf(false); private set
     private var gmsPolicyApplied = false
 
@@ -723,19 +725,25 @@ class OasController(private val activity: Activity) {
         session.requireBridge().shell(arrayOf("pm", "list", "packages", "-d"))
             .lineSequence().map { it.trim().removePrefix("package:") }.filter { it.isNotBlank() }.toSet()
 
+    /** `pm list packages` 只回显已安装包，命中即为本机存在 GMS。 */
+    private fun hasGms(): Boolean =
+        session.requireBridge().shell(arrayOf("pm", "list", "packages", GMS_PACKAGE))
+            .lineSequence().any { it.trim() == "package:$GMS_PACKAGE" }
+
     /**
      * Applies the stored policy once per process: when it says "off", an enabled GMS is
      * disabled as soon as the device service comes up, so the virtual screen is protected
-     * before the first script start.
+     * before the first script start. Machines without GMS are left alone.
      */
     fun ensureGmsPolicy() {
         if(gmsPolicyApplied || !connected) return
         gmsPolicyApplied = true
         executor.submit {
             try {
-                val disabled = GMS_PACKAGE in disabledPackages()
-                ui { gmsDisabled = disabled }
-                if(!disabled && preferences.getBoolean("gmsDisabled", true)) applyGmsPolicy(true)
+                val installed = hasGms()
+                val disabled = installed && GMS_PACKAGE in disabledPackages()
+                ui { gmsInstalled = installed; gmsDisabled = disabled }
+                if(installed && !disabled && preferences.getBoolean("gmsDisabled", true)) applyGmsPolicy(true)
             } catch(_: Throwable) { /* 设备侧暂不可读时留到用户手动切换 */ }
         }
     }
@@ -744,7 +752,11 @@ class OasController(private val activity: Activity) {
     fun refreshGmsState() {
         if(!connected || gmsBusy) return
         executor.submit {
-            try { val disabled = GMS_PACKAGE in disabledPackages(); ui { gmsDisabled = disabled } } catch(_: Throwable) { }
+            try {
+                val installed = hasGms()
+                val disabled = installed && GMS_PACKAGE in disabledPackages()
+                ui { gmsInstalled = installed; gmsDisabled = disabled }
+            } catch(_: Throwable) { }
         }
     }
 
@@ -755,8 +767,27 @@ class OasController(private val activity: Activity) {
         preferences.edit().putBoolean("gmsDisabled", disabled).apply()
         executor.submit {
             try {
-                session.requireBridge().shell(arrayOf("pm", if(disabled) "disable-user" else "enable", "--user", "0", GMS_PACKAGE))
-                ui { gmsDisabled = disabled; notify(if(disabled) "已关闭 Google 服务（GMS）" else "已恢复 Google 服务（GMS）") }
+                if(!hasGms()) {
+                    ui { gmsInstalled = false; gmsDisabled = false; notify("本机没有安装 GMS，无需关闭") }
+                    return@submit
+                }
+                val verb = if(disabled) "disable-user" else "enable"
+                val output = session.requireBridge()
+                    .shell(arrayOf("pm", verb, "--user", "0", GMS_PACKAGE)).trim()
+                // pm 对「受保护包 / 未知包」也会正常返回，必须回读真实状态而不是相信返回值。
+                val actual = try { GMS_PACKAGE in disabledPackages() } catch(_: Throwable) { disabled }
+                ui {
+                    gmsDisabled = actual
+                    when {
+                        actual != disabled -> notify(
+                            if(output.isNotBlank()) "切换失败：$output"
+                            else if(disabled) "该机型不允许禁用 GMS（受保护包），可尝试在系统设置里停用"
+                            else "恢复 GMS 失败，请检查设备是否限制了该操作"
+                        )
+                        disabled -> notify("已关闭 Google 服务（GMS）")
+                        else -> notify("已恢复 Google 服务（GMS）")
+                    }
+                }
             } catch(problem: Throwable) {
                 ui { notify(problem.message ?: "GMS 切换失败") }
             } finally { ui { gmsBusy = false } }
