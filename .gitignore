@@ -32,3 +32,6 @@ __pycache__/
 *.pyo
 .DS_Store
 Thumbs.db
+
+# WorkBuddy agent session memory (local only)
+.workbuddy/
