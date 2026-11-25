@@ -13,6 +13,7 @@ Token: --token, or env GITEE_TOKEN (needs `projects` scope on the target repo).
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -84,6 +85,8 @@ def main():
     parser.add_argument('--token', default=os.environ.get('GITEE_TOKEN', ''))
     parser.add_argument('--token-file', default='',
                         help='从本地文件读取令牌（避免把令牌写进命令行历史或聊天记录）')
+    parser.add_argument('--token-name', default='',
+                        help='令牌文件里若有多个具名条目（每行「名称 令牌」），按名称挑选')
     parser.add_argument('--notes', default='')
     parser.add_argument('--update-dir', default='dist/update')
     parser.add_argument('--apk', default='')
@@ -93,7 +96,30 @@ def main():
         token_path = Path(args.token_file)
         if not token_path.is_file():
             fail(f'找不到令牌文件：{token_path}')
-        args.token = token_path.read_text(encoding='utf-8').strip()
+        lines = token_path.read_text(encoding='utf-8-sig').splitlines()
+        named = {}
+        bare = []
+        for line in lines:
+            match = re.search(r'\b[0-9a-fA-F]{32}\b', line)
+            if not match:
+                continue
+            label = line[:match.start()].strip().rstrip(':：').strip()
+            if label:
+                named[label] = match.group(0)
+            else:
+                bare.append(match.group(0))
+        if args.token_name:
+            if args.token_name not in named:
+                fail(f"令牌文件里没有名为 {args.token_name} 的条目；可用名称：{', '.join(sorted(named)) or '(无)'}")
+            args.token = named[args.token_name]
+        elif len(named) == 1 and not bare:
+            args.token = next(iter(named.values()))
+        elif not named and len(bare) == 1:
+            args.token = bare[0]
+        else:
+            # 多条时不猜测，避免用错账号的令牌发布
+            choices = sorted(named) + ([f'<无名称 x{len(bare)}>'] if bare else [])
+            fail('令牌文件含多个条目，请用 --token-name 指定：' + ', '.join(choices))
     if not args.token:
         fail('缺少 token：用 --token / --token-file 或设置环境变量 GITEE_TOKEN')
 
