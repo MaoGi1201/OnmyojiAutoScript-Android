@@ -1880,22 +1880,5 @@
       ],
       "source": "tasks/EvoZone/assets.py"
     }
-  ],
-  "models": [
-    {
-      "file": "models/ch_PP-OCRv2_rec_infer.onnx",
-      "sha256": "b40070ace3141612a91f6f7ce1b304780d742e596b02a3af0d56231981c1100e",
-      "source": "ppocr-onnx 0.0.3.9 / PaddleOCR"
-    },
-    {
-      "file": "models/ch_PP-OCRv3_det_infer.onnx",
-      "sha256": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526",
-      "source": "ppocr-onnx 0.0.3.9 / PaddleOCR"
-    },
-    {
-      "file": "models/ppocr_keys_v1.txt",
-      "sha256": "d917d7489d2c20d2e4cee8c17068f8ac54f6ee406a04bf5ac3b1ff5dc38e1e52",
-      "source": "ppocr-onnx 0.0.3.9 / PaddleOCR"
-    }
   ]
 }

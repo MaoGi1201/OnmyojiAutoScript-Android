@@ -13,6 +13,16 @@ public final class TaskEngine {
     private static PyObject module;
     private TaskEngine(){}
     public static synchronized PyObject initialize(Context context,PythonHost host)throws Exception{
+        File root=ensureRuntime(context);
+        if(!Python.isStarted())Python.start(new AndroidPlatform(context.getApplicationContext()));
+        if(module==null)module=Python.getInstance().getModule("android_oas.bootstrap");
+        module.callAttr("initialize",root.getAbsolutePath(),host);return module;
+    }
+    /**
+     * Extracts/refreshes the audited source pack without touching the engine.
+     * The Java vision stack uses this to reach the RapidOCR models before any script runs.
+     */
+    public static synchronized File ensureRuntime(Context context)throws Exception{
         File root=new File(context.getFilesDir(),"oas-engine");
         JSONObject manifest;
         try(InputStream input=context.getAssets().open("runtime/manifest.json")){manifest=new JSONObject(read(input));}
@@ -54,9 +64,7 @@ public final class TaskEngine {
         // Also runs when the source pack is already current: an APK upgrade can retire packages
         // (e.g. ppocronnx) without changing the archive hash.
         pruneStaleEntries(root,manifest);
-        if(!Python.isStarted())Python.start(new AndroidPlatform(context.getApplicationContext()));
-        if(module==null)module=Python.getInstance().getModule("android_oas.bootstrap");
-        module.callAttr("initialize",root.getAbsolutePath(),host);return module;
+        return root;
     }
     public static void requestStop(){
         PyObject current=module;

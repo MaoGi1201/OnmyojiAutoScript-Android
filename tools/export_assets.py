@@ -108,26 +108,15 @@ def export(repo: Path, check: bool = False) -> None:
             found.add(name)
         if found != labels.keys():
             raise ValueError(f"Missing source assets: {labels.keys() - found}")
-    models = []
-    model_dir = repo / "toolkit/Lib/site-packages/ppocronnx/model"
-    for filename in ("ch_PP-OCRv2_rec_infer.onnx", "ch_PP-OCRv3_det_infer.onnx", "ppocr_keys_v1.txt"):
-        asset = model_dir / filename
-        target = DEST / "models" / filename
-        digest = hashlib.sha256(asset.read_bytes()).hexdigest()
-        if check:
-            assert target.read_bytes() == asset.read_bytes(), f"Model drift: {filename}"
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(asset, target)
-        models.append(dict(file="models/" + filename, sha256=digest, source="ppocr-onnx 0.0.3.9 / PaddleOCR"))
+    # OCR 走 RapidOCR（PP-OCRv6），模型随引擎快照走，不再有 assets/oas/models 这一份。
     catalog = json.dumps(dict(width=1280, height=720, method="TM_CCOEFF_NORMED_RGB", rules=rules,
-                             ocr=ocr, clicks=clicks, lists=lists, models=models),
+                             ocr=ocr, clicks=clicks, lists=lists),
                          ensure_ascii=False, indent=2) + "\n"
     if check:
         assert (DEST / "catalog.json").read_text(encoding="utf-8") == catalog, "Catalog drift"
     else:
         (DEST / "catalog.json").write_text(catalog, encoding="utf-8")
-    print(f"{'Verified' if check else 'Exported'} {len(rules)} image / {len(ocr)} OCR / {len(clicks)} click rules and OCR model")
+    print(f"{'Verified' if check else 'Exported'} {len(rules)} image / {len(ocr)} OCR / {len(clicks)} click rules")
 
 
 if __name__ == "__main__":
