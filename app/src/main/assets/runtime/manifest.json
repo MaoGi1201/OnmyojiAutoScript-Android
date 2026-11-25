@@ -63,19 +63,19 @@
   ],
   "taskCount": 60,
   "fileCount": 3616,
-  "unpackedBytes": 67930918,
+  "unpackedBytes": 67930990,
   "source": {
-    "sourceCommit": "3c34103",
+    "sourceCommit": "f6eb461",
     "branch": "fix-jp",
-    "committedAt": "2026-11-22",
-    "description": "fix(Costume): 狐栖归处庭院判定放宽搜索范围",
+    "committedAt": "2026-11-26",
+    "description": "fix(SoulsTidy): 日服排序栏 keyword 改用「入手順」，并微调 ROI",
     "dirty": false
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "406d270d60f8581d01e02c31c61fc9242054fc89aa46fb4d9541fa2696e45558",
+  "archiveSha256": "e64e240a7835dc6b6549ec84b96088b0a1f17c2eecac6cd70d076b3879443c23",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -16204,8 +16204,8 @@
     },
     {
       "path": "tasks/SoulsTidy/assets.py",
-      "size": 6449,
-      "sha256": "6ee9d1d059ebd7c3a23ed9e39bd9982a9cdcf61f5e6fcd8757378d4a95f36e50"
+      "size": 6448,
+      "sha256": "980684aa4ec9d3a814a57346375cfccc1e3d751aa938f029cc13e5f11791bf78"
     },
     {
       "path": "tasks/SoulsTidy/config.py",
@@ -16234,8 +16234,8 @@
     },
     {
       "path": "tasks/SoulsTidy/simple/ocr.json",
-      "size": 1735,
-      "sha256": "bb1aab0c68ebb2165f1e636a43fea4579ffaf90d75638950cd794ed682a3c3ea"
+      "size": 1808,
+      "sha256": "0744bda990e80a76716ef5412efc2de01516b47d7cc199cf3f2bc8ba3c618abd"
     },
     {
       "path": "tasks/SoulsTidy/simple/simple_st_abandoned_selected.png",

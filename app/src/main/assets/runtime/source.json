@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "3c34103",
+    "sourceCommit": "f6eb461",
     "branch": "fix-jp",
-    "committedAt": "2026-11-22",
-    "description": "fix(Costume): 狐栖归处庭院判定放宽搜索范围",
+    "committedAt": "2026-11-26",
+    "description": "fix(SoulsTidy): 日服排序栏 keyword 改用「入手順」，并微调 ROI",
     "dirty": false
   },
-  "archiveSha256": "406d270d60f8581d01e02c31c61fc9242054fc89aa46fb4d9541fa2696e45558"
+  "archiveSha256": "e64e240a7835dc6b6549ec84b96088b0a1f17c2eecac6cd70d076b3879443c23"
 }
