@@ -30,15 +30,20 @@ data class RemoteUpdateInfo(
 
 object RuntimeUpdater {
     /**
-     * 本项目的发布仓库（owner/repo）：构建期由 `-PreleaseRepo` / `OASA_RELEASE_REPO` 注入，
-     * 默认本项目 GitHub 仓库。CI 用 `-PreleaseRepo=${{ github.repository }}` 传入，
-     * 因此 fork 后发布与检查更新都自动落到自己的 Release，不需要改代码。
+     * 发布仓库与站点：构建期由 `-PreleaseRepo` / `-PreleaseHost`（或 OASA_RELEASE_REPO /
+     * OASA_RELEASE_HOST）注入。默认指向作者的 Gitee 仓库——那边的分支才是日服资源。
      */
     val RELEASE_REPO: String = BuildConfig.RELEASE_REPO
+    val RELEASE_HOST: String = BuildConfig.RELEASE_HOST
+
+    private val hostName: String
+        get() = if(RELEASE_HOST.equals("gitee", true)) "gitee.com" else "github.com"
+    private val releaseBase: String
+        get() = "https://$hostName/$RELEASE_REPO"
     val DEFAULT_MANIFEST_URL: String
-        get() = "https://github.com/$RELEASE_REPO/releases/latest/download/update.json"
+        get() = "$releaseBase/releases/latest/download/update.json"
     private val DEFAULT_RELEASE_PAGE: String
-        get() = "https://github.com/$RELEASE_REPO/releases/latest"
+        get() = "$releaseBase/releases/latest"
 
     fun localRuntimeInfo(context: Context): LocalRuntimeInfo {
         val root = File(context.filesDir, "oas-engine")
@@ -75,12 +80,48 @@ object RuntimeUpdater {
         return conn
     }
 
+    private fun fetchText(url: String, timeoutMs: Int = 20_000): String {
+        val conn = openConnection(url)
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        try {
+            val code = conn.responseCode
+            if(code !in 200..299) throw IllegalStateException("HTTP $code")
+            return conn.inputStream.use { it.readBytes().decodeToString() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Gitee 没有 GitHub 的 `releases/latest/download/<file>` 别名（该路径只会 302 到登录页），
+     * 所以先问 API 要最新 tag，再拼出 `releases/download/<tag>/update.json`。
+     * 非 Gitee 地址原样返回。
+     */
+    private fun resolveGiteeManifest(manifestUrl: String): String {
+        val uri = try { java.net.URI(manifestUrl) } catch(_: Exception) { return manifestUrl }
+        if(uri.host?.lowercase() != "gitee.com") return manifestUrl
+        val segments = uri.path.orEmpty().trim('/').split('/')
+        if(segments.size < 2) return manifestUrl
+        val repo = segments[0] + "/" + segments[1]
+        val body = try {
+            fetchText("https://gitee.com/api/v5/repos/$repo/releases/latest")
+        } catch(problem: Throwable) {
+            throw IllegalStateException("Gitee 上还没有 Release（$repo），先发布一次热更新/正式版：${problem.message}")
+        }
+        val tag = try { JSONObject(body).optString("tag_name", "").trim() } catch(_: Exception) { "" }
+        if(tag.isEmpty()) throw IllegalStateException("Gitee 上还没有 Release（$repo），先发布一次热更新/正式版")
+        return "https://gitee.com/$repo/releases/download/$tag/update.json"
+    }
+
     fun checkUpdate(context: Context, manifestUrl: String, mirrorPrefix: String): RemoteUpdateInfo {
-        val target = applyMirror(manifestUrl.ifBlank { DEFAULT_MANIFEST_URL }, mirrorPrefix)
+        val raw = manifestUrl.ifBlank { DEFAULT_MANIFEST_URL }
+        val resolved = if(raw.contains("gitee.com")) resolveGiteeManifest(raw) else raw
+        val target = applyMirror(resolved, mirrorPrefix)
         val conn = openConnection(target)
         try {
             val code = conn.responseCode
-            if(code == 404) throw IllegalStateException("发布仓库还没有 Release（$RELEASE_REPO），先跑一次 CI 发布")
+            if(code == 404) throw IllegalStateException("发布仓库还没有 Release（$RELEASE_REPO），先跑一次发布")
             if(code !in 200..299) throw IllegalStateException("获取更新信息失败（HTTP $code）")
             val body = conn.inputStream.use { it.readBytes().decodeToString() }
             val json = JSONObject(body)

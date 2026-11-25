@@ -110,10 +110,9 @@ jobs:
       - name: Build Release APK
         run: |
           chmod +x gradlew
-          # -PreleaseRepo 让 App 内置的更新地址跟随「当前发布仓库」，fork 后无需改代码
+          # 更新源默认指向 Gitee（-PreleaseHost/-PreleaseRepo 可在 gradle.properties 覆盖）
           ./gradlew :app:assembleRelease \
             -PpythonExecutable="$(which python3)" \
-            -PreleaseRepo="${GITHUB_REPOSITORY}" \
             --console=plain --no-daemon
 
       - name: Prepare Release & Hot-Update Artifacts
@@ -182,3 +181,23 @@ jobs:
             dist/update/update.json
             dist/update/oas-runtime.zip
             dist/update/manifest.json
+
+      # 更新源默认指向 Gitee：配置了 GITEE_TOKEN 就同步发一份到 Gitee Release，
+      # App 从 gitee.com 的 latest release 取 update.json。没有 token 时自动跳过。
+      - name: Publish to Gitee (optional)
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RUNTIME_NOTES: ${{ github.event.inputs.runtime_notes }}
+          GITEE_REPO: onikiri/OnmyojiAutoScript-Android
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "GITEE_TOKEN 未配置，跳过 Gitee 发布"
+            exit 0
+          fi
+          python3 -m pip install --quiet requests
+          python3 tools/publish_gitee.py \
+            --repo "$GITEE_REPO" \
+            --tag "$RELEASE_TAG" \
+            --notes "$RUNTIME_NOTES" \
+            --apk "$(ls dist/OASA-*.apk | head -1)"

@@ -14,11 +14,17 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // Release repo baked into the built-in updater. CI passes -PreleaseRepo=<owner>/<repo>
         // so a fork publishes and checks its own Releases without touching code.
+        // releaseHost=gitee 时用 Gitee 的 latest-release API 解析 tag（Gitee 没有 GitHub 的
+        // releases/latest/download 别名）。
         val releaseRepo = providers.gradleProperty("releaseRepo").getOrElse(
             providers.environmentVariable("OASA_RELEASE_REPO")
-                .getOrElse("MaoGi1201/OnmyojiAutoScript-Android")
+                .getOrElse("onikiri/OnmyojiAutoScript-Android")
+        )
+        val releaseHost = providers.gradleProperty("releaseHost").getOrElse(
+            providers.environmentVariable("OASA_RELEASE_HOST").getOrElse("gitee")
         )
         buildConfigField("String", "RELEASE_REPO", "\"$releaseRepo\"")
+        buildConfigField("String", "RELEASE_HOST", "\"$releaseHost\"")
     }
     signingConfigs {
         val propsFile = rootProject.file("keystore/keystore.properties")
