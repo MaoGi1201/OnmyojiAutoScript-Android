@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import time
 import traceback
+import base64
 import cv2
 import numpy as np
 
@@ -13,31 +14,56 @@ def run(fixtures):
         try:report.append(dict(test=name,status='passed',detail=fn()))
         except BaseException as error:report.append(dict(test=name,status='failed',detail=str(error),traceback=traceback.format_exc()))
     fixtures=Path(str(fixtures))
-    def ocr():
-        # PP-OCRv6（rapidocr）与旧 ppocronnx 的输出文本不同，旧的 golden 文本不再适用，
-        # 这里改用合成图做端到端校验：只要后端真的跑起来并能认出数字即可。
+    bridge=[]
+    def rapid_bridge():
+        # 与 Java 侧 RapidOcr.java 走同一条链路：同样的模型路径 + 同样的 PNG/JSON 协议。
+        if not bridge:
+            from android_oas import ocr_bridge
+            models=Path(str(engine._root))/'rapidocr'/'models'
+            ocr_bridge.init(json.dumps({
+                'Global.log_level':'error','Global.use_vertical_padding':False,
+                'Det.limit_side_len':960,'Det.limit_type':'max','Det.box_thresh':0.4,'Det.unclip_ratio':1.6,
+                'Det.model_path':str(models/'PP-OCRv6_det_small.onnx'),
+                'Rec.model_path':str(models/'PP-OCRv6_rec_small.onnx'),
+                'Cls.model_path':str(models/'ch_ppocr_mobile_v2.0_cls_mobile.onnx')}))
+            bridge.append(ocr_bridge)
+        return bridge[0]
+    def encode(image):
+        ok,buffer=cv2.imencode('.png',image)
+        assert ok,'PNG 编码失败'
+        return base64.b64encode(buffer.tobytes()).decode()
+    def synthetic(lines):
+        height=36+len(lines)*54
+        image=np.full((height,340,3),255,dtype=np.uint8)
+        for index,line in enumerate(lines):
+            cv2.putText(image,line,(8,44+index*54),cv2.FONT_HERSHEY_SIMPLEX,1.0,(0,0,0),2,cv2.LINE_AA)
+        return image
+    def bridge_line():
+        # 覆盖「识别画面文字」/LineOcr 用的那条通道。
+        result=json.loads(rapid_bridge().line(encode(synthetic(['OASA 12345']))))
+        text=str(result.get('text',''))
+        assert '12345' in text.replace(' ',''),result
+        return [dict(text=text,score=round(float(result.get('score',0)),4))]
+    probe('java-bridge-ocr-line',bridge_line)
+    def bridge_boxes():
+        # TextDetector 走的是 boxes()：一次返回行框 + 文本。
+        items=json.loads(rapid_bridge().boxes(encode(synthetic(['FIRST LINE','SECOND']))))
+        texts=[str(item.get('text','')).strip() for item in items]
+        assert len(items)>=2,texts
+        assert any('FIRST' in item.upper() for item in texts),texts
+        assert all(len(item.get('corners') or [])>=4 for item in items),items
+        return [dict(lines=len(items),texts=texts)]
+    probe('java-bridge-ocr-detection',bridge_boxes)
+    def engine_ocr():
+        # 引擎侧（module.ocr）这条老链路仍然要能单独工作。
         from module.ocr.models import get_ocr_model
         from module.server.setting import State
         assert State.deploy_config.OcrClientAddress
         system=get_ocr_model('ch')
-        image=np.full((64,340,3),255,dtype=np.uint8)
-        cv2.putText(image,'OASA 12345',(8,44),cv2.FONT_HERSHEY_SIMPLEX,1.1,(0,0,0),2,cv2.LINE_AA)
-        text,score=system.ocr_single_line(cv2.cvtColor(image,cv2.COLOR_BGR2RGB))
+        text,score=system.ocr_single_line(cv2.cvtColor(synthetic(['OASA 12345']),cv2.COLOR_BGR2RGB))
         assert '12345' in str(text).replace(' ',''),(text,score)
-        return [dict(text=text,score=float(score))]
-    probe('original-ocr-lines',ocr)
-    def detector():
-        from module.ocr.models import get_ocr_model
-        system=get_ocr_model('ch')
-        image=np.full((120,340,3),255,dtype=np.uint8)
-        cv2.putText(image,'FIRST LINE',(8,44),cv2.FONT_HERSHEY_SIMPLEX,1.0,(0,0,0),2,cv2.LINE_AA)
-        cv2.putText(image,'SECOND',(8,104),cv2.FONT_HERSHEY_SIMPLEX,1.0,(0,0,0),2,cv2.LINE_AA)
-        boxes=system.detect_and_ocr(cv2.cvtColor(image,cv2.COLOR_BGR2RGB))
-        texts=[str(box.ocr_text) for box in boxes]
-        assert len(boxes)>=2,texts
-        assert any('FIRST' in item.upper() for item in texts),texts
-        return [dict(file='synthetic',texts=texts)]
-    probe('original-ocr-detection',detector)
+        return [dict(text=text,score=round(float(score),4))]
+    probe('engine-ocr-client',engine_ocr)
     class FakeHost:
         def __init__(self):self.running=True;self.touches=[];self.frames=0;self.page='exploration';self.expires=time.monotonic()+30
         def isRunning(self):return self.running and time.monotonic()<self.expires

@@ -50,13 +50,30 @@ def _decode(png_base64):
     return image
 
 
-def _corners(box):
-    return [[float(point[0]), float(point[1])] for point in np.asarray(box).reshape(-1, 2)[:4]]
+def _corners(box, scale=1.0):
+    points = np.asarray(box).reshape(-1, 2)[:4] / scale
+    return [[float(point[0]), float(point[1])] for point in points]
+
+
+# DB 对短边过小的图分不出行，和引擎侧 module/ocr/ppocr.py 保持同一套放大规则。
+DET_MIN_SHORT_SIDE = 128
+
+
+def _det_scale(image):
+    short_side = min(image.shape[:2])
+    return 1.0 if short_side >= DET_MIN_SHORT_SIDE else DET_MIN_SHORT_SIDE / short_side
 
 
 def boxes(png_base64):
     """Detect + recognise every text line, ordered top-to-bottom / left-to-right."""
-    result = _engine()(_decode(png_base64))
+    image = _decode(png_base64)
+    scale = _det_scale(image)
+    scaled = image
+    if scale > 1.0:
+        scaled = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+    # use_det/use_cls/use_rec 会持久化到 RapidOCR 实例上，每次都必须显式传，
+    # 否则先跑过 line()（use_det=False）之后 boxes() 就再也不做检测了。
+    result = _engine()(scaled, use_det=True, use_cls=True, use_rec=True, text_score=0.5)
     texts = getattr(result, 'txts', None) or []
     scores = getattr(result, 'scores', None) or []
     raw_boxes = getattr(result, 'boxes', None)
@@ -66,7 +83,7 @@ def boxes(png_base64):
     for index, box in enumerate(raw_boxes):
         text = str(texts[index]) if index < len(texts) else ''
         score = float(scores[index]) if index < len(scores) else 0.0
-        payload.append(dict(text=text, score=score, corners=_corners(box)))
+        payload.append(dict(text=text, score=score, corners=_corners(box, scale)))
     payload.sort(key=lambda item: (min(point[1] for point in item['corners']),
                                    min(point[0] for point in item['corners'])))
     return json.dumps(payload, ensure_ascii=False)
@@ -75,6 +92,7 @@ def boxes(png_base64):
 def line(png_base64):
     """Recognise a single already-cropped line (no detection)."""
     image = _decode(png_base64)
+    # 同理显式关掉检测/方向分类，避免污染后续 boxes() 的调用。
     result = _engine()(image, use_det=False, use_cls=False, use_rec=True)
     texts = getattr(result, 'txts', None) or []
     scores = getattr(result, 'scores', None) or []
