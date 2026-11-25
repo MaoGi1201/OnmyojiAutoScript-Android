@@ -118,6 +118,25 @@ def main():
     for asset in assets:
         upload_asset(args.repo, release['id'], args.token, asset)
 
+    # Release 建好、附件传完不代表手机能拉到：Gitee 的匿名下载、CDN 缓存、
+    # 中文文件名编码都可能让 URL 404。这里按 App 实际使用的地址逐一验证。
+    base = f'https://gitee.com/{args.repo}/releases/download/{args.tag}'
+    for name in ('update.json', 'manifest.json', 'oas-runtime.zip'):
+        url = f'{base}/{name}'
+        try:
+            response = requests.head(url, timeout=30, allow_redirects=True)
+            code = response.status_code
+            if code >= 400:
+                response = requests.get(url, timeout=60, stream=True, allow_redirects=True)
+                code = response.status_code
+            ok = 200 <= code < 300
+            print(f"  校验 {name}: HTTP {code} {'OK' if ok else 'FAIL'}")
+            if not ok:
+                fail(f'{name} 无法匿名下载（HTTP {code}），手机会拉不到：{url}')
+            response.close()
+        except Exception as problem:
+            fail(f'{name} 下载校验失败：{problem}')
+
     print('完成：')
     print(f"  release  https://gitee.com/{args.repo}/releases/tag/{args.tag}")
     print(f"  更新源   https://gitee.com/{args.repo}/releases/latest/download/update.json")
