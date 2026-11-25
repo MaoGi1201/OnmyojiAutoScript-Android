@@ -235,8 +235,9 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
     var packageName by remember { mutableStateOf(controller.gamePackage) }
     var primary by remember { mutableStateOf(controller.mode) }
     var dpi by remember { mutableIntStateOf(controller.dpi) }
-    val games = remember { controller.installedGames() }
+    val games = remember { controller.supportedGames() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    LaunchedEffect(controller.connected) { if(controller.connected) controller.refreshGmsState() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
         Column(
@@ -294,20 +295,49 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
                 listOf(240, 160).forEach { value -> FilterChip(selected = dpi == value, onClick = { dpi = value }, label = { Text("$value DPI") }) }
             }
             SectionTitle("阴阳师版本")
-            if(games.size > 1) games.forEach { (pkg, title) ->
+            // 本封装只带日服客户端：国服各渠道包名一律不列，避免选到 OAS 枚举之外的包名。
+            games.forEach { (pkg, title) ->
+                val installed = controller.isGameInstalled(pkg)
                 Row(Modifier.fillMaxWidth().clickable { packageName = pkg }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = packageName == pkg, onClick = { packageName = pkg })
-                    Text(title, style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if(installed) pkg else "未安装 · $pkg",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             OutlinedTextField(
                 value = packageName,
-                onValueChange = { packageName = it.trim() },
+                onValueChange = { },
+                readOnly = true,
                 label = { Text("游戏应用包名") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = MaterialTheme.shapes.small
             )
+            SectionTitle("虚拟屏保护")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("关闭 Google 服务（GMS）", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if(controller.gmsDisabled) "已关闭 · 避免 Play Games 抢 display 导致虚拟屏进程崩溃"
+                        else "未关闭 · 日服启动时可能因 Play Games 崩溃",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if(controller.gmsDisabled) MaterialTheme.colorScheme.onSurfaceVariant
+                        else OasDesignTokens.StatusColors.AbnormalAccent
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = controller.gmsDisabled,
+                    onCheckedChange = { controller.applyGmsPolicy(it) },
+                    enabled = controller.connected && !controller.gmsBusy
+                )
+            }
             Button(
                 onClick = { if(controller.saveDevice(packageName, primary, dpi)) { controller.prepare(); onDismiss() } },
                 enabled = controller.connected && !controller.active && !controller.busy,

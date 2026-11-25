@@ -320,7 +320,7 @@ class OasController(private val activity: Activity) {
     }
     private fun syncWithoutRefresh() { message = session.message; active = session.taskActive.get() && !busy; if(!active) stopping = false; connected = session.bridge != null
         shizukuStage = detectShizukuStage(); shizukuBinding = session.binding
-        val binder = session.bridge?.asBinder(); if(binder != knownBridge) { knownBridge = binder; deviceEpoch++; refreshDeviceStatus() } }
+        val binder = session.bridge?.asBinder(); if(binder != knownBridge) { knownBridge = binder; deviceEpoch++; refreshDeviceStatus(); ensureGmsPolicy() } }
     private fun refreshDeviceStatus() {
         if(session.bridge == null) { environmentReady = false; screenLabel = "等待连接"; return }
         executor.submit {
@@ -713,6 +713,55 @@ class OasController(private val activity: Activity) {
     }
     fun panelPower(on: Boolean) = systemOperation {session.requireBridge().setDisplayPower(on)}
     fun toggleGameAudio() = systemOperation {session.setGameMuted(gamePackage,!session.isGameMuted(gamePackage))}
+
+    /** GMS 关闭状态：默认 true —— 日服客户端连 Play Games 时会因虚拟屏拿不到 display 直接崩溃。 */
+    var gmsDisabled by mutableStateOf(preferences.getBoolean("gmsDisabled", true)); private set
+    var gmsBusy by mutableStateOf(false); private set
+    private var gmsPolicyApplied = false
+
+    private fun disabledPackages(): Set<String> =
+        session.requireBridge().shell(arrayOf("pm", "list", "packages", "-d"))
+            .lineSequence().map { it.trim().removePrefix("package:") }.filter { it.isNotBlank() }.toSet()
+
+    /**
+     * Applies the stored policy once per process: when it says "off", an enabled GMS is
+     * disabled as soon as the device service comes up, so the virtual screen is protected
+     * before the first script start.
+     */
+    fun ensureGmsPolicy() {
+        if(gmsPolicyApplied || !connected) return
+        gmsPolicyApplied = true
+        executor.submit {
+            try {
+                val disabled = GMS_PACKAGE in disabledPackages()
+                ui { gmsDisabled = disabled }
+                if(!disabled && preferences.getBoolean("gmsDisabled", true)) applyGmsPolicy(true)
+            } catch(_: Throwable) { /* 设备侧暂不可读时留到用户手动切换 */ }
+        }
+    }
+
+    /** Reads the real `pm` state so the switch never claims something the device isn't doing. */
+    fun refreshGmsState() {
+        if(!connected || gmsBusy) return
+        executor.submit {
+            try { val disabled = GMS_PACKAGE in disabledPackages(); ui { gmsDisabled = disabled } } catch(_: Throwable) { }
+        }
+    }
+
+    fun applyGmsPolicy(disabled: Boolean) {
+        if(!connected) { notify("请先连接设备服务"); return }
+        if(gmsBusy) return
+        gmsBusy = true
+        preferences.edit().putBoolean("gmsDisabled", disabled).apply()
+        executor.submit {
+            try {
+                session.requireBridge().shell(arrayOf("pm", if(disabled) "disable-user" else "enable", "--user", "0", GMS_PACKAGE))
+                ui { gmsDisabled = disabled; notify(if(disabled) "已关闭 Google 服务（GMS）" else "已恢复 Google 服务（GMS）") }
+            } catch(problem: Throwable) {
+                ui { notify(problem.message ?: "GMS 切换失败") }
+            } finally { ui { gmsBusy = false } }
+        }
+    }
     private fun systemOperation(operation: () -> Any) {
         if(systemBusy) return
         if(!connected) {notify("请先连接设备服务");return}
@@ -799,19 +848,36 @@ class OasController(private val activity: Activity) {
         try { val info = activity.packageManager.getApplicationInfo(pkg, 0); pkg to activity.packageManager.getApplicationLabel(info).toString() }
         catch(_: Exception) { null }
     }
+    /**
+     * Clients this build supports. OASA only ships the Japanese client (the bundled
+     * OAS build accepts "auto" or com.netease.onmyoji.na), so the picker never
+     * offers the mainland channels even when they happen to be installed.
+     */
+    fun supportedGames(): List<Pair<String,String>> = gameClients.map { (pkg, fallback) ->
+        val label = try {
+            val info = activity.packageManager.getApplicationInfo(pkg, 0)
+            activity.packageManager.getApplicationLabel(info).toString()
+        } catch(_: Exception) { "" }
+        pkg to label.ifBlank { fallback }
+    }
+    fun isGameInstalled(pkg: String): Boolean = isInstalled(pkg)
     private fun isInstalled(pkg: String): Boolean = try {
         activity.packageManager.getApplicationInfo(pkg, 0); true
     } catch(_: Exception) { false }
-    /** Keeps a saved package only while it is still installed; OAS rejects names outside its own enum. */
+    /** Keeps a saved package only while it is installed; OAS rejects names outside its own enum. */
     private fun savedPackage(): String {
         val saved = preferences.getString("package", null)
-        if(saved == "auto" || (saved != null && isInstalled(saved))) return saved
+        // 旧版本可能存过国服渠道包名，这里统一收敛到本封装支持的客户端。
+        if(saved != null && gameClients.any { it.first == saved } && isInstalled(saved)) return saved
         return detectPackage()
     }
     private fun detectPackage(): String = candidates.firstOrNull { isInstalled(it) } ?: "auto"
     fun dispose() { disposed = true; session.removeListener(listener); executor.shutdownNow() }
     companion object {
-        // Japan client first: the bundled OAS build (fix-jp) only accepts "auto" or com.netease.onmyoji.na.
-        val candidates = listOf("com.netease.onmyoji.na", "com.netease.onmyoji", "com.netease.onmyoji.wyzymnqsd_cps", "com.netease.onmyoji.bili", "com.netease.onmyoji.mi", "com.netease.onmyoji.huawei", "com.netease.onmyoji.vivo", "com.netease.onmyoji.nearme.gamecenter", "com.netease.onmyoji.m4399", "com.tencent.tmgp.yys.zqb")
+        // Japan client only: the bundled OAS build (fix-jp) accepts "auto" or com.netease.onmyoji.na.
+        val candidates = listOf("com.netease.onmyoji.na")
+        /** Picker entries: package name to the label used when the app is not installed. */
+        val gameClients = listOf("com.netease.onmyoji.na" to "陰陽師本格幻想（日服）")
+        const val GMS_PACKAGE = "com.google.android.gms"
     }
 }
