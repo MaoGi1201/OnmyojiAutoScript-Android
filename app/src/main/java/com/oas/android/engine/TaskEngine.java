@@ -93,5 +93,10 @@ public final class TaskEngine {
         if(children!=null)for(File child:children)deleteTree(child);
         target.delete();
     }
+    /** Wakes the scheduler loop after a schedule edit (upstream 1.0.3). */
+    public static void wakeSchedule() {
+        PyObject current = module;
+        if (current != null) current.callAttr("wake_schedule");
+    }
     private static String read(InputStream input)throws IOException{ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] bytes=new byte[16384];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);return output.toString("UTF-8");}
 }

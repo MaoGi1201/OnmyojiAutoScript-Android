@@ -9,8 +9,9 @@ android {
         applicationId = "com.oas.android"
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.1-local"
+        // 上游 1.0.3 + 本仓日服改造（OASX 0.3.25 界面 / RapidOCR / GMS 开关）合成 1.0.4-jp。
+        versionCode = 14
+        versionName = "1.0.4-jp"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // Release repo baked into the built-in updater. CI passes -PreleaseRepo=<owner>/<repo>
         // so a fork publishes and checks its own Releases without touching code.

@@ -109,7 +109,9 @@ def install(root,host,check):
             self.image_frame_id=entry['frame_id']
             self.image_frame_expires_at=time.monotonic()+float(entry.get('expire_seconds',30.0))
             self.reset_image_batch_cache(self.image_frame_id)
-            try:self.screenshot_deque.append((int(time.time()*1000),self.image.copy()))
+            try:
+                snapshot = self.image.copy() if self.image.flags.writeable else self.image
+                self.screenshot_deque.append((int(time.time()*1000),snapshot))
             except Exception:pass
             return self.image
         def screenshot_adb(self):return self.screenshot()

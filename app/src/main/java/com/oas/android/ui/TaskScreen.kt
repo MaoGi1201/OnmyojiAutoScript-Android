@@ -119,7 +119,10 @@ fun TaskStatusPanel(controller: OasController, onEdit: (String) -> Unit, onDevic
                     EmptyPanel("暂无已启用任务", "在总览页勾选加入计划")
                 }
             } else {
-                itemsIndexed(enabled, key = { _, task -> task.id }) { index, task ->
+                // 不设 item key：quickWait/quickRun 把队首任务挪到队尾时，
+                // LazyColumn 不会为了追这一行把视口滚下去（上游 1.0.3 的修法）。
+                items(enabled.size) { index ->
+                    val task = enabled[index]
                     TaskStatusRow(
                         task = task,
                         // OASX marks the head of the queue as the row that will run next.
