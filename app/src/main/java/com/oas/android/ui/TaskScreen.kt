@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,9 +263,58 @@ private fun TaskStatusRow(
     }
 }
 
+/**
+ * OASX `_TasksColumn` search field: a 32dp rounded box with a dense single-line input.
+ *
+ * M3 `OutlinedTextField` enforces a 56dp minimum height; forcing it to 32dp pushed the
+ * typed text (and even the placeholder) outside the visible area. Building it from
+ * `BasicTextField` keeps the OASX proportions and the caret visible.
+ */
 @Composable
-fun TaskScreen(controller: OasController, onEdit: (String) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+private fun CatalogSearchField(query: String, onQueryChange: (String) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(32.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = oasxSurface2(),
+        border = BorderStroke(1.dp, oasxBorder())
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(start = 8.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, null, Modifier.size(16.dp), tint = oasxText3())
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(oasxTeal()),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if(query.isEmpty()) {
+                    Text("搜索任务", fontSize = 12.5.sp, color = oasxText3(), maxLines = 1)
+                }
+            }
+            if(query.isNotEmpty()) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.Default.Close,
+                    "清除搜索",
+                    Modifier.size(16.dp).clickable { onQueryChange("") },
+                    tint = oasxText3()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TaskScreen(controller: OasController, onEdit: (String) -> Unit) {    var query by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
 
     val catalog = controller.tasks.filter { it.groupId.isNotEmpty() && !it.deferred }
@@ -278,27 +329,10 @@ fun TaskScreen(controller: OasController, onEdit: (String) -> Unit) {
             countText = "共 ${catalog.size} 项 · 已启用 $enabledCount",
             onRefresh = { controller.refresh() }
         )
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(32.dp),
-            placeholder = { Text("搜索任务", fontSize = 12.5.sp, color = oasxText3()) },
-            leadingIcon = {
-                Icon(Icons.Default.Search, null, Modifier.size(16.dp), tint = oasxText3())
-            },
-            trailingIcon = if(query.isNotEmpty()) {
-                { Icon(Icons.Default.Close, "清除搜索", Modifier.size(16.dp).clickable { query = "" }, tint = oasxText3()) }
-            } else null,
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.5.sp),
-            shape = RoundedCornerShape(OasDesignTokens.Radius.button),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = oasxSurface2(),
-                unfocusedContainerColor = oasxSurface2(),
-                focusedBorderColor = oasxBorder(),
-                unfocusedBorderColor = oasxBorder()
-            )
-        )
+        // OASX `_TasksColumn` 的搜索框：32dp 容器 + dense TextField。
+        // M3 的 OutlinedTextField 最小高度是 56dp，硬压到 32dp 会把输入内容裁出可视区，
+        // 表现就是「能打字但看不见字」，所以这里用 BasicTextField 自己搭。
+        CatalogSearchField(query = query, onQueryChange = { query = it })
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
             if(controller.loading && controller.tasks.isEmpty()) item { LoadingPanel("正在载入完整任务…") }
