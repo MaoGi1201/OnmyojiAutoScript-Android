@@ -12,6 +12,13 @@ android {
         versionCode = 12
         versionName = "1.0.1-local"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Release repo baked into the built-in updater. CI passes -PreleaseRepo=<owner>/<repo>
+        // so a fork publishes and checks its own Releases without touching code.
+        val releaseRepo = providers.gradleProperty("releaseRepo").getOrElse(
+            providers.environmentVariable("OASA_RELEASE_REPO")
+                .getOrElse("MaoGi1201/OnmyojiAutoScript-Android")
+        )
+        buildConfigField("String", "RELEASE_REPO", "\"$releaseRepo\"")
     }
     signingConfigs {
         val propsFile = rootProject.file("keystore/keystore.properties")

@@ -110,7 +110,11 @@ jobs:
       - name: Build Release APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease -PpythonExecutable="$(which python3)" --console=plain --no-daemon
+          # -PreleaseRepo 让 App 内置的更新地址跟随「当前发布仓库」，fork 后无需改代码
+          ./gradlew :app:assembleRelease \
+            -PpythonExecutable="$(which python3)" \
+            -PreleaseRepo="${GITHUB_REPOSITORY}" \
+            --console=plain --no-daemon
 
       - name: Prepare Release & Hot-Update Artifacts
         id: meta

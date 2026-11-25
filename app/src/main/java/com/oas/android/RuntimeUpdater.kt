@@ -29,11 +29,16 @@ data class RemoteUpdateInfo(
 )
 
 object RuntimeUpdater {
-    /** 本项目的发布仓库：CI 把 update.json / oas-runtime.zip / APK 都发到这里的 Releases。 */
-    const val RELEASE_REPO = "MaoGi1201/OnmyojiAutoScript-Android"
-    const val DEFAULT_MANIFEST_URL =
-        "https://github.com/" + RELEASE_REPO + "/releases/latest/download/update.json"
-    private const val DEFAULT_RELEASE_PAGE = "https://github.com/" + RELEASE_REPO + "/releases/latest"
+    /**
+     * 本项目的发布仓库（owner/repo）：构建期由 `-PreleaseRepo` / `OASA_RELEASE_REPO` 注入，
+     * 默认本项目 GitHub 仓库。CI 用 `-PreleaseRepo=${{ github.repository }}` 传入，
+     * 因此 fork 后发布与检查更新都自动落到自己的 Release，不需要改代码。
+     */
+    val RELEASE_REPO: String = BuildConfig.RELEASE_REPO
+    val DEFAULT_MANIFEST_URL: String
+        get() = "https://github.com/$RELEASE_REPO/releases/latest/download/update.json"
+    private val DEFAULT_RELEASE_PAGE: String
+        get() = "https://github.com/$RELEASE_REPO/releases/latest"
 
     fun localRuntimeInfo(context: Context): LocalRuntimeInfo {
         val root = File(context.filesDir, "oas-engine")

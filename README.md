@@ -98,14 +98,15 @@ OASA 是一款免费开源软件，如果你在任何渠道付费购买了 OASA�
 
 | 环节 | 默认值 |
 |---|---|
-| 发布仓库（Release / 热更新资产） | `MaoGi1201/OnmyojiAutoScript-Android` |
-| App 内「检查更新」地址 | `https://github.com/MaoGi1201/OnmyojiAutoScript-Android/releases/latest/download/update.json` |
+| 发布仓库（Release / 热更新资产） | `MaoGi1201/OnmyojiAutoScript-Android`（构建期注入，见下） |
+| App 内「检查更新」地址 | `https://github.com/<RELEASE_REPO>/releases/latest/download/update.json` |
 | CI 上游 OAS | `https://gitee.com/onikiri/OnmyojiAutoScript.git@fix-jp`（也可填 `MaoGi1201/OnmyojiAutoScript` 等 GitHub 仓库） |
 
 - **完整发版**：Actions → `Build & Release OASA APK` → `oas_repo` / `oas_ref` 默认已指向本项目日服上游（`owner/repo` 走 GitHub，`http(s)://` 视为完整地址）→ 产出 Release 附件：APK、`update.json`、`oas-runtime.zip`、`manifest.json`
 - **只发热更**：Actions → `Publish OAS Script Hot-Update`，资产推到指定 tag
 - **本地打热更包**：`tools/pack-update.ps1`（默认 `$Repo` 已指向本项目）
 - CI 在打包前会校验上游分支含日服包名 `com.netease.onmyoji.na`，缺失直接失败——本项目只发日服版，避免打出一个首启就 `ValidationError` 的引擎
+- **更新源来源**：`RELEASE_REPO` 由 gradle 属性注入，CI 传 `-PreleaseRepo="${GITHUB_REPOSITORY}"`，本地可用 `-PreleaseRepo=owner/repo` 或环境变量 `OASA_RELEASE_REPO` 覆盖；fork 之后发布与检查更新都会自动落到自己的 Release
 - 热更新资产必须带 `baseApkVersionCode` / `baseAssetSha256` 基线（见 `TaskEngine`），本地重新导出 runtime 后旧热更包会自动作废并回落内置引擎
 
 ---
