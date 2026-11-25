@@ -99,6 +99,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+
+/** 与 bootstrap._RESERVED_PRESETS 保持一致：template / 自检预设不该出现在用户的配置列里。 */
+private val OVERLAY_RESERVED_PRESETS = setOf("template", "android-audit", "Home", "home")
+
 private class OverlayLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
     private val store = ViewModelStore()
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -673,7 +677,9 @@ object FloatingOverlayController {
         }
         val configDir = File(ctx.filesDir, "oas-engine/config")
         configDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.endsWith(".json") && !file.name.equals("template.json", ignoreCase = true)) {
+            // template 是 OAS 的模板，android-audit 是引擎自检用的私有预设（bootstrap._RESERVED_PRESETS），
+            // 都不该出现在用户的配置列里。
+            if (file.isFile && file.name.endsWith(".json") && file.name.removeSuffix(".json") !in OVERLAY_RESERVED_PRESETS) {
                 val name = file.name.removeSuffix(".json")
                 if (name.isNotBlank() && name !in byName) {
                     byName[name] = OverlayPreset(name)
@@ -1500,6 +1506,7 @@ private fun OverlayScreenTab(
             }
         }
     }
+
 }
 
 @Composable
