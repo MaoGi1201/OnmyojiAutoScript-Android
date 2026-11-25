@@ -586,6 +586,7 @@ internal fun OverviewColumn(controller: OasController, onDevice: () -> Unit, onE
 /** 配置卡（OASX _CurrentConfigCard，152dp）：名称与启停 / 下一个任务 / 今日三项统计。 */
 @Composable
 private fun ActiveConfigCard(controller: OasController, onDevice: () -> Unit, onEdit: (String) -> Unit) {
+    var renaming by remember { mutableStateOf(false) }
     val hasBulkTasks = controller.tasks.any { it.enabled && it.runnable && it.schedulable }
     val bulkIdle = controller.bulkMode == "none"
     val runningTask = controller.tasks.firstOrNull { it.running }
@@ -619,7 +620,8 @@ private fun ActiveConfigCard(controller: OasController, onDevice: () -> Unit, on
                     Row(
                         Modifier
                             .weight(1f)
-                            .clickable { onEdit("Script") }
+                            // OASX `_CurrentConfigCard`: 点名称是重命名（运行中禁用），不是打开脚本配置。
+                            .clickable(enabled = !controller.active) { renaming = true }
                             .padding(vertical = 2.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -688,10 +690,14 @@ private fun ActiveConfigCard(controller: OasController, onDevice: () -> Unit, on
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
+                    // OASX `_CurrentConfigCard.onAdjust`: opens the config of the task the
+                    // card is currently talking about (running one, else the next scheduled).
+                    val adjustTarget = runningTask ?: nextTask
                     ConfigActionButton(
                         label = "调整计划",
                         filled = false,
-                        onClick = { onEdit("Script") }
+                        enabled = adjustTarget != null,
+                        onClick = { adjustTarget?.let { onEdit(it.id) } }
                     )
                 }
             }
@@ -705,11 +711,25 @@ private fun ActiveConfigCard(controller: OasController, onDevice: () -> Unit, on
             }
         }
     }
+
+    if(renaming) {
+        RenamePresetDialog(
+            oldName = controller.activePreset,
+            onDismiss = { renaming = false },
+            onConfirm = { name -> renaming = false; controller.renamePreset(controller.activePreset, name) }
+        )
+    }
 }
 
 /** OASX `_RunButton` / `_PillButton`: both are 78×30 so the two rows' right edges line up. */
 @Composable
-private fun ConfigActionButton(label: String, filled: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+private fun ConfigActionButton(
+    label: String,
+    filled: Boolean,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val teal = oasxTeal()
     val fill = when {
         !filled -> androidx.compose.ui.graphics.Color.Transparent
@@ -723,6 +743,7 @@ private fun ConfigActionButton(label: String, filled: Boolean, danger: Boolean =
     }
     Surface(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.width(78.dp).height(30.dp),
         shape = RoundedCornerShape(OasDesignTokens.Radius.button),
         color = fill,
@@ -734,6 +755,7 @@ private fun ConfigActionButton(label: String, filled: Boolean, danger: Boolean =
                 fontSize = 12.5.sp,
                 fontWeight = if(filled) FontWeight.SemiBold else FontWeight.Normal,
                 color = when {
+                    !enabled -> oasxText3()
                     !filled -> oasxText2()
                     danger -> androidx.compose.ui.graphics.Color.White
                     else -> androidx.compose.ui.graphics.Color.White
