@@ -29,7 +29,8 @@ for filename in ('LICENSE','LICENSE.txt','script.py','config/deploy.template.yam
     if (source/filename).is_file():entries[filename]=source/filename
 entries['dev_tools/assets_test.py']=source/'dev_tools/assets_test.py'
 site=source/'toolkit/Lib/site-packages'
-for package in ('ppocronnx','paho','onepush','rapidocr','omegaconf','colorlog'):
+# ppocronnx 已不再随包（OCR 走 rapidocr + PP-OCRv6），留 paho/onepush 供推送与通知。
+for package in ('paho','onepush','rapidocr','omegaconf','colorlog'):
     for path in sorted((site/package).rglob('*')):
         if path.is_file() and path.suffix.lower() in allowed and '__pycache__' not in path.parts:
             entries[path.relative_to(site).as_posix()]=path

@@ -216,10 +216,9 @@ def _install_ocr():
             try:
                 instance.append(_build_ocr_client())
             except Exception as error:
-                # Never break the engine over OCR: fall back to the old Chinese-only stack.
-                print(f'[OASA] rapidocr unavailable ({error}), falling back to ppocronnx',flush=True)
-                from ppocronnx.predict_system import TextSystem
-                instance.append(TextSystem(ort_providers=['CPUExecutionProvider']))
+                # ppocronnx 已从快照里移除，没有备用后端了：把根因抛出去，
+                # 否则会变成一堆莫名其妙的识别失败。
+                raise RuntimeError(f'OCR 后端初始化失败（rapidocr/PP-OCRv6）：{error}') from error
         return instance[0]
     _module('module.ocr.rpc',get_ocr_client=get_ocr_client,ensure_ocr_server_started=lambda:True,
             ensure_ocr_server_ready=lambda:True,shutdown_ocr_server=lambda **kwargs:False)

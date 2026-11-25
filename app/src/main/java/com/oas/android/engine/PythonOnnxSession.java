@@ -22,6 +22,17 @@ public final class PythonOnnxSession implements AutoCloseable {
     public String metadata()throws Exception{
         return new JSONObject().put("inputs",describe(session.getInputInfo())).put("outputs",describe(session.getOutputInfo())).toString();
     }
+    /**
+     * Custom metadata embedded in the model. rapidocr reads the recognition dictionary from
+     * the `character` key here (PP-OCRv6 ships an 18k-entry multilingual dict inside the onnx),
+     * so the Python side needs `get_modelmeta().custom_metadata_map`.
+     */
+    public String modelMetadata()throws Exception{
+        JSONObject result=new JSONObject();
+        Map<String,String> custom=session.getMetadata().getCustomMetadata();
+        if(custom!=null)for(Map.Entry<String,String> entry:custom.entrySet())result.put(entry.getKey(),entry.getValue());
+        return result.toString();
+    }
     private static JSONArray describe(Map<String,NodeInfo> nodes)throws Exception{
         JSONArray result=new JSONArray();
         for(Map.Entry<String,NodeInfo> entry:nodes.entrySet()){

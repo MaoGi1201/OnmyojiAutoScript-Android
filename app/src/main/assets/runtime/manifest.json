@@ -62,13 +62,13 @@
     "WeeklyTrifles"
   ],
   "taskCount": 60,
-  "fileCount": 3634,
-  "unpackedBytes": 79393122,
+  "fileCount": 3616,
+  "unpackedBytes": 67930918,
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "ccb48ac6f9572dbf030768ee2f387686bc2a32da0bce9758f926caa761c15d58",
+  "archiveSha256": "9d08a7ebe01a1d18553f82856bb1e05bcb5f33222e892a2e7d41adb7f69b7be5",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -17154,96 +17154,6 @@
       "path": "dev_tools/assets_test.py",
       "size": 5164,
       "sha256": "6d4d30ab55a8cc2ed5b1ab39f425c53fb3397a39a1eb62eff543183073321d9f"
-    },
-    {
-      "path": "ppocronnx/__init__.py",
-      "size": 86,
-      "sha256": "1c2badfce3861bf18b3b6037bf0a65afa5771666a86416ea3e96deb20c081931"
-    },
-    {
-      "path": "ppocronnx/cls/__init__.py",
-      "size": 41,
-      "sha256": "ddfc0496c069513ad1aaab316bb875754e43638fa8c05c9b466a3d7955f3ac40"
-    },
-    {
-      "path": "ppocronnx/cls/postprocess.py",
-      "size": 602,
-      "sha256": "cc36e8aec13e06ffff42381fefa0502843f0590965f4e673686eb490ef880a46"
-    },
-    {
-      "path": "ppocronnx/cls/predict_cls.py",
-      "size": 4356,
-      "sha256": "db6cfe272c7a978155d1aca3794076edb7d62eb93f4a106c64b88c831d0bd5d2"
-    },
-    {
-      "path": "ppocronnx/demo.py",
-      "size": 806,
-      "sha256": "222b420b93c488eb2e2816dbd34492f6ac301df0fd04c0cb30b5fce1b2e18f87"
-    },
-    {
-      "path": "ppocronnx/det/__init__.py",
-      "size": 39,
-      "sha256": "57ad4d8a9d8b57a606714e91381641f4446ce26a2e221b5cfb5d682b0172a850"
-    },
-    {
-      "path": "ppocronnx/det/postprocess.py",
-      "size": 6081,
-      "sha256": "485fa8cd936ce678ddbfd38a5e00e5c605ed01117a666b97a528b13f373c29db"
-    },
-    {
-      "path": "ppocronnx/det/predict_det.py",
-      "size": 5875,
-      "sha256": "aa7c3ead7eaf14480bcdb1ff224228889d7b866d0cb3a357c945815925ddf3eb"
-    },
-    {
-      "path": "ppocronnx/det/preprocess.py",
-      "size": 6140,
-      "sha256": "6f30bcf677ae03dd312f3cdc5e0fe728faf50058ffecfd4afc1d226e8036354b"
-    },
-    {
-      "path": "ppocronnx/model/ch_PP-OCRv2_rec_infer.onnx",
-      "size": 8361244,
-      "sha256": "b40070ace3141612a91f6f7ce1b304780d742e596b02a3af0d56231981c1100e"
-    },
-    {
-      "path": "ppocronnx/model/ch_PP-OCRv3_det_infer.onnx",
-      "size": 2432880,
-      "sha256": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526"
-    },
-    {
-      "path": "ppocronnx/model/cls-model.onnx",
-      "size": 585548,
-      "sha256": "c22cc0a31c4e56af47554cb8fbd102bd0cb83ad2f7740715a4c7a5908cd226b0"
-    },
-    {
-      "path": "ppocronnx/model/ppocr_keys_v1.txt",
-      "size": 32871,
-      "sha256": "d917d7489d2c20d2e4cee8c17068f8ac54f6ee406a04bf5ac3b1ff5dc38e1e52"
-    },
-    {
-      "path": "ppocronnx/predict_system.py",
-      "size": 5732,
-      "sha256": "86a078b80918a7ce500a8c86488e59af211ac0d3e2144e2c653d1830cd665523"
-    },
-    {
-      "path": "ppocronnx/rec/__init__.py",
-      "size": 41,
-      "sha256": "92c3be11d0997b3f38baaa494a59eea2544cf948348c7a8641cfe91b2d05e068"
-    },
-    {
-      "path": "ppocronnx/rec/predict_rec.py",
-      "size": 4671,
-      "sha256": "4ed4b1beac28e4cac451a11108abdb71043c12b8b281578804265e02e34e6a61"
-    },
-    {
-      "path": "ppocronnx/rec/rec_decoder.py",
-      "size": 5006,
-      "sha256": "5db45a1ddf1c8aa82a7a36827336d2c6ce10a09d4fd8b24b9163bc1e14488ae4"
-    },
-    {
-      "path": "ppocronnx/utility.py",
-      "size": 10185,
-      "sha256": "df87427fef2f0b5e51b66ab709d437caedbf2202b82fb0541c552c5b04024dc7"
     },
     {
       "path": "paho/__init__.py",

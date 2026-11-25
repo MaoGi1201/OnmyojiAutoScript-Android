@@ -25,6 +25,16 @@ class ExecutionMode:
 class Node:
     def __init__(self,data):self.__dict__.update(data)
 
+class ModelMetadata:
+    """Mirror of `onnxruntime.ModelMetadata` for the keys our models actually use."""
+    def __init__(self,data):
+        self.custom_metadata_map=dict(data)
+        self.description=''
+        self.domain=''
+        self.graph_name=''
+        self.producer_name=''
+        self.version=0
+
 def get_available_providers():return ['CPUExecutionProvider']
 def get_device():return 'CPU'
 
@@ -33,10 +43,17 @@ class InferenceSession:
         bridge=jclass('com.oas.android.engine.PythonOnnxSession')
         self._session=bridge(path_or_bytes if isinstance(path_or_bytes,(str,bytes,bytearray)) else str(path_or_bytes))
         self._info=json.loads(str(self._session.metadata()))
+        self._meta=None
         self._finalizer=weakref.finalize(self,self._session.close)
     def get_inputs(self):return [Node(item) for item in self._info['inputs']]
     def get_outputs(self):return [Node(item) for item in self._info['outputs']]
     def get_providers(self):return ['CPUExecutionProvider']
+    def get_modelmeta(self):
+        # rapidocr 从模型内嵌元数据里取识别字典（PP-OCRv6 的 `character` 键）。
+        if self._meta is None:
+            try:self._meta=ModelMetadata(json.loads(str(self._session.modelMetadata())))
+            except Exception:self._meta=ModelMetadata({})
+        return self._meta
     def run(self,output_names,input_feed,**kwargs):
         payload={}
         for name,value in input_feed.items():

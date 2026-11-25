@@ -51,6 +51,9 @@ public final class TaskEngine {
             try(OutputStream output=new FileOutputStream(new File(root,"runtime-manifest.json"))){output.write(manifest.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
             try(OutputStream output=new FileOutputStream(marker)){output.write(digest.getBytes(java.nio.charset.StandardCharsets.US_ASCII));}
         }
+        // Also runs when the source pack is already current: an APK upgrade can retire packages
+        // (e.g. ppocronnx) without changing the archive hash.
+        pruneStaleEntries(root,manifest);
         if(!Python.isStarted())Python.start(new AndroidPlatform(context.getApplicationContext()));
         if(module==null)module=Python.getInstance().getModule("android_oas.bootstrap");
         module.callAttr("initialize",root.getAbsolutePath(),host);return module;
@@ -60,6 +63,35 @@ public final class TaskEngine {
         if(current!=null){
             try{current.callAttr("request_stop");}catch(Throwable ignored){}
         }
+    }
+    /**
+     * Drops top-level entries the new snapshot no longer ships (e.g. the retired ppocronnx),
+     * otherwise every upgrade would leave its dead weight behind in app storage.
+     * User data (config/log/data/cache) and the install markers are never touched.
+     */
+    private static void pruneStaleEntries(File root,JSONObject manifest){
+        java.util.Set<String> keep=new java.util.HashSet<>();
+        JSONArray files=manifest.optJSONArray("files");
+        if(files!=null)for(int i=0;i<files.length();i++){
+            String path=files.optJSONObject(i)==null?"":files.optJSONObject(i).optString("path","");
+            if(path.isEmpty())continue;
+            int slash=path.indexOf('/');
+            keep.add(slash<0?path:path.substring(0,slash));
+        }
+        java.util.Set<String> reserved=new java.util.HashSet<>(java.util.Arrays.asList(
+            "config","log","data","cache","runtime-manifest.json",".source-sha256",".hot-update.json"));
+        File[] children=root.listFiles();
+        if(children==null)return;
+        for(File child:children){
+            String name=child.getName();
+            if(reserved.contains(name)||keep.contains(name))continue;
+            deleteTree(child);
+        }
+    }
+    private static void deleteTree(File target){
+        File[] children=target.listFiles();
+        if(children!=null)for(File child:children)deleteTree(child);
+        target.delete();
     }
     private static String read(InputStream input)throws IOException{ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] bytes=new byte[16384];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);return output.toString("UTF-8");}
 }
