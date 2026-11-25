@@ -55,6 +55,10 @@ final class VirtualDeviceDisplay implements AutoCloseable {
                 if(tiers[i][0])builder.getMethod("setLockState",int.class).invoke(config,1);
                 Object built=builder.getMethod("build").invoke(config);
                 device=ShellApis.invoke(managerClass.getMethod("createVirtualDevice",int.class,params),manager,associationId,built);
+                // OWN_DISPLAY_GROUP keeps the virtual screen isolated from the phone's own
+                // windows. Google Play services (play-services-games-v2) rejects such a private
+                // display with "display must not be null"; dropping the group makes GMS happy
+                // but the game then renders nothing on the virtual screen, so isolation wins.
                 int flags=(1<<6)|(1<<8)|(1<<13);
                 if(tiers[i][1])flags|=(1<<10)|(1<<14)|(1<<16);
                 VirtualDisplayConfig displayConfig=new VirtualDisplayConfig.Builder("OASA_720P",width,height,dpi).setSurface(surface).setFlags(flags).build();

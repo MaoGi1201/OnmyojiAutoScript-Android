@@ -23,7 +23,8 @@ public final class TaskEngine {
             JSONObject hot=new JSONObject(read(new FileInputStream(hotMarker)));
             int baseCode=hot.optInt("baseApkVersionCode",-1);
             String hotSha=hot.optString("archiveSha256","");
-            if(baseCode==com.oas.android.BuildConfig.VERSION_CODE && !hotSha.isEmpty() && marker.isFile() && read(new FileInputStream(marker)).trim().equals(hotSha)){
+            String hotBase=hot.optString("baseAssetSha256","");
+            if(baseCode==com.oas.android.BuildConfig.VERSION_CODE && !hotSha.isEmpty() && hotBase.equals(digest) && marker.isFile() && read(new FileInputStream(marker)).trim().equals(hotSha)){
                 installed=true;
             }
         }catch(Exception ignored){}

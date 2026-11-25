@@ -9,8 +9,8 @@ android {
         applicationId = "com.oas.android"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.0.1"
+        versionCode = 12
+        versionName = "1.0.1-local"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     signingConfigs {
@@ -40,7 +40,12 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.10"
-        buildPython(providers.gradleProperty("pythonExecutable").getOrElse("D:/OnmyojiAutoScript-easy-install/OnmyojiAutoScript-easy-install/toolkit/python.exe"))
+        // Desktop CPython used only to build wheels; override with -PpythonExecutable=... or OASA_PYTHON.
+        buildPython(
+            providers.gradleProperty("pythonExecutable").getOrElse(
+                providers.environmentVariable("OASA_PYTHON").getOrElse("D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe")
+            )
+        )
         pip {
             install("numpy==1.23.3")
             install("pandas==1.5.0")

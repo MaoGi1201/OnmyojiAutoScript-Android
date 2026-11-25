@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$OasSource = "D:\OnmyojiAutoScript-easy-install\OnmyojiAutoScript-easy-install",
+    [string]$OasSource = "D:\PythonProgram\OnmyojiAutoScript",
     [string]$RuntimeVersion = (Get-Date -Format "yyyy.MM.dd.HHmm"),
     [string]$RuntimeNotes = "同步上游 OAS 任务与资源更新",
     [string]$Repo = "kongdr418/OnmyojiAutoScript-Android",

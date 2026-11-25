@@ -40,7 +40,7 @@ object RuntimeUpdater {
                 val obj = JSONObject(hot.readText(Charsets.UTF_8))
                 val sha = obj.optString("archiveSha256", "").trim()
                 val ver = obj.optString("runtimeVersion", "").trim()
-                if(sha.isNotEmpty()) return LocalRuntimeInfo(ver.ifBlank { "已热更" }, sha)
+                if(sha.isNotEmpty()) return LocalRuntimeInfo((ver.ifBlank { "已热更" }) + " · " + sha.take(8), sha)
             } catch(_: Exception) { }
         }
         val marker = File(root, ".source-sha256")
@@ -48,7 +48,7 @@ object RuntimeUpdater {
         val fallbackSha = if(sha.isNotEmpty()) sha else try {
             context.assets.open("runtime/manifest.json").use { JSONObject(it.readBytes().decodeToString()).optString("archiveSha256", "") }
         } catch(_: Exception) { "" }
-        return LocalRuntimeInfo("内置 (${BuildConfig.VERSION_NAME})", fallbackSha)
+        return LocalRuntimeInfo("内置 (${BuildConfig.VERSION_NAME})" + if(fallbackSha.length >= 8) " · ${fallbackSha.take(8)}" else "", fallbackSha)
     }
 
     private fun applyMirror(rawUrl: String, mirrorPrefix: String): String {
@@ -178,10 +178,16 @@ object RuntimeUpdater {
                 File(root, "runtime-manifest.json").writeText(remoteManifest, Charsets.UTF_8)
             }
             File(root, ".source-sha256").writeText(info.runtimeSha256, Charsets.US_ASCII)
+            val baseAssetSha = try {
+                context.assets.open("runtime/manifest.json").use {
+                    JSONObject(it.readBytes().decodeToString()).optString("archiveSha256", "")
+                }
+            } catch(_: Exception) { "" }
             val hotMeta = JSONObject()
                 .put("runtimeVersion", info.runtimeVersion.ifBlank { info.runtimeSha256.take(8) })
                 .put("archiveSha256", info.runtimeSha256)
                 .put("baseApkVersionCode", BuildConfig.VERSION_CODE)
+                .put("baseAssetSha256", baseAssetSha)
             File(root, ".hot-update.json").writeText(hotMeta.toString(2), Charsets.UTF_8)
             onProgress(1f, "脚本已更新到 ${info.runtimeVersion.ifBlank { info.runtimeSha256.take(8) }}，重启应用后生效")
         } finally {
