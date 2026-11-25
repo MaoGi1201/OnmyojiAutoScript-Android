@@ -29,8 +29,11 @@ data class RemoteUpdateInfo(
 )
 
 object RuntimeUpdater {
+    /** 本项目的发布仓库：CI 把 update.json / oas-runtime.zip / APK 都发到这里的 Releases。 */
+    const val RELEASE_REPO = "MaoGi1201/OnmyojiAutoScript-Android"
     const val DEFAULT_MANIFEST_URL =
-        "https://github.com/kongdr418/OnmyojiAutoScript-Android/releases/latest/download/update.json"
+        "https://github.com/" + RELEASE_REPO + "/releases/latest/download/update.json"
+    private const val DEFAULT_RELEASE_PAGE = "https://github.com/" + RELEASE_REPO + "/releases/latest"
 
     fun localRuntimeInfo(context: Context): LocalRuntimeInfo {
         val root = File(context.filesDir, "oas-engine")
@@ -72,6 +75,7 @@ object RuntimeUpdater {
         val conn = openConnection(target)
         try {
             val code = conn.responseCode
+            if(code == 404) throw IllegalStateException("发布仓库还没有 Release（$RELEASE_REPO），先跑一次 CI 发布")
             if(code !in 200..299) throw IllegalStateException("获取更新信息失败（HTTP $code）")
             val body = conn.inputStream.use { it.readBytes().decodeToString() }
             val json = JSONObject(body)
@@ -83,7 +87,7 @@ object RuntimeUpdater {
             val rtNotes = json.optString("runtimeNotes", "").trim()
             val appVer = json.optString("appVersion", "").trim()
             val appCode = json.optInt("appVersionCode", 0)
-            val appUrl = json.optString("appDownloadUrl", "https://github.com/kongdr418/OnmyojiAutoScript-Android/releases/latest").trim()
+            val appUrl = json.optString("appDownloadUrl", DEFAULT_RELEASE_PAGE).trim()
             val appNotes = json.optString("appNotes", "").trim()
             val hasRt = rtUrl.isNotEmpty() && rtSha.length == 64 && !rtSha.equals(local.sha256, ignoreCase = true)
             val hasApp = appCode > BuildConfig.VERSION_CODE

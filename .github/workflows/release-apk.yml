@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       oas_repo:
-        description: 'Upstream OAS repository (owner/repo)'
+        description: 'Upstream OAS repository: owner/repo (GitHub) or a full git URL (default is the author Gitee repo holding the JP branch)'
         required: true
-        default: 'kongdr418/OnmyojiAutoScript'
+        default: 'https://gitee.com/onikiri/OnmyojiAutoScript.git'
       oas_ref:
-        description: 'Upstream OAS branch or tag'
+        description: 'Upstream OAS branch or tag (must contain the JP client, i.e. com.netease.onmyoji.na)'
         required: true
-        default: 'mine'
+        default: 'fix-jp'
       release_tag:
         description: 'Release tag to publish (leave empty to use v<versionName>)'
         required: false
@@ -32,10 +32,27 @@ jobs:
 
       - name: Clone upstream OAS
         env:
-          OAS_REPO: ${{ github.event.inputs.oas_repo || 'kongdr418/OnmyojiAutoScript' }}
-          OAS_REF: ${{ github.event.inputs.oas_ref || 'mine' }}
+          OAS_REPO: ${{ github.event.inputs.oas_repo || 'https://gitee.com/onikiri/OnmyojiAutoScript.git' }}
+          OAS_REF: ${{ github.event.inputs.oas_ref || 'fix-jp' }}
         run: |
-          git clone --depth=1 --branch "$OAS_REF" "https://github.com/${OAS_REPO}.git" upstream-oas
+          # owner/repo → GitHub；http(s):// 开头则当作完整地址（可用自己的 Gitee 仓库）
+          case "$OAS_REPO" in
+            http*) url="$OAS_REPO" ;;
+            *)     url="https://github.com/${OAS_REPO}.git" ;;
+          esac
+          echo "Cloning $url @ $OAS_REF"
+          git clone --depth=1 --branch "$OAS_REF" "$url" upstream-oas
+
+      - name: Verify upstream OAS ships the JP client
+        env:
+          OAS_REPO: ${{ github.event.inputs.oas_repo || 'https://gitee.com/onikiri/OnmyojiAutoScript.git' }}
+          OAS_REF: ${{ github.event.inputs.oas_ref || 'fix-jp' }}
+        run: |
+          # 本封装只发日服版；上游分支若没有 na 包名，打出来的引擎会在真机首启就 ValidationError。
+          if ! grep -q "com.netease.onmyoji.na" upstream-oas/tasks/Script/config_device.py; then
+            echo "::error::上游 OAS（$OAS_REPO@$OAS_REF）缺少日服包名 com.netease.onmyoji.na，请改用包含日服改动的分支。"
+            exit 1
+          fi
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4

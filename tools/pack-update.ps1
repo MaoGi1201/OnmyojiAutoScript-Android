@@ -2,7 +2,7 @@
     [string]$OasSource = "D:\PythonProgram\OnmyojiAutoScript",
     [string]$RuntimeVersion = (Get-Date -Format "yyyy.MM.dd.HHmm"),
     [string]$RuntimeNotes = "同步上游 OAS 任务与资源更新",
-    [string]$Repo = "kongdr418/OnmyojiAutoScript-Android",
+    [string]$Repo = "MaoGi1201/OnmyojiAutoScript-Android",
     [string]$AppVersion = "1.0.0",
     [int]$AppVersionCode = 10
 )

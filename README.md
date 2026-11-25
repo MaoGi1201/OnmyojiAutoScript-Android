@@ -10,9 +10,9 @@
     <img alt="python" src="https://img.shields.io/badge/Python-3.10%20(Chaquopy)-3776AB?logo=python&logoColor=white">
 </div>
 <div>
-    <img alt="license" src="https://img.shields.io/github/license/kongdr418/OnmyojiAutoScript-Android">
-    <img alt="GitHub all releases" src="https://img.shields.io/github/downloads/kongdr418/OnmyojiAutoScript-Android/total">
-    <img alt="stars" src="https://img.shields.io/github/stars/kongdr418/OnmyojiAutoScript-Android?style=social">
+    <img alt="license" src="https://img.shields.io/github/license/MaoGi1201/OnmyojiAutoScript-Android">
+    <img alt="GitHub all releases" src="https://img.shields.io/github/downloads/MaoGi1201/OnmyojiAutoScript-Android/total">
+    <img alt="stars" src="https://img.shields.io/github/stars/MaoGi1201/OnmyojiAutoScript-Android?style=social">
 </div>
 
 <br>
@@ -21,7 +21,9 @@
 
 无需电脑 · 免 Root · Shizuku 后台虚拟屏一键托管
 
-#### 上游 OAS 仓库: [kongdr418/OnmyojiAutoScript](https://github.com/kongdr418/OnmyojiAutoScript) · [runhey/OnmyojiAutoScript](https://github.com/runhey/OnmyojiAutoScript)
+#### 本项目仓库: [MaoGi1201/OnmyojiAutoScript-Android](https://github.com/MaoGi1201/OnmyojiAutoScript-Android)
+
+#### 上游 OAS 仓库（本项目内嵌分支）: [MaoGi1201/OnmyojiAutoScript · fix-jp](https://github.com/MaoGi1201/OnmyojiAutoScript/tree/fix-jp)，原始上游 [runhey/OnmyojiAutoScript](https://github.com/runhey/OnmyojiAutoScript)
 
 </div>
 
@@ -44,7 +46,7 @@
 - **Shizuku 后台独立虚拟屏（免 Root）**：创建独立 1280×720 横屏虚拟显示，后台运行不干扰正常刷手机，**不修改手机主屏分辨率、DPI 或息屏时间**；支持 Android 14+ `VirtualDevice` 与传统 `DisplayManager` 自动回退
 - **原始帧加速与低功耗**：共享内存三缓冲直通 RGB 识图（跳过 PNG 编解码），支持后台保活、自动熄灭实体屏、运行时自动静音游戏并自动恢复、取图/预览帧率档位切换（15 / 30 / 60 FPS）
 - **实时画面与随时接管**：独立「画面」导航页，`SurfaceView + EGL` 实时预览后台虚拟屏，支持脚本运行中随时开启手动触控介入、一键停止脚本与释放虚拟屏，底部同步展示实时彩色日志
-- **OASX 风格原生界面**：多配置管理、配置秒开缓存、直接导入/导出桌面端 OAS `.json` 配置文件；工作台完整提供 `总览 | 任务 | 日志 | 统计 | 收益` 五大视图，包含任务耗时/战斗柱状图、8 项资源每日收益与趋势折线图、以及报错日志与现场截图中心
+- **OASX 风格原生界面**：多配置管理、配置秒开缓存、直接导入/导出桌面端 OAS `.json` 配置文件；工作台提供 `任务 | 总览 | 日志 | 统计` 四页视图，包含任务日期分布、任务耗时/战斗柱状图、24 小时时段热力双轨、以及报错日志与现场截图中心
 
 ---
 
@@ -55,9 +57,9 @@
 - 已安装并启动 [Shizuku](https://shizuku.rikka.app/)（无需 Root）
 
 ### 使用步骤
-1. 前往 [Releases](https://github.com/kongdr418/OnmyojiAutoScript-Android/releases) 下载并安装最新版 APK；
+1. 前往 [Releases](https://github.com/MaoGi1201/OnmyojiAutoScript-Android/releases) 下载并安装最新版 APK；
 2. 打开 **Shizuku** 并确保服务正常运行，打开 OASA 并授予 Shizuku 权限；
-3. 进入 **设备与游戏**，选择你的阴阳师客户端包名与 **后台虚拟屏** 模式，点击 **保存并打开虚拟屏幕**；
+3. 进入 **设备与游戏**，确认日服客户端（`com.netease.onmyoji.na`）与 **后台虚拟屏** 模式，保持 **关闭 Google 服务（GMS）** 开关为开，点击 **保存并打开虚拟屏幕**；
 4. 在主页选择一个配置（或点右上角 `+` 新增 / **直接导入桌面端 OAS 导出的 `.json` 配置**），按需调整任务；
 5. 点击配置右侧的 **电源按钮** 启动调度（游戏未运行时会自动触发 `Restart` 拉起并登录）；
 6. 切到下方 **画面** 页即可实时预览虚拟屏、查看彩色日志、手动介入或停止与释放虚拟屏。
@@ -85,6 +87,26 @@ OASA 是一款免费开源软件，如果你在任何渠道付费购买了 OASA�
 # 编译并安装到指定 ADB 设备
 .\build.ps1 -JavaHome <JDK_PATH> -Install -Serial <DEVICE_SERIAL>
 ```
+
+> `pythonExecutable` 与 `pack-update.ps1` 的 `$OasSource` 默认指向本机的 `D:\PythonProgram\OnmyojiAutoScript`（日服分支），可用 `-PythonExecutable` / `-PpythonExecutable` 或环境变量 `OASA_PYTHON` 覆盖。
+
+---
+
+## 发布与热更新 Release & Hot-Update
+
+本项目所有发布都走**自己的仓库**，不再跟上游 `kongdr418/OnmyojiAutoScript-Android` 的 Release：
+
+| 环节 | 默认值 |
+|---|---|
+| 发布仓库（Release / 热更新资产） | `MaoGi1201/OnmyojiAutoScript-Android` |
+| App 内「检查更新」地址 | `https://github.com/MaoGi1201/OnmyojiAutoScript-Android/releases/latest/download/update.json` |
+| CI 上游 OAS | `https://gitee.com/onikiri/OnmyojiAutoScript.git@fix-jp`（也可填 `MaoGi1201/OnmyojiAutoScript` 等 GitHub 仓库） |
+
+- **完整发版**：Actions → `Build & Release OASA APK` → `oas_repo` / `oas_ref` 默认已指向本项目日服上游（`owner/repo` 走 GitHub，`http(s)://` 视为完整地址）→ 产出 Release 附件：APK、`update.json`、`oas-runtime.zip`、`manifest.json`
+- **只发热更**：Actions → `Publish OAS Script Hot-Update`，资产推到指定 tag
+- **本地打热更包**：`tools/pack-update.ps1`（默认 `$Repo` 已指向本项目）
+- CI 在打包前会校验上游分支含日服包名 `com.netease.onmyoji.na`，缺失直接失败——本项目只发日服版，避免打出一个首启就 `ValidationError` 的引擎
+- 热更新资产必须带 `baseApkVersionCode` / `baseAssetSha256` 基线（见 `TaskEngine`），本地重新导出 runtime 后旧热更包会自动作废并回落内置引擎
 
 ---
 
