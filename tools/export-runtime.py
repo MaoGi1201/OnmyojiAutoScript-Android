@@ -36,6 +36,25 @@ for package in ('paho','onepush','rapidocr','omegaconf','colorlog'):
             entries[path.relative_to(site).as_posix()]=path
 # six ships as a single module (omegaconf / rapidocr depend on it).
 if (site/'six.py').is_file():entries['six.py']=site/'six.py'
+def git_info():
+    """Record which OAS commit got baked in, so the app can prove how fresh it is."""
+    import subprocess
+
+    def run(*args):
+        try:
+            return subprocess.run(('git','-C',str(source))+args,capture_output=True,text=True,timeout=20).stdout.strip()
+        except Exception:
+            return ''
+    commit=run('rev-parse','--short=7','HEAD')
+    if not commit:
+        return {}
+    return dict(sourceCommit=commit,branch=run('rev-parse','--abbrev-ref','HEAD'),
+                committedAt=run('show','-s','--format=%cs','HEAD'),
+                description=run('show','-s','--format=%s','HEAD'),
+                dirty=bool(run('status','--porcelain')))
+
+
+source_info=git_info()
 manifest=[]
 imports=set()
 with zipfile.ZipFile(destination/'oas-runtime.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
@@ -54,10 +73,14 @@ with zipfile.ZipFile(destination/'oas-runtime.zip','w',compression=zipfile.ZIP_D
             for node in ast.walk(ast.parse(data.decode('utf-8-sig'))):
                 if isinstance(node,ast.Import):imports.update(item.name.split('.')[0] for item in node.names)
                 elif isinstance(node,ast.ImportFrom) and node.level==0 and node.module:imports.add(node.module.split('.')[0])
+    # 小而独立的来源标记：App 读它判断「当前跑的是哪个 OAS 提交」，不必解析 500KB 的完整清单。
+    archive.writestr('runtime-source.json',json.dumps(dict(source=source_info),ensure_ascii=False,indent=2)+'\n')
 tasks=sorted(path.parent.name for path in (source/'tasks').glob('*/script_task.py'))
 report=dict(tasks=tasks,taskCount=len(tasks),fileCount=len(manifest),unpackedBytes=sum(item['size'] for item in manifest),
+            source=source_info,
             portabilityEdits={name:line.decode() for name,line in removed_imports.items()},
             archiveSha256=hashlib.sha256((destination/'oas-runtime.zip').read_bytes()).hexdigest(),
             thirdPartyImports=sorted(imports-sys.stdlib_module_names-{'module','tasks','assets','deploy','ppocronnx','oashya'}),files=manifest)
 (destination/'manifest.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+(destination/'source.json').write_text(json.dumps(dict(source=source_info,archiveSha256=report['archiveSha256']),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(json.dumps({key:report[key] for key in ('taskCount','fileCount','unpackedBytes','thirdPartyImports')},ensure_ascii=False))

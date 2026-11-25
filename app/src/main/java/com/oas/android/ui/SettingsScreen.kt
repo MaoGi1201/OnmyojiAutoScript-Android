@@ -237,6 +237,7 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
     var dpi by remember { mutableIntStateOf(controller.dpi) }
     val games = remember { controller.supportedGames() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    LaunchedEffect(Unit) { controller.refreshLocalRuntime() }
     LaunchedEffect(controller.connected) { if(controller.connected) controller.refreshGmsState() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {

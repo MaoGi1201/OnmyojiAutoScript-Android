@@ -64,11 +64,18 @@
   "taskCount": 60,
   "fileCount": 3616,
   "unpackedBytes": 67930918,
+  "source": {
+    "sourceCommit": "3c34103",
+    "branch": "fix-jp",
+    "committedAt": "2026-11-22",
+    "description": "fix(Costume): 狐栖归处庭院判定放宽搜索范围",
+    "dirty": false
+  },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "9d08a7ebe01a1d18553f82856bb1e05bcb5f33222e892a2e7d41adb7f69b7be5",
+  "archiveSha256": "406d270d60f8581d01e02c31c61fc9242054fc89aa46fb4d9541fa2696e45558",
   "thirdPartyImports": [
     "Crypto",
     "MNN",

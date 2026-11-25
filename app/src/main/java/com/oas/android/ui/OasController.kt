@@ -861,6 +861,12 @@ class OasController(private val activity: Activity) {
         }
     }
 
+    /** 解包/热更都会换掉当前脚本包，设置页每次进来都重读一遍，别显示上一次的快照。 */
+    fun refreshLocalRuntime() {
+        val value = RuntimeUpdater.localRuntimeInfo(activity).version
+        if(value != localRuntimeVersion) localRuntimeVersion = value
+    }
+
     /** Reads the real `pm` state so the switch never claims something the device isn't doing. */
     fun refreshGmsState() {
         if(!connected || gmsBusy) return

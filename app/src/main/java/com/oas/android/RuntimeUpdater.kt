@@ -45,15 +45,39 @@ object RuntimeUpdater {
     private val DEFAULT_RELEASE_PAGE: String
         get() = "$releaseBase/releases/latest"
 
+    /**
+     * 引擎快照对应的 OAS 提交（导出时写的 runtime-source.json）。
+     * 内置快照读 assets 里那份，解包/热更过的读运行目录那份——否则用户无从判断「是不是最新」。
+     */
+    private fun snapshotSource(context: Context): String {
+        fun from(text: String): String {
+            val source = try { JSONObject(text).optJSONObject("source") } catch(_: Exception) { null } ?: return ""
+            val commit = source.optString("sourceCommit", "").trim()
+            if(commit.isEmpty()) return ""
+            val branch = source.optString("branch", "").trim().ifBlank { "?" }
+            val date = source.optString("committedAt", "").trim()
+            val dirty = if(source.optBoolean("dirty", false)) " · 含未提交改动" else ""
+            return " · $branch@$commit" + (if(date.isEmpty()) "" else " · $date") + dirty
+        }
+        val extracted = File(context.filesDir, "oas-engine/runtime-source.json")
+        if(extracted.isFile) {
+            try { return from(extracted.readText(Charsets.UTF_8)) } catch(_: Exception) { }
+        }
+        return try {
+            context.assets.open("runtime/source.json").use { from(it.readBytes().decodeToString()) }
+        } catch(_: Exception) { "" }
+    }
+
     fun localRuntimeInfo(context: Context): LocalRuntimeInfo {
         val root = File(context.filesDir, "oas-engine")
+        val source = snapshotSource(context)
         val hot = File(root, ".hot-update.json")
         if(hot.isFile) {
             try {
                 val obj = JSONObject(hot.readText(Charsets.UTF_8))
                 val sha = obj.optString("archiveSha256", "").trim()
                 val ver = obj.optString("runtimeVersion", "").trim()
-                if(sha.isNotEmpty()) return LocalRuntimeInfo((ver.ifBlank { "已热更" }) + " · " + sha.take(8), sha)
+                if(sha.isNotEmpty()) return LocalRuntimeInfo((ver.ifBlank { "已热更" }) + " · " + sha.take(8) + source, sha)
             } catch(_: Exception) { }
         }
         val marker = File(root, ".source-sha256")
@@ -61,7 +85,7 @@ object RuntimeUpdater {
         val fallbackSha = if(sha.isNotEmpty()) sha else try {
             context.assets.open("runtime/manifest.json").use { JSONObject(it.readBytes().decodeToString()).optString("archiveSha256", "") }
         } catch(_: Exception) { "" }
-        return LocalRuntimeInfo("内置 (${BuildConfig.VERSION_NAME})" + if(fallbackSha.length >= 8) " · ${fallbackSha.take(8)}" else "", fallbackSha)
+        return LocalRuntimeInfo("内置 (${BuildConfig.VERSION_NAME})" + (if(fallbackSha.length >= 8) " · ${fallbackSha.take(8)}" else "") + source, fallbackSha)
     }
 
     private fun applyMirror(rawUrl: String, mirrorPrefix: String): String {
