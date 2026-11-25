@@ -260,6 +260,12 @@ def _normalize_android_device(settings):
     settings.model.script.device.screenshot_method='ADB'
     settings.model.script.device.serial='android-shizuku'
     settings.model.script.device.package_name=str(_host.gamePackage())
+    # 手机端永远是「模拟器/adb」这一路；桌面版模式会让 device 组按 Win32 分支加载，
+    # 在安卓上必然初始化失败，所以每次加载都强制回 emulator。
+    try:
+        settings.model.script.device.emulator_control='emulator'
+    except Exception:
+        pass
     settings.model.auto_checkin_big_god.checkin_config.manual_claim=True
     settings.save()
     return settings
@@ -505,6 +511,19 @@ def task_config(name):
                     fprop=sub_props.get(fkey) or {}
                     if gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
                         sub_props.pop(fkey,None)
+    except Exception:pass
+    # 手机端不提供桌面版（PC 客户端）那一组：窗口标题/绑定账号/窗口类名/PID 在安卓上没有意义，
+    # 「运行方式」也固定走 adb，所以连切换项一起隐藏。对应 OAS config_model.filter_items_by_mode。
+    try:
+        (schema.get('properties') or {}).pop('desktop',None)
+        defs=schema.get('$defs') or {}
+        defs.pop('Desktop',None)
+        defs.pop('DesktopAccountId',None)
+        holders=[defs.get('Device')]+[prop for prop in (schema.get('properties') or {}).values() if isinstance(prop,dict)]
+        for holder in holders:
+            props=holder.get('properties') if isinstance(holder,dict) else None
+            if isinstance(props,dict):
+                props.pop('emulator_control',None)
     except Exception:pass
     if name=='CustomTask':
         from tasks.CustomTask.config import TASK_TYPES
