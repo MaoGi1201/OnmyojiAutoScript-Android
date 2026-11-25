@@ -82,13 +82,20 @@ def main():
     parser.add_argument('--repo', default='onikiri/OnmyojiAutoScript-Android')
     parser.add_argument('--tag', required=True)
     parser.add_argument('--token', default=os.environ.get('GITEE_TOKEN', ''))
+    parser.add_argument('--token-file', default='',
+                        help='从本地文件读取令牌（避免把令牌写进命令行历史或聊天记录）')
     parser.add_argument('--notes', default='')
     parser.add_argument('--update-dir', default='dist/update')
     parser.add_argument('--apk', default='')
     args = parser.parse_args()
 
+    if args.token_file:
+        token_path = Path(args.token_file)
+        if not token_path.is_file():
+            fail(f'找不到令牌文件：{token_path}')
+        args.token = token_path.read_text(encoding='utf-8').strip()
     if not args.token:
-        fail('缺少 token：用 --token 或设置环境变量 GITEE_TOKEN')
+        fail('缺少 token：用 --token / --token-file 或设置环境变量 GITEE_TOKEN')
 
     update_dir = Path(args.update_dir)
     manifest_path = update_dir / 'update.json'
