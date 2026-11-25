@@ -64,6 +64,19 @@ public final class TaskEngine {
         // Also runs when the source pack is already current: an APK upgrade can retire packages
         // (e.g. ppocronnx) without changing the archive hash.
         pruneStaleEntries(root,manifest);
+        // runtime-source.json 在 zip 里、但不在 manifest.files 里，老版本解包时可能被清掉；
+        // 只要当前跑的就是内置快照，就从 assets 补一份（热更过的包不补，避免张冠李戴）。
+        File sourceFile=new File(root,"runtime-source.json");
+        if(!sourceFile.isFile()){
+            try(InputStream in=context.getAssets().open("runtime/source.json")){
+                String text=read(in);
+                JSONObject src=new JSONObject(text);
+                String markerText=marker.isFile()?read(new FileInputStream(marker)).trim():"";
+                if(src.optString("archiveSha256","").equals(markerText)){
+                    try(OutputStream out=new FileOutputStream(sourceFile)){out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+                }
+            }catch(Exception ignored){ }
+        }
         return root;
     }
     public static void requestStop(){
@@ -87,7 +100,7 @@ public final class TaskEngine {
             keep.add(slash<0?path:path.substring(0,slash));
         }
         java.util.Set<String> reserved=new java.util.HashSet<>(java.util.Arrays.asList(
-            "config","log","data","cache","runtime-manifest.json",".source-sha256",".hot-update.json"));
+            "config","log","data","cache","runtime-manifest.json","runtime-source.json",".source-sha256",".hot-update.json"));
         File[] children=root.listFiles();
         if(children==null)return;
         for(File child:children){
