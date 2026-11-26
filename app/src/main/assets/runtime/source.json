@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "f6eb461",
+    "sourceCommit": "ebbde18",
     "branch": "fix-jp",
     "committedAt": "2026-11-26",
-    "description": "fix(SoulsTidy): 日服排序栏 keyword 改用「入手順」，并微调 ROI",
+    "description": "fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪",
     "dirty": false
   },
-  "archiveSha256": "e64e240a7835dc6b6549ec84b96088b0a1f17c2eecac6cd70d076b3879443c23"
+  "archiveSha256": "6c3d8d96db26b5ffe080deec818ca7d1f901b32282378781fc0e10e56496211e"
 }

@@ -63,19 +63,19 @@
   ],
   "taskCount": 60,
   "fileCount": 3616,
-  "unpackedBytes": 67930990,
+  "unpackedBytes": 67932965,
   "source": {
-    "sourceCommit": "f6eb461",
+    "sourceCommit": "ebbde18",
     "branch": "fix-jp",
     "committedAt": "2026-11-26",
-    "description": "fix(SoulsTidy): 日服排序栏 keyword 改用「入手順」，并微调 ROI",
+    "description": "fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪",
     "dirty": false
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "e64e240a7835dc6b6549ec84b96088b0a1f17c2eecac6cd70d076b3879443c23",
+  "archiveSha256": "6c3d8d96db26b5ffe080deec818ca7d1f901b32282378781fc0e10e56496211e",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -759,8 +759,8 @@
     },
     {
       "path": "module/image/runtime.py",
-      "size": 40239,
-      "sha256": "54a28a2004487dca2728d9c1909eb48bb5501c0474e6604a6e3b6586e73a9b79"
+      "size": 41693,
+      "sha256": "f9d97e50ffd6c65e02424ec5b17fb705d410b2fc3e7d7e65bd52546e920f6377"
     },
     {
       "path": "module/logger.py",
@@ -1524,8 +1524,8 @@
     },
     {
       "path": "tasks/AreaBoss/assets.py",
-      "size": 9693,
-      "sha256": "0fbf07bb7ec01c3339920d8b3562991712a04452d916d80a47f3db9dfc5f04a3"
+      "size": 9690,
+      "sha256": "a98bc894e8307bde5c560f955af594bab84ca3dd8be5b9d2019aa5df1893a463"
     },
     {
       "path": "tasks/AreaBoss/config.py",
@@ -1610,7 +1610,7 @@
     {
       "path": "tasks/AreaBoss/res/image.json",
       "size": 5867,
-      "sha256": "66cd0ae0a0c9b3e50fc5bb99863c6e3ff5655ca7b3b9dbf964b0ee1b9c8495b3"
+      "sha256": "9d0eda8062bbc5f82380e3ad2076499551560290365e5b940788eff9cf1a3697"
     },
     {
       "path": "tasks/AreaBoss/res/ocr.json",
@@ -7359,8 +7359,8 @@
     },
     {
       "path": "tasks/Component/ReplaceShikigami/assets.py",
-      "size": 7653,
-      "sha256": "b7eeade6e300faf5941da228e7bc5a1a1a0049efb94ec91fbebf6738089e50a1"
+      "size": 7652,
+      "sha256": "699986e48ae1c44ab22d387d67b0a07caa7877eeb354d70be6af68b845d77c41"
     },
     {
       "path": "tasks/Component/ReplaceShikigami/replace_shikigami.py",
@@ -7519,8 +7519,8 @@
     },
     {
       "path": "tasks/Component/ReplaceShikigami/rs/supplement.json",
-      "size": 785,
-      "sha256": "cd491bdf50ce7ec2ce399f5c7c09b01568986549a1cfc49527fc8ad0a093ff64"
+      "size": 813,
+      "sha256": "a4441d706af7c7193fb310ab36e9701f3b34c05e4c5521ef054a29fae5889dcd"
     },
     {
       "path": "tasks/Component/ReplaceShikigami/rs/utilize_u_confirm_small.png",
@@ -15384,8 +15384,8 @@
     },
     {
       "path": "tasks/SixRealms/assets.py",
-      "size": 26415,
-      "sha256": "522b7af49bf698c64f1e09901ff8671620435fc78bfc2043613e8862a32eb5da"
+      "size": 26405,
+      "sha256": "fbb1499c8066533773f36d866cf7e06e778830224a800c570c8d00e1a83d78ad"
     },
     {
       "path": "tasks/SixRealms/common.py",
@@ -16029,8 +16029,8 @@
     },
     {
       "path": "tasks/SixRealms/sr/image.json",
-      "size": 4990,
-      "sha256": "86cd6753c57fcb359502cfe6f91a7a546cd79961ebd46296c72c21dfd194a948"
+      "size": 5162,
+      "sha256": "a38a841305116d2622dcabdf75f7792e83b1b21f5d2f3f465dad8591d3f895e6"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_check_buy_box.png",
@@ -16064,18 +16064,18 @@
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_not_show_check.png",
-      "size": 3085,
-      "sha256": "912df8b4e0d5cb7055f841189a8271d9ba25037259b5ac662ec3e8d0e606103c"
+      "size": 2576,
+      "sha256": "8e53fff9816dd93212004fdce8d74d7807fb924fc3187a0adaafee3ee1b0f70e"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_not_show_uncheck.png",
-      "size": 1169,
-      "sha256": "efcc09741ffb3481c86d947e93b0e7cb894baf7ed70a68b26dab34c818fd9a02"
+      "size": 1766,
+      "sha256": "3da766932832c433fde13412c62865a188aca4bd083bdb6e7dd61c1bc7c85041"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_not_tip.png",
-      "size": 1492,
-      "sha256": "ba49a610a290d3e7845f8f54b465d3d465c68e60dbf362114943f18ff498b79d"
+      "size": 1739,
+      "sha256": "146729f7d9c4d3969e20a5dba3f9c90d38865f43ce6981307c925e8278fc989a"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_peacock_kingdom_info.png",
