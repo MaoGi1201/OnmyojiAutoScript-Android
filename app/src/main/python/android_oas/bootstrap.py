@@ -934,6 +934,7 @@ def income_delete(date_text=None,script_name=None):
 def run(name,host=None,preset=None):
     global _active,_running_task,_last_outcome,_host
     from module.device.device import Device
+    from module.atom.image import roi_match_padding
     from module.exception import GameNotRunningError,TaskEnd
     with _config_lock:
         if host is not None:_host=host
@@ -980,7 +981,10 @@ def run(name,host=None,preset=None):
         logger.hr(name,level=0)
         sys.settrace(trace)
         try:
-            result=task.run()
+            # 手机虚拟屏渲染与模板截图存在约 1px 相位差，给零搜索空间的模板匹配
+            # 开启 pad=2；未下发 pad 的桌面/模拟器行为逐位不变。
+            with roi_match_padding(2):
+                result=task.run()
         except TaskEnd:
             result=None
         finally:
