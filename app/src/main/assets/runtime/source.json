@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "ebbde18",
+    "sourceCommit": "c8c706e",
     "branch": "fix-jp",
-    "committedAt": "2026-11-26",
-    "description": "fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪",
+    "committedAt": "2026-11-27",
+    "description": "fix(Exploration): 右侧面板停在玩法页签时点击主线切回章节列表",
     "dirty": false
   },
-  "archiveSha256": "6c3d8d96db26b5ffe080deec818ca7d1f901b32282378781fc0e10e56496211e"
+  "archiveSha256": "223e4546ed20992aad0682b3e20ce5cf06c07b5fedfe1c33f7bffcb88bfc17db"
 }

@@ -62,20 +62,20 @@
     "WeeklyTrifles"
   ],
   "taskCount": 60,
-  "fileCount": 3616,
-  "unpackedBytes": 67932965,
+  "fileCount": 3658,
+  "unpackedBytes": 68346773,
   "source": {
-    "sourceCommit": "ebbde18",
+    "sourceCommit": "c8c706e",
     "branch": "fix-jp",
-    "committedAt": "2026-11-26",
-    "description": "fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪",
+    "committedAt": "2026-11-27",
+    "description": "fix(Exploration): 右侧面板停在玩法页签时点击主线切回章节列表",
     "dirty": false
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "6c3d8d96db26b5ffe080deec818ca7d1f901b32282378781fc0e10e56496211e",
+  "archiveSha256": "223e4546ed20992aad0682b3e20ce5cf06c07b5fedfe1c33f7bffcb88bfc17db",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -1554,8 +1554,8 @@
     },
     {
       "path": "tasks/AreaBoss/res/ab_filter_title_collection.png",
-      "size": 10744,
-      "sha256": "2881f2ea7b22d477da743b0fc9cf5aa6f50d2df541a5cc569d361713bdd769c2"
+      "size": 11519,
+      "sha256": "529e0bed7f029e4a8e6e5d3cc7cc38e55c07e82369aa01671c667ca6084db75d"
     },
     {
       "path": "tasks/AreaBoss/res/ab_filter_title_famous.png",
@@ -1609,8 +1609,8 @@
     },
     {
       "path": "tasks/AreaBoss/res/image.json",
-      "size": 5867,
-      "sha256": "9d0eda8062bbc5f82380e3ad2076499551560290365e5b940788eff9cf1a3697"
+      "size": 6075,
+      "sha256": "8ed3bae0afefa29f3f20029a2b33875b19d3df461fdc4f2dcc31539cf7264c86"
     },
     {
       "path": "tasks/AreaBoss/res/ocr.json",
@@ -7934,8 +7934,8 @@
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
-      "size": 13532,
-      "sha256": "ef7494ecd13313efa49398aab800f2308037e8ec3799d365b61da50a1cf10de4"
+      "size": 13531,
+      "sha256": "04f1c74b5066b019b16b8bff3200c2c9d55c47a4e0e8082adb31c4b0f359bed5"
     },
     {
       "path": "tasks/DailyTrifles/config.py",
@@ -8219,8 +8219,8 @@
     },
     {
       "path": "tasks/DailyTrifles/store/image.json",
-      "size": 1227,
-      "sha256": "055c02f15028312ca5a229c535f101ccc7bb7cbc5208a3326b124380a07d0ad3"
+      "size": 1273,
+      "sha256": "e44ea839283b6c74e945c41d20b8cfcd6bcf6f59242fabb6cebdd10114486c97"
     },
     {
       "path": "tasks/DailyTrifles/store/ocr.json",
@@ -8229,8 +8229,8 @@
     },
     {
       "path": "tasks/DailyTrifles/store/store_cost_type_jade.png",
-      "size": 3270,
-      "sha256": "bf7e3890f19c905fdd9452babf01f1fb6237b9a9d6923eec6569f2192c1874f6"
+      "size": 3273,
+      "sha256": "56a3f5467dc1d9f8abd0332bea1b8444cbc568e78360b0ae8e3db9c8fd76665f"
     },
     {
       "path": "tasks/DailyTrifles/store/store_gift_recommend.png",
@@ -9624,13 +9624,13 @@
     },
     {
       "path": "tasks/Exploration/assets.py",
-      "size": 12538,
-      "sha256": "055b124be6473c50e8c5a30586d3263ab8052171372bc9afc8ca6a495d75d551"
+      "size": 12682,
+      "sha256": "298906ef7fb26e7d03e77fe25c60aee7bd2c0ddbf90b8a6bb6bcdb536c8dc6f3"
     },
     {
       "path": "tasks/Exploration/base.py",
-      "size": 19157,
-      "sha256": "bde45c3ccc256b75cb7d0a54ce51731d7d51b9e0de6b3fcedcc129d2e6b72803"
+      "size": 19676,
+      "sha256": "ff51adc299b3e7e8915f6ac4784533afd1ac5520d78a8620de2c029d7579a42a"
     },
     {
       "path": "tasks/Exploration/config.py",
@@ -9754,8 +9754,8 @@
     },
     {
       "path": "tasks/Exploration/res/click.json",
-      "size": 304,
-      "sha256": "394d7d3794863b4b114f57562b061c46695683200e5ab2bbb3a5f093eab73d7e"
+      "size": 467,
+      "sha256": "94c7f3da11bb2d599409349f64bf4155508ccb707dcb9f9859312632b32a8c47"
     },
     {
       "path": "tasks/Exploration/res/image.json",
@@ -13754,8 +13754,8 @@
     },
     {
       "path": "tasks/Orochi/assets.py",
-      "size": 2934,
-      "sha256": "852ab3ed2d9616d9ccdf4417363409785889c1d64da2716543d9e9a854a92ee1"
+      "size": 2932,
+      "sha256": "79dc5ece44489fb490f7f174595ba076bd04ff68344a7e3613d2ebcd4cbee12c"
     },
     {
       "path": "tasks/Orochi/config.py",
@@ -13764,13 +13764,13 @@
     },
     {
       "path": "tasks/Orochi/o/image.json",
-      "size": 2637,
-      "sha256": "1c0e86e4bd6581c51cc4ad2d8d115b763d21ee1b26ab36ca2ece8d10a8f3c8b7"
+      "size": 2737,
+      "sha256": "856c692f03ca69d3bf8c56ff6f443faf944b46feed175a04c5dd72a32c79886d"
     },
     {
       "path": "tasks/Orochi/o/o_form_team.png",
-      "size": 12368,
-      "sha256": "f399d648142d00f0f271bea2c1a32f1412e1d243b5227467760209e02d14a35c"
+      "size": 12354,
+      "sha256": "b2ab85fd4ce9c824ff3e87f3e170ca7aa80a88c0acc979853ddcb6af651b1113"
     },
     {
       "path": "tasks/Orochi/o/o_orochi.png",
@@ -15384,8 +15384,8 @@
     },
     {
       "path": "tasks/SixRealms/assets.py",
-      "size": 26405,
-      "sha256": "fbb1499c8066533773f36d866cf7e06e778830224a800c570c8d00e1a83d78ad"
+      "size": 33446,
+      "sha256": "e620e0e9009faa2b0d53b2fde6b62badccdcbb361cb31353c8ff0bd83459da05"
     },
     {
       "path": "tasks/SixRealms/common.py",
@@ -15394,13 +15394,13 @@
     },
     {
       "path": "tasks/SixRealms/config.py",
-      "size": 1435,
-      "sha256": "8f8dd2d9847b5674cc439a143598e3349c45fb2f38419ba1c474571a127c6f76"
+      "size": 1561,
+      "sha256": "3cc61223a8869d3b49e663e0b2e99a9b863cb7c785abd1614f5c798985f63d6e"
     },
     {
       "path": "tasks/SixRealms/moon_sea/base_moon_sea.py",
-      "size": 4026,
-      "sha256": "70b60f642bf9d65b2b43cc5f3074ebc329b6100b00d00de7c561581a277e26d3"
+      "size": 4135,
+      "sha256": "9ff1907db78992db914ee1ad246b589f2545dfa3383f322e74deb7f38d9f3343"
     },
     {
       "path": "tasks/SixRealms/moon_sea/moon_sea.py",
@@ -15419,13 +15419,13 @@
     },
     {
       "path": "tasks/SixRealms/moon_sea/ms/image.json",
-      "size": 4049,
-      "sha256": "eacb4c5e2c90452053d3cdba899a35c1646250cf771c2f40a1311a05016ac462"
+      "size": 3652,
+      "sha256": "a7a685cf0414f6825a11a95734c3ffae722c54fd35759c6f535851b6a8cd61f4"
     },
     {
       "path": "tasks/SixRealms/moon_sea/ms/image_boss.json",
-      "size": 2427,
-      "sha256": "4db7b72c57956fcf2022f2ed08e028c7c841c1b04fe985efbe00fd70b8d71ebb"
+      "size": 1445,
+      "sha256": "b55e1de94fa1a9958446887d8edca522d421aa40f58f770cfba2eb2e6498c032"
     },
     {
       "path": "tasks/SixRealms/moon_sea/ms/image_land.json",
@@ -15483,16 +15483,6 @@
       "sha256": "977357c269f13b96da2f77f59b7134c4928bb8d8b329d627617ab49cb6a3f128"
     },
     {
-      "path": "tasks/SixRealms/moon_sea/ms/ms_boss_battle_again.png",
-      "size": 6809,
-      "sha256": "9378f9dd595b64c3e5adb9a2e69fad32a0c8a321b8483def1ca32c39024da350"
-    },
-    {
-      "path": "tasks/SixRealms/moon_sea/ms/ms_boss_battle_giveup.png",
-      "size": 6490,
-      "sha256": "8f0ca2935dd384d20babc752c0ab549e38f34815724e0ad0c2002e79fd0bf942"
-    },
-    {
       "path": "tasks/SixRealms/moon_sea/ms/ms_boss_fire.png",
       "size": 21641,
       "sha256": "064c53f51f7a2734a0b52495ba660dc8c58255a2aee10d496e2684349b7d986a"
@@ -15503,19 +15493,9 @@
       "sha256": "961fd00a52397c963c724baf87d4dde9377d33a4372099c045c2e92c9a644295"
     },
     {
-      "path": "tasks/SixRealms/moon_sea/ms/ms_boss_get_exp.png",
-      "size": 17396,
-      "sha256": "36092f26b0704cde05943c6b2e599db6f46b26beed4d1de469d2d773b71d9993"
-    },
-    {
       "path": "tasks/SixRealms/moon_sea/ms/ms_boss_share.png",
       "size": 11250,
       "sha256": "ea92dd2c462b6b3e769b5c48f3cd8ebb76bdc74cd0d138d51bdc774fdf6424c0"
-    },
-    {
-      "path": "tasks/SixRealms/moon_sea/ms/ms_boss_shutu.png",
-      "size": 40832,
-      "sha256": "784ff549a0c76e84b7a62ce739941e36be541c99232fbd0e0f3dae311905443f"
     },
     {
       "path": "tasks/SixRealms/moon_sea/ms/ms_boss_skip.png",
@@ -15638,11 +15618,6 @@
       "sha256": "49c737b5442748fe73e76d652795806d800b59e406f1e174e1c68ac7fa13d73b"
     },
     {
-      "path": "tasks/SixRealms/moon_sea/ms/ms_ms_skill_unlock.png",
-      "size": 22398,
-      "sha256": "84752bf2a906b02d58a7f6ffbf78fb6d37152202f461e8d6374ba125f0cd4e84"
-    },
-    {
       "path": "tasks/SixRealms/moon_sea/ms/ms_mshouzu.png",
       "size": 12169,
       "sha256": "6adc8edc643d495850db0cd474beebd2db5d5b522b945c03a21099a2540c2b64"
@@ -15749,13 +15724,13 @@
     },
     {
       "path": "tasks/SixRealms/page.py",
-      "size": 5896,
-      "sha256": "250db7732d5d992508d34e95eae56b70c71d095f8d8881a8a53965bba8f65f1a"
+      "size": 6506,
+      "sha256": "e8262e33fed9a75a0bd2f1ece26673fe1a709049a9a9caacea8ac6d577f84def"
     },
     {
       "path": "tasks/SixRealms/peacock_kingdom/base_peacock_kingdom.py",
-      "size": 5616,
-      "sha256": "cea23bcab9845227244c7d0be6eb32065d970f47e787f2e4b4222c4b1207b445"
+      "size": 6421,
+      "sha256": "f1de19fa981977577b8cd18cd03b1b488d61fc71446f2141e18a5f85015b436c"
     },
     {
       "path": "tasks/SixRealms/peacock_kingdom/page.py",
@@ -15819,8 +15794,8 @@
     },
     {
       "path": "tasks/SixRealms/peacock_kingdom/pk/pk_kp_boss_share.png",
-      "size": 8781,
-      "sha256": "efdccab0a4ebf239aad8bd02efed1f53788680bb7c7cf1be3349b57fc3eed6f2"
+      "size": 7795,
+      "sha256": "081032af6d9d9cc5db0731d32e10e58a78e45686b3b8b9d2784b773085613cf3"
     },
     {
       "path": "tasks/SixRealms/peacock_kingdom/pk/pk_pk_battle_common.png",
@@ -16018,9 +15993,219 @@
       "sha256": "9ee939d3438e074062a7f10f11472e16d8253e4b0f3d932b62fea71700c966f4"
     },
     {
+      "path": "tasks/SixRealms/pure_buddha_realm/base_pure_buddha_realm.py",
+      "size": 3678,
+      "sha256": "3b994caa2fc53f70a7c62eef0a984c422c8f6843af1568114d361e09e5ad8a02"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/page.py",
+      "size": 5328,
+      "sha256": "75861e4ea3b04197c1882864713c04a87607d608c740c840a9e67bc1be96b312"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image.json",
+      "size": 1998,
+      "sha256": "b56a45662f915ac25c1d1a39a85be295af1f5123e3843a9bf3bedbc07ef75517"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_boss.json",
+      "size": 1189,
+      "sha256": "d76b62c1cd757a77c29c8342b7b474178a1a01b22d0ac69914d854b2f3207252"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land.json",
+      "size": 1215,
+      "sha256": "54e269f42b8ef73d69f6ffb8b451494e2dd9381f987fd8ac9220075d1ff0ac12"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land_battle.json",
+      "size": 519,
+      "sha256": "664946b3c3bcb5786fa2be2654930fb6844e5376bbcd382d2973fc8ee0bc3c4d"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land_bloom.json",
+      "size": 249,
+      "sha256": "62221db923959e40ab4f7bb431266be20b306b5fa03985205f2c924fe388cf66"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land_chaos.json",
+      "size": 739,
+      "sha256": "5ad02e23366ec3f75ce38ebb83cef962c443160149159fb299ce66f57a47793b"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land_mystery.json",
+      "size": 505,
+      "sha256": "09b1b2e76724bd0607fa562692b5402f6bf3bfe9602a0cb5b8187bc12760df60"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_land_store.json",
+      "size": 249,
+      "sha256": "4572c8369b419167c431ff2c2635794837f5a7ea71b26be2b3e3c419060c1409"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/image_skills.json",
+      "size": 784,
+      "sha256": "0200b6c464971838f13db512457556a927beae9643584992e62d11b1f95c9d96"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_battle_common.png",
+      "size": 4257,
+      "sha256": "9183e46e26d4eae4e128cb81362616b44ff7f6418cfaa352639125f976b5a2e7"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_battle_fire.png",
+      "size": 21227,
+      "sha256": "0cffac5fe16ef08e03a9c59603ce2e77ae9297b0d554e1bba69f23e559976200"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_bloom_exit.png",
+      "size": 5233,
+      "sha256": "66e7594fb0117166135eda15f482cdc0b8611b4083c71ba06178c2d9a9ff5dc7"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_boss_fire.png",
+      "size": 17762,
+      "sha256": "be2eaf48e970e2049821eb460b84461f7b65f813cade878c44887a95dc4c7bbb"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_boss_lock.png",
+      "size": 1470,
+      "sha256": "af26fcfbaaa5e48eaf9f6dcd8dfa22db3ea87f220cb91a910e96a897e02e03e4"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_boss_prepare.png",
+      "size": 8163,
+      "sha256": "0a2d3ee4e88ddc4cff2d9f05bab582625ef7cff3568355c281e74f3ea0ad62c1"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_boss_share.png",
+      "size": 7795,
+      "sha256": "753333601c8dcbcbed0cec86b94e3086c4644dd9b539d01ea7e79123af376331"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_boss_unlock.png",
+      "size": 1453,
+      "sha256": "bab941e4fe2655af8706b24cc39c48dbaf126e9b265146bfa21fa0c62c4d6f57"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_chaos_box.png",
+      "size": 15396,
+      "sha256": "d1a7578ac7857231fb37dd21820d100949b83709feb7fb634686f39016c5281e"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_chaos_elite_flag.png",
+      "size": 12289,
+      "sha256": "e0d92bc05b71e6521664d03ca851741b3963f67bca509839fb95fa73879a5e1a"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_chaos_exit.png",
+      "size": 4601,
+      "sha256": "9cdd2bdfcbbbf4bcc114c557cd84bc486ce17c49745f209ef7f4eec388c0c3f4"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_check_main.png",
+      "size": 8392,
+      "sha256": "b6002ffbecf5399699fc96804fc1b975a777997c06907b859eb1d7dcf34e9f1b"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_check_map.png",
+      "size": 64675,
+      "sha256": "0563002f1d63c2bd7e41464343fe03fb586fef231a3523bb270049300ae5ef01"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_continue.png",
+      "size": 23013,
+      "sha256": "b96d8e6330e222fea12f39c0b7d7f7b9b77ae7fec067cf1a3dc779abf12470b9"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_exit_main.png",
+      "size": 5579,
+      "sha256": "d90ab29b64ee880d8455b46fe4b061fac317d7145f6d56cead0f743e9ef606f9"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_land_bloom.png",
+      "size": 12447,
+      "sha256": "0559badeb3e9e3191e65aeb25aa84590fc0121dc3db6b2c9851ba0c306026d66"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_land_chaos.png",
+      "size": 7238,
+      "sha256": "1e9f4267a5cff4a75d0b62727d3a27c5bf89c227086b029df0ad2c6135b6b95d"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_land_fire.png",
+      "size": 6298,
+      "sha256": "34c1bdc933da0ff1858e4553bc9da097f0a30512056f5be6cecd787bd2f5bc57"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_land_mystery.png",
+      "size": 6586,
+      "sha256": "c6dc4bbbd902cfdeb96008ec5213ff7960009da832acd42a06254dc9db75bde2"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_land_store.png",
+      "size": 6788,
+      "sha256": "1356984c094b6ecde09d5e33d3dffd82150c3ce65677e0a24ab3961af3c69f85"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_mystery_title.png",
+      "size": 10678,
+      "sha256": "5345c4f9e47e9c3ea455755853139fb3bf1dc9c32d2d2799712c3dff1068eb41"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_start.png",
+      "size": 24309,
+      "sha256": "9474db4665268dc39ab34639cf5652015b486930e79152e84d35af87c0773abe"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_start_confirm.png",
+      "size": 19497,
+      "sha256": "467f650ccb340ecbaaad331ac78bfe33fdfd1a4616c69cdf92c525a255f73a0d"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_start_confirm2.png",
+      "size": 17756,
+      "sha256": "af88b3b7f3e062ad3cde915cee4389eb4df0c27e80d1ad12d79349626b1e276f"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_start_third_skill.png",
+      "size": 7554,
+      "sha256": "a8796f2a6e83fa7c6927f64ea58ed4f070c08cb51e61be465c6a97c1d217a369"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_store_exit.png",
+      "size": 4870,
+      "sha256": "d95acab49fce3ba5cbbff0f43e4c32b7f4d643b1cdeae09e6a9db42b17c83ab1"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pb_pb_wanshou.png",
+      "size": 11524,
+      "sha256": "cfabd8a0aa6088385b19d2a4bee7caf0a2889432529422dc2a5fe79fed73173c"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pbr_pb_mystery_back.png",
+      "size": 4482,
+      "sha256": "4f5ae4bf9847c6c6629dcfdfcb8cfc9c963ce868f818313eff616b6db4657f0e"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pbr_pb_select_3.png",
+      "size": 7779,
+      "sha256": "7a8bd000993598de51af7399a95c9a499b96c029240055c42ffbbc8b87648ae4"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pbr/pbr_pb_select_4.png",
+      "size": 7760,
+      "sha256": "34dfce7db0a98f42e0eb16c37d2d0e8df984b8a89d05edf5c510c13702f296d5"
+    },
+    {
+      "path": "tasks/SixRealms/pure_buddha_realm/pure_buddha_realm.py",
+      "size": 5565,
+      "sha256": "abb3df295b7339e0a3c402e6ed320490b47e8bb6fab5ee1a218010ef027bfc1a"
+    },
+    {
       "path": "tasks/SixRealms/script_task.py",
-      "size": 3062,
-      "sha256": "e5be17dc379842ac0d8db1b5a3105d29f35d1df74d3b3eb246a2631b422c75ae"
+      "size": 3450,
+      "sha256": "14aadf61e706ba3e3f71816e7ac389d2ef63401d06927639bc1688f5e0a4567b"
     },
     {
       "path": "tasks/SixRealms/sr/click.json",
@@ -16029,8 +16214,28 @@
     },
     {
       "path": "tasks/SixRealms/sr/image.json",
-      "size": 5162,
-      "sha256": "a38a841305116d2622dcabdf75f7792e83b1b21f5d2f3f465dad8591d3f895e6"
+      "size": 6350,
+      "sha256": "cee84144c7a97d110f560abe1a1f71e500a05535ad5cd11b27d56676ad4a1857"
+    },
+    {
+      "path": "tasks/SixRealms/sr/ocr.json",
+      "size": 241,
+      "sha256": "362b657dd52d21ef72111e278c53341f964588933ff6d8e6c9e48972dd33094b"
+    },
+    {
+      "path": "tasks/SixRealms/sr/sr_sr_boss_again.png",
+      "size": 8798,
+      "sha256": "144238b698ae9873e43cdcc86cfbb07dcde1d9a98673eb2f6d21c0ba748a9d14"
+    },
+    {
+      "path": "tasks/SixRealms/sr/sr_sr_boss_get_exp.png",
+      "size": 17396,
+      "sha256": "36092f26b0704cde05943c6b2e599db6f46b26beed4d1de469d2d773b71d9993"
+    },
+    {
+      "path": "tasks/SixRealms/sr/sr_sr_boss_giveup.png",
+      "size": 8071,
+      "sha256": "f84aba156f88205efac89a057d6a771224019292a43d3a0445cb8ff54f182159"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_check_buy_box.png",
@@ -16084,8 +16289,8 @@
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_pure_buddha_realm_info.png",
-      "size": 16762,
-      "sha256": "64b8af165a63459ee01f4a929c19afd61797443ee387015c8e8553de8dafae0d"
+      "size": 15655,
+      "sha256": "f3f098cd93b34e8e8662c0d827a384f75ca51a1fb47393ed6c3808afedde69bf"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_seasonrift_forest_info.png",
@@ -16093,14 +16298,19 @@
       "sha256": "260c8faca27e29f2e68d277abc95e5fb7814c57a3601fa141748910f730fefc1"
     },
     {
-      "path": "tasks/SixRealms/sr/sr_sr_switch.png",
-      "size": 3741,
-      "sha256": "56475ef91e90e60cb7bb3cc3bcabb972b2e70624bcebc8717181c3d43a209fe1"
+      "path": "tasks/SixRealms/sr/sr_sr_settle_ryou.png",
+      "size": 23222,
+      "sha256": "5d46e0000e36691e29f8b8ae7002ac04dcbc006b68df11524549136e29b132f6"
     },
     {
-      "path": "tasks/SixRealms/sr/sr_sr_switch_gate.png",
-      "size": 3789,
-      "sha256": "dd3362a4ffac95cf65821310784a0fba6e6ab26e0180d6ea6555a7a068da9317"
+      "path": "tasks/SixRealms/sr/sr_sr_settle_shutu.png",
+      "size": 40832,
+      "sha256": "784ff549a0c76e84b7a62ce739941e36be541c99232fbd0e0f3dae311905443f"
+    },
+    {
+      "path": "tasks/SixRealms/sr/sr_sr_skill_unlock.png",
+      "size": 22398,
+      "sha256": "84752bf2a906b02d58a7f6ffbf78fb6d37152202f461e8d6374ba125f0cd4e84"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_to_incense_realm.png",
@@ -16124,8 +16334,8 @@
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_to_pure_buddha_realm.png",
-      "size": 7696,
-      "sha256": "1b40101bfe6a949e6cda3aea11a152a5c30497918a314018ab452e53e89b7f40"
+      "size": 14235,
+      "sha256": "ecb76734d82775fb3a1aca77c89f75c81a7dcf07691833682d5bd54f3e62b3b4"
     },
     {
       "path": "tasks/SixRealms/sr/sr_sr_to_seasonrift_forest.png",
@@ -17079,8 +17289,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 26367,
-      "sha256": "20d55fa9bc71c9b280e90a3ef08b16d425701af02fafe334f77f89060b7fde26"
+      "size": 26508,
+      "sha256": "9de0b7eeeac182f96f2690026336b5587812399020229e284318ed2bdf36ec2c"
     },
     {
       "path": "deploy/adb.py",
