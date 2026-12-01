@@ -16,6 +16,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 
@@ -27,12 +28,18 @@ def fail(message):
     raise SystemExit(1)
 
 
-def rewrite_manifest(path, repo, tag):
+def rewrite_manifest(path, repo, tag, apk_name=''):
     payload = json.loads(path.read_text(encoding='utf-8'))
     base = f'https://gitee.com/{repo}/releases/download/{tag}'
     payload['runtimeArchiveUrl'] = f'{base}/oas-runtime.zip'
     payload['runtimeManifestUrl'] = f'{base}/manifest.json'
-    payload['appDownloadUrl'] = f'https://gitee.com/{repo}/releases/latest'
+    # Gitee 的 /releases/latest 不是 release 页面，而是「最新 tag 的源码归档」下载，
+    # 实测会 302 到 repository/blazearchive/<tag>.zip，用户拿到的是源码包而非 APK。
+    # 因此：本次带了 APK 就直链到该资产；纯热更没有 APK 就给 release 列表页。
+    if apk_name:
+        payload['appDownloadUrl'] = f'{base}/{quote(apk_name)}'
+    else:
+        payload['appDownloadUrl'] = f'https://gitee.com/{repo}/releases'
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return payload
 
@@ -128,15 +135,20 @@ def main():
     if not manifest_path.is_file():
         fail(f'找不到 {manifest_path}，先跑 tools/pack-update.ps1 或 CI 打包')
 
-    payload = rewrite_manifest(manifest_path, args.repo, args.tag)
-    print(f"update.json -> {payload['runtimeVersion']} ({args.tag})")
-
-    assets = [manifest_path, update_dir / 'oas-runtime.zip', update_dir / 'manifest.json']
+    apk_name = ''
     if args.apk:
         apk_path = Path(args.apk)
         if not apk_path.is_file():
             fail(f'找不到 APK：{apk_path}')
-        assets.append(apk_path)
+        apk_name = apk_path.name
+
+    payload = rewrite_manifest(manifest_path, args.repo, args.tag, apk_name)
+    print(f"update.json -> {payload['runtimeVersion']} ({args.tag})")
+    print(f"  appDownloadUrl -> {payload['appDownloadUrl']}")
+
+    assets = [manifest_path, update_dir / 'oas-runtime.zip', update_dir / 'manifest.json']
+    if apk_name:
+        assets.append(Path(args.apk))
     for asset in assets:
         if not asset.is_file():
             fail(f'缺少资产：{asset}')
@@ -154,7 +166,10 @@ def main():
     # Release 建好、附件传完不代表手机能拉到：Gitee 的匿名下载、CDN 缓存、
     # 中文文件名编码都可能让 URL 404。这里按 App 实际使用的地址逐一验证。
     base = f'https://gitee.com/{args.repo}/releases/download/{args.tag}'
-    for name in ('update.json', 'manifest.json', 'oas-runtime.zip'):
+    assets_to_check = ('update.json', 'manifest.json', 'oas-runtime.zip')
+    if apk_name:
+        assets_to_check += (apk_name,)
+    for name in assets_to_check:
         url = f'{base}/{name}'
         try:
             response = requests.head(url, timeout=30, allow_redirects=True)
@@ -172,7 +187,8 @@ def main():
 
     print('完成：')
     print(f"  release  https://gitee.com/{args.repo}/releases/tag/{args.tag}")
-    print(f"  更新源   https://gitee.com/{args.repo}/releases/latest/download/update.json")
+    print(f"  更新源   {base}/update.json")
+    print("           (App 先经 Gitee latest-release API 解析 tag，再取此地址；/releases/latest/download 别名不可用)")
 
 
 if __name__ == '__main__':

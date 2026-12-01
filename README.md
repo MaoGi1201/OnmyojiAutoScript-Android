@@ -53,6 +53,8 @@
 
 ## 快速使用 Quick Start
 
+> 完整步骤、Shizuku 三种启动方式、状态对照表与故障排查详见 **[Shizuku + OASA 使用教程](docs/使用教程.md)**。
+
 ### 环境要求
 - Android 9 及以上（推荐 Android 11+，支持无线调试免电脑启动 Shizuku）
 - 已安装并启动 [Shizuku](https://shizuku.rikka.app/)（无需 Root）

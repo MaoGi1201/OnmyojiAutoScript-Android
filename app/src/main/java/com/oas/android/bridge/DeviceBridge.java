@@ -63,7 +63,15 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     private boolean scheduleIdle;
     private int captureFps=30,previewFps=30;
     private String targetPackage;
-    private int absentChecks, moveAttempts;
+    private int absentChecks;
+    // Rescue bookkeeping. Channel SDK pop-ups and Play Games drag the game task off the
+    // virtual display mid-run; a two-strike budget that never renews meant the schedule died
+    // after the second such event in an eight-hour run. The budget now regenerates on a timer.
+    private int rescuedCount, rescueFailStreak;
+    private long lastRescueAt, nextRescueAt;
+    private static final long RESCUE_SYNC_COOLDOWN_MS = 2000;
+    private static final long RESCUE_RETRY_MS = 30000;
+    private static final int RESCUE_FAIL_LIMIT = 5;
     private boolean invalidTarget;
     private final Runnable inspectDisplay = this::inspectDisplayTarget;
     private final Runnable cancelManual = () -> { try { cancelManualTouch(); } catch(Exception e) { android.util.Log.w("OAS","Cancel manual touch",e); } };
@@ -95,7 +103,7 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     private <T> T call(Callable<T> action) {
         long identity = Binder.clearCallingIdentity();
         try {
-            if (closed) throw new IllegalStateException("设备服务已关闭，请重新连接");
+            if (closed) throw new IllegalStateException("Shizuku 服务已关闭，请重新连接");
             FutureTask<T> task = new FutureTask<>(action);
             if (!control.post(task)) throw new IllegalStateException("设备线程已停止");
             try { return task.get(60, TimeUnit.SECONDS); }
@@ -240,8 +248,7 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
         return call(() -> {
             if (primaryMode && displayId == 0) return primaryScreenshot();
             if (display == null) throw new IllegalStateException("请先创建虚拟屏");
-            if (gamePackage != null && TaskController.displayOf(gamePackage) != displayId)
-                throw new IllegalStateException("游戏已退出或离开虚拟屏，停止使用旧画面");
+            ensureGameOnDisplay("screenshot");
             awaitCapture();
             byte[] raw;
             synchronized (frameLock) {
@@ -279,7 +286,7 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                 }
             }
             if(display==null || rawStore==null)throw new IllegalStateException("请先创建虚拟屏");
-            if(gamePackage!=null && TaskController.displayOf(gamePackage)!=displayId)throw new IllegalStateException("游戏已离开虚拟屏");
+            ensureGameOnDisplay("rawFrame");
             awaitCapture();
             return mappedFrame();
         });
@@ -467,9 +474,53 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
             catch(NoSuchMethodException older){ShellApis.invoke(window.getClass().getMethod("freezeDisplayRotation",int.class,int.class),window,displayId,0);}
         }catch(Exception error){android.util.Log.w("OAS","Virtual-display rotation",error);}
     }
+    /**
+     * Pulls the game task back onto the virtual display before a capture is used.
+     *
+     * Screenshot and raw-frame calls used to compare the task's display and throw immediately,
+     * which turned every SDK pop-up into a dead schedule. Moving the root task back is cheap
+     * and reversible, so try that first and only fail when the move really does not stick.
+     *
+     * @param reason short tag written to logcat so a diagnosis shows which call recovered it.
+     */
+    private void ensureGameOnDisplay(String reason) throws Exception {
+        if (primaryMode || gamePackage == null || display == null) return;
+        int actual = TaskController.displayOf(gamePackage);
+        if (actual == displayId) { rescueFailStreak = 0; return; }
+        if (actual == -2) throw new IllegalStateException("游戏进程已退出，请重新启动");
+        if (actual < 0) throw new IllegalStateException("系统无法确认游戏所在屏幕，请先使用前台模式测试");
+        long now = SystemClock.elapsedRealtime();
+        // A pop-up that keeps stealing the task would otherwise make every capture pay for a
+        // ~2.6s move attempt; skip the retry inside the cooldown and let the task fail fast.
+        if (now - lastRescueAt < RESCUE_SYNC_COOLDOWN_MS)
+            throw new IllegalStateException("游戏已离开虚拟屏（抓回尝试过于频繁）");
+        lastRescueAt = now;
+        boolean moved = false;
+        try { moved = TaskController.moveExisting(gamePackage, displayId); }
+        catch (Exception moveError) { android.util.Log.w("OAS", "Rescue move (" + reason + ") failed", moveError); }
+        if (moved) {
+            rescuedCount++; rescueFailStreak = 0; nextRescueAt = 0;
+            abandonStaleFrames();
+            android.util.Log.i("OAS", "Rescued game to virtual display via " + reason + ", total=" + rescuedCount);
+            return;
+        }
+        rescueFailStreak++;
+        nextRescueAt = now + RESCUE_RETRY_MS;
+        throw new IllegalStateException("游戏已离开虚拟屏，自动搬回失败（累计成功 " + rescuedCount + " 次，连续失败 " + rescueFailStreak + " 次）");
+    }
+
+    /** Drops cached frames so the next capture waits for a fresh composite on the moved task. */
+    private void abandonStaleFrames() {
+        invalidTarget = false;
+        absentChecks = 0;
+        frameAt = 0;
+        FramePipeline current = renderer;
+        if (current != null) frames.post(current::invalidate);
+    }
+
     private void monitorTarget(String pkg) {
         targetPackage=pkg;
-        absentChecks = moveAttempts = 0;
+        absentChecks = 0; rescueFailStreak = 0; nextRescueAt = 0;
         invalidTarget = primaryCaptureUnavailable = false;
         control.removeCallbacks(inspectDisplay);
         if (fpsEnabled && !primaryMode) fps.start(pkg);
@@ -506,13 +557,22 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                     if (current != null) frames.post(current::invalidate);
                     frameAt = 0;
                 }
-                // A live game can drift to the main screen on some ROMs.
-                // A stopped game still goes through the scheduler's existing Restart path.
-                if (actual == 0 && runtimeActive && !scheduleIdle && moveAttempts < 2) {
-                    moveAttempts++;
-                    if (TaskController.moveExisting(gamePackage, displayId)) {
-                        invalidTarget = false;
-                        absentChecks = 0;
+                // A live game drifts off the virtual display when a channel SDK or Play Games
+                // pop-up takes its task. A stopped game still goes through the scheduler's
+                // Restart path, so only rescue while the runtime is active.
+                long now = SystemClock.elapsedRealtime();
+                if (runtimeActive && !scheduleIdle && now >= nextRescueAt
+                        && rescueFailStreak < RESCUE_FAIL_LIMIT) {
+                    boolean moved = false;
+                    try { moved = TaskController.moveExisting(gamePackage, displayId); }
+                    catch (Exception moveError) { android.util.Log.w("OAS", "Background rescue failed", moveError); }
+                    if (moved) {
+                        rescuedCount++; rescueFailStreak = 0;
+                        abandonStaleFrames();
+                        android.util.Log.i("OAS", "Background rescue returned game to display " + displayId + ", total=" + rescuedCount);
+                    } else {
+                        rescueFailStreak++;
+                        nextRescueAt = now + RESCUE_RETRY_MS;
                     }
                 }
             }
@@ -530,6 +590,7 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                 .put("captureBackend",renderer instanceof HardwareFramePipeline ? "NDK ImageReader" : renderer!=null ? "EGL ImageReader" : "")
                 .put("recognitionFrames",captureSequence)
                 .put("scheduleIdle",scheduleIdle)
+                .put("rescued",rescuedCount).put("rescueFailStreak",rescueFailStreak)
                 .put("captureFps",captureFps).put("previewFps",previewFps).toString();
         });
     }

@@ -76,6 +76,15 @@ fun SystemSettings(controller: OasController) {
                 val info = controller.systemInfo
                 Text("运行屏幕：${info.optString("backend", "读取中…")}", style = MaterialTheme.typography.bodySmall)
                 if(info.optBoolean("rawFrames")) Text("原始帧加速已启用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if(controller.rescueCount > 0) {
+                    val streak = info.optInt("rescueFailStreak", 0)
+                    Text(
+                        "画面偏移自动抓回：${controller.rescueCount} 次" +
+                            if(streak > 0) "（连续失败 $streak）" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 val fps = info.optDouble("fps", -1.0)
                 if(controller.fpsEnabled && fps >= 0) Text("${info.optString("fpsSource")}：${"%.1f".format(fps)} FPS", style = MaterialTheme.typography.bodySmall)
                 val warning = info.optString("powerError").trim()

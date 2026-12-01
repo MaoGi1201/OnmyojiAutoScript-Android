@@ -5,14 +5,28 @@ android {
     namespace = "com.oas.android"
     compileSdk { version = release(37) }
     buildToolsVersion = "36.0.0"
+    // SPAKE2 pairing bridge (adb_pairing.cpp) links BoringSSL via prefab.
+    buildFeatures { prefab = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     defaultConfig {
         applicationId = "com.oas.android"
         minSdk = 28
         targetSdk = 35
         // 上游 1.0.3 + 本仓日服改造（OASX 0.3.25 界面 / RapidOCR / GMS 开关）合成 1.0.4-jp。
-        versionCode = 14
+        versionCode = 15
         versionName = "1.0.4-jp"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // OpenCV's prefab ships a shared-STL build, so the pairing library must match it.
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
         // Release repo baked into the built-in updater. CI passes -PreleaseRepo=<owner>/<repo>
         // so a fork publishes and checks its own Releases without touching code.
         // releaseHost=gitee 时用 Gitee 的 latest-release API 解析 tag（Gitee 没有 GitHub 的
@@ -100,6 +114,12 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // BoringSSL prefab package: supplies SPAKE2 / HKDF / AES-GCM to the pairing bridge.
+    implementation("io.github.vvb2060.ndk:boringssl:20251124")
+    // Self-signed certificate for adbd pairing TLS (CN=00), same approach as Shizuku.
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    // Exempts Conscrypt from the hidden-API blocklist so TLS exporter material can be read.
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     implementation("org.opencv:opencv:4.12.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     testImplementation("junit:junit:4.13.2")

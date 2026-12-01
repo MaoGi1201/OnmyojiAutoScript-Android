@@ -68,6 +68,16 @@ class OasController(private val activity: Activity) {
     var editorBusy by mutableStateOf(false); private set
     var systemBusy by mutableStateOf(false); private set
     var systemInfo by mutableStateOf(JSONObject()); private set
+    /** Persisted total of display-drift rescues, survives app restarts for multi-day runs. */
+    private val rescueBaseAtStart = run {
+        // The previous process left its live counter behind; fold it into the base now so a
+        // restart between two observations cannot swallow the rescues it recovered.
+        val base = preferences.getInt("rescueBase", 0) + preferences.getInt("rescueLive", 0)
+        preferences.edit().putInt("rescueBase", base).putInt("rescueLive", 0).commit()
+        base
+    }
+    var rescueCount by mutableStateOf(rescueBaseAtStart); private set
+    private var rescueSeen = 0
     var keepAwake by mutableStateOf(preferences.getBoolean("keepAwake",true)); private set
     var autoPanelOff by mutableStateOf(preferences.getBoolean("autoPanelOff",false)); private set
     var autoMute by mutableStateOf(preferences.getBoolean("autoMute",false)); private set
@@ -121,9 +131,12 @@ class OasController(private val activity: Activity) {
     var updateProgress by mutableFloatStateOf(0f); private set
     var updateStatus by mutableStateOf(""); private set
     var updateNeedsRestart by mutableStateOf(false); private set
+    var capturingScreenshot by mutableStateOf(false); private set
+    var exportingErrorMarkdown by mutableStateOf(false); private set
     var lastResult by mutableStateOf(activity.getSharedPreferences("task_records", 0).getString("last", "") ?: ""); private set
     var onPickJsonFile: (((String, String) -> Unit) -> Unit)? = null
     var onSaveJsonFile: ((String, ByteArray) -> Unit)? = null
+    var onSaveMarkdownFile: ((String, ByteArray) -> Unit)? = null
     private val listener = Runnable { sync() }
 
     init {
@@ -703,6 +716,10 @@ class OasController(private val activity: Activity) {
         Thread({ TaskEngine.requestStop() }, "oas-stop").start()
     }
     fun connect() { session.connect(); sync() }
+    /** 单一入口：自动挑选可用的调试通道，用户无需关心 Shizuku 还是内置 adb。 */
+    fun connectAuto() { session.connectAuto(); sync() }
+    /** 无线调试配对：启动搜索并下发通知栏输入入口，避免切走设置页导致配对弹窗关闭。 */
+    fun startPairing() { session.startPairingDiscovery(); sync() }
     fun refreshShizuku(autoConnect: Boolean = true) {
         syncWithoutRefresh()
         if(autoConnect && shizukuStage == ShizukuStage.READY && !shizukuBinding) connect()
@@ -773,12 +790,11 @@ class OasController(private val activity: Activity) {
             if(session.isShizukuInstalled()) ShizukuStage.NOT_RUNNING else ShizukuStage.NOT_INSTALLED
         }
     }
-    fun permissionText(): String = when(shizukuStage) {
-        ShizukuStage.CONNECTED -> "已连接"
-        ShizukuStage.READY -> if(shizukuBinding) "连接中…" else "已授权"
-        ShizukuStage.NEED_AUTH -> "待授权"
-        ShizukuStage.NOT_RUNNING -> "未启动"
-        ShizukuStage.NOT_INSTALLED -> "未安装"
+    /** 通道对用户不可见：只反映"连上没连上"。 */
+    fun permissionText(): String = when {
+        connected -> "已连接"
+        shizukuBinding -> "连接中…"
+        else -> "未连接"
     }
     fun saveDevice(packageName: String, primary: Boolean, density: Int): Boolean {
         if(!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+"))) { notify("应用包名格式不正确"); return false }
@@ -807,10 +823,34 @@ class OasController(private val activity: Activity) {
         if(!connected) { systemInfo=JSONObject(); return }
         refreshingSystem=true
         executor.submit {
-            try { val value=JSONObject(session.requireBridge().systemStatus()); ui { systemInfo=value;gameMuted=session.isGameMuted(gamePackage) } }
+            try {
+                val value=JSONObject(session.requireBridge().systemStatus())
+                ui {
+                    systemInfo=value
+                    gameMuted=session.isGameMuted(gamePackage)
+                    foldRescueCounter(value.optInt("rescued", 0))
+                }
+            }
             catch(problem: Exception) { ui { systemInfo=JSONObject().put("powerError",problem.message ?: "设备状态读取失败") } }
             finally { ui { refreshingSystem=false } }
         }
+    }
+
+    /**
+     * DeviceBridge counts rescues per process, so restarts would silently reset the number.
+     * Whenever the live counter goes backwards the previous process's total is folded into a
+     * persisted base, which keeps a multi-day observation intact across app restarts.
+     */
+    private fun foldRescueCounter(live: Int) {
+        if(live < rescueSeen) {
+            // In-process reset (bridge rebuilt while the app stayed alive): keep the old count.
+            val base = preferences.getInt("rescueBase", 0) + rescueSeen
+            preferences.edit().putInt("rescueBase", base).commit()
+        }
+        rescueSeen = live
+        // Persist the live value on every read so a restart can fold it in next launch.
+        preferences.edit().putInt("rescueLive", live).apply()
+        rescueCount = preferences.getInt("rescueBase", 0) + live
     }
     fun systemOption(key: String,value: Boolean) {
         when(key) { "keepAwake" -> keepAwake=value; "autoPanelOff" -> autoPanelOff=value; "autoMute" -> autoMute=value; "fpsEnabled" -> fpsEnabled=value; else -> return }
@@ -992,6 +1032,115 @@ class OasController(private val activity: Activity) {
         } catch(problem: Throwable) {
             notify(problem.message ?: "无法打开链接")
         }
+    }
+    fun captureVirtualScreen() {
+        if(capturingScreenshot) return
+        if(mode) {
+            notify("前台兼容模式不支持在画面页截取虚拟屏")
+            return
+        }
+        if(!connected || !environmentReady) {
+            notify("请先连接 Shizuku 并准备后台虚拟屏")
+            return
+        }
+        capturingScreenshot = true
+        val preset = activePreset
+        Thread({
+            var bitmap: android.graphics.Bitmap? = null
+            try {
+                bitmap = session.captureDisplay()
+                val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                val fileName = ErrorLogMarkdownExporter.buildScreenshotFileName(preset, timestamp)
+                val savedLocation = saveScreenshotBitmap(bitmap, fileName)
+                ui {
+                    capturingScreenshot = false
+                    notify("虚拟屏截图已保存：$savedLocation")
+                }
+            } catch(problem: Throwable) {
+                ui {
+                    capturingScreenshot = false
+                    notify("截图失败：${problem.message ?: "未知错误"}")
+                }
+            } finally {
+                bitmap?.recycle()
+            }
+        }, "oas-capture-screen").start()
+    }
+    private fun saveScreenshotBitmap(bitmap: android.graphics.Bitmap, fileName: String): String {
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = activity.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_PICTURES}/OASA")
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法创建相册图片条目")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) {
+                        throw IllegalStateException("PNG 编码失败")
+                    }
+                } ?: throw IllegalStateException("无法写入相册文件")
+                val publish = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                resolver.update(uri, publish, null, null)
+                return "Pictures/OASA/$fileName"
+            } catch(problem: Throwable) {
+                try { resolver.delete(uri, null, null) } catch(_: Throwable) { }
+                throw problem
+            }
+        }
+        val baseDir = activity.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: activity.filesDir
+        val dir = java.io.File(baseDir, "OASA").apply { mkdirs() }
+        val target = java.io.File(dir, fileName)
+        java.io.FileOutputStream(target).use { out ->
+            if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) {
+                throw IllegalStateException("PNG 编码失败")
+            }
+        }
+        return target.absolutePath
+    }
+    fun exportErrorLogMarkdown(detail: ErrorLogDetail) {
+        if(exportingErrorMarkdown) return
+        val saver = onSaveMarkdownFile
+        if(saver == null) {
+            notify("当前页面不支持导出文件")
+            return
+        }
+        exportingErrorMarkdown = true
+        Thread({
+            try {
+                val encodedImages = mutableListOf<EmbeddedErrorImage>()
+                val missing = mutableListOf<String>()
+                for(path in detail.imagePaths) {
+                    val encoded = ErrorLogMarkdownExporter.encodeImageFile(path)
+                    if(encoded != null) encodedImages.add(encoded)
+                    else missing.add(java.io.File(path).name.ifBlank { path })
+                }
+                val exportedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+                val markdown = ErrorLogMarkdownExporter.buildMarkdown(
+                    detail = detail,
+                    images = encodedImages,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    exportedAt = exportedAt,
+                    missingImageNames = missing
+                )
+                val fileName = ErrorLogMarkdownExporter.buildErrorLogFileName(detail.item)
+                val bytes = markdown.toByteArray(Charsets.UTF_8)
+                ui {
+                    exportingErrorMarkdown = false
+                    saver(fileName, bytes)
+                }
+            } catch(problem: Throwable) {
+                ui {
+                    exportingErrorMarkdown = false
+                    notify("生成报错 MD 失败：${problem.message ?: "未知错误"}")
+                }
+            }
+        }, "oas-export-error-md").start()
     }
     fun notify(text: String) { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }
     fun installedGames(): List<Pair<String,String>> = candidates.mapNotNull { pkg ->

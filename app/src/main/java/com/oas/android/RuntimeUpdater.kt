@@ -42,8 +42,10 @@ object RuntimeUpdater {
         get() = "https://$hostName/$RELEASE_REPO"
     val DEFAULT_MANIFEST_URL: String
         get() = "$releaseBase/releases/latest/download/update.json"
+    // update.json 缺 appDownloadUrl 时的兜底。Gitee 的 /releases/latest 会 302 到
+    // 「最新 tag 的源码归档」而不是 release 页面，所以统一用 /releases 列表页。
     private val DEFAULT_RELEASE_PAGE: String
-        get() = "$releaseBase/releases/latest"
+        get() = "$releaseBase/releases"
 
     /**
      * 引擎快照对应的 OAS 提交（导出时写的 runtime-source.json）。

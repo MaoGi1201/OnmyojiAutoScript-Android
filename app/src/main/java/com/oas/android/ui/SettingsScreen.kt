@@ -1,7 +1,10 @@
 // OASX settings_view.dart, setting_card.dart & setting_item.dart adapted for native Android.
 package com.oas.android.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.oas.android.BuildConfig
 
@@ -232,12 +237,51 @@ fun SettingItemRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     var packageName by remember { mutableStateOf(controller.gamePackage) }
     var primary by remember { mutableStateOf(controller.mode) }
     var dpi by remember { mutableIntStateOf(controller.dpi) }
     val games = remember { controller.supportedGames() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     LaunchedEffect(Unit) { controller.refreshLocalRuntime() }
+    var showPairing by remember { mutableStateOf(false) }
+
+    if(showPairing) {
+        AlertDialog(
+            onDismissRequest = { showPairing = false },
+            title = { Text("配对码建立信任") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("1. 打开 设置 → 开发者选项 → 无线调试", style = MaterialTheme.typography.bodyMedium)
+                    Text("2. 点「使用配对码配对设备」，记住 6 位码", style = MaterialTheme.typography.bodyMedium)
+                    Text("3. 下拉通知栏，点「输入配对码」填入", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "输入时不要切回本应用，否则配对页会关闭。配对成功后回到本页点「授权并连接」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPairing = false
+                    // Arm the pairing service first so the notification is already waiting
+                    // in the shade by the time the user gets to the code screen.
+                    controller.startPairing()
+                    // Jump straight to developer options: the user still has to enable
+                    // wireless debugging and tap "pair with code" themselves.
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) {
+                    Text("开始配对")
+                }
+            }
+        )
+    }
     LaunchedEffect(controller.connected) { if(controller.connected) controller.refreshGmsState() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
@@ -246,35 +290,30 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("设备与游戏", style = MaterialTheme.typography.headlineSmall)
-            InfoRow("Shizuku", controller.permissionText(), controller.connected)
+            InfoRow("Shizuku 服务", controller.permissionText(), controller.connected)
+            // 只暴露一个动作：连接由内部按 内置 adb → Shizuku 的顺序自动挑选。
             if(!controller.connected) {
-                val hint = when(controller.shizukuStage) {
-                    ShizukuStage.NOT_INSTALLED -> "请先安装并启动 Shizuku。"
-                    ShizukuStage.NOT_RUNNING -> "请先启动 Shizuku 服务。"
-                    ShizukuStage.NEED_AUTH -> "请授权 OASA 访问 Shizuku。"
-                    ShizukuStage.READY -> controller.message.ifBlank { "正在连接设备服务…" }
-                    ShizukuStage.CONNECTED -> ""
+                Text(
+                    "开启「无线调试」后点下方连接，首次会弹出授权窗点允许即可。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = controller::connectAuto,
+                    enabled = !controller.shizukuBinding,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small
+                ) { Text(if(controller.shizukuBinding) "正在连接…" else "授权并连接") }
+                TextButton(onClick = { showPairing = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("配对码建立信任", style = MaterialTheme.typography.bodySmall)
                 }
-                if(hint.isNotBlank()) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Text(hint, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                when(controller.shizukuStage) {
-                    ShizukuStage.NOT_INSTALLED, ShizukuStage.NOT_RUNNING -> {
-                        Button(onClick = controller::openShizuku, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
-                            Text(if(controller.shizukuStage == ShizukuStage.NOT_INSTALLED) "下载并安装 Shizuku" else "打开 Shizuku 启动服务")
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { controller.refreshShizuku(autoConnect = true) }, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) { Text("重新检测") }
-                            OutlinedButton(onClick = controller::connect, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small) { Text("尝试连接") }
-                        }
-                    }
-                    ShizukuStage.NEED_AUTH -> Button(onClick = controller::connect, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) { Text("授权并连接 Shizuku") }
-                    ShizukuStage.READY -> Button(onClick = controller::connect, enabled = !controller.shizukuBinding, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
-                        Text(if(controller.shizukuBinding) "正在连接设备服务…" else "连接设备服务")
-                    }
-                    ShizukuStage.CONNECTED -> Unit
+                val status = controller.message.trim()
+                if(status.isNotBlank()) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             SectionTitle("运行模式")
@@ -326,7 +365,7 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
                     Text("关闭 Google 服务（GMS）", style = MaterialTheme.typography.bodyLarge)
                     Text(
                         when {
-                            !controller.connected -> "连接设备服务后可切换"
+                            !controller.connected -> "连接 Shizuku 服务后可切换"
                             !controller.gmsInstalled -> "本机未安装 GMS，无需关闭（国产 ROM / 模拟器常见）"
                             controller.gmsDisabled -> "已关闭 · 避免 Play Games 抢 display 导致虚拟屏进程崩溃"
                             else -> "未关闭 · 日服启动时可能因 Play Games 崩溃"

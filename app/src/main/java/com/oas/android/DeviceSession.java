@@ -26,7 +26,9 @@ public final class DeviceSession {
     private final Shizuku.UserServiceArgs args;
     public volatile IDeviceBridge bridge;
     private volatile IDeviceBridge rootBridge;
-    public volatile String message = "请先启动 Shizuku，再授权 OAS";
+    /** Authenticated loopback ADB session, kept alive so authorisation is asked only once. */
+    private volatile com.oas.android.adb.AdbClient adbClient;
+    public volatile String message = "尚未连接 Shizuku 服务";
     public volatile boolean primaryMode;
     public final java.util.concurrent.atomic.AtomicBoolean taskActive = new java.util.concurrent.atomic.AtomicBoolean();
     public final java.util.concurrent.atomic.AtomicInteger stateVersion = new java.util.concurrent.atomic.AtomicInteger();
@@ -36,7 +38,7 @@ public final class DeviceSession {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             new Thread(() -> attachShizuku(binder), "oas-shizuku-connect").start();
         }
-        @Override public void onServiceDisconnected(ComponentName name) { binding = false; bridge = null; rootBridge = null; update("设备服务已断开"); }
+        @Override public void onServiceDisconnected(ComponentName name) { binding = false; bridge = null; rootBridge = null; update("Shizuku 服务已断开"); }
     };
 
     private void attachShizuku(IBinder rawBinder) {
@@ -48,25 +50,21 @@ public final class DeviceSession {
                 rootBridge = null;
                 bridge = raw;
                 rawBinder.linkToDeath(() -> {
-                    if (bridge != null && bridge.asBinder() == rawBinder) { bridge = null; binding = false; update("设备服务已断开，请重新连接"); }
+                    if (bridge != null && bridge.asBinder() == rawBinder) { bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接"); }
                 }, 0);
                 binding = false;
-                update("设备服务已连接 · 免 root");
+                update("Shizuku 服务已连接 · 免 root");
                 recover(raw);
                 return;
             }
-            if (uid != 0) throw new IllegalStateException("不支持的设备服务 UID：" + uid);
+            if (uid != 0) throw new IllegalStateException("不支持的Shizuku 服务 UID：" + uid);
             rootBridge = raw;
             rawBinder.linkToDeath(() -> {
                 if (rootBridge != null && rootBridge.asBinder() == rawBinder) {
-                    rootBridge = null; bridge = null; binding = false; update("设备服务已断开，请重新连接");
+                    rootBridge = null; bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接");
                 }
             }, 0);
-            byte[] bytes = new byte[16];
-            new java.security.SecureRandom().nextBytes(bytes);
-            StringBuilder hex = new StringBuilder(32);
-            for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
-            token = hex.toString();
+            token = newToken();
             java.util.concurrent.CompletableFuture<IBinder> waiter = BridgeAttachProvider.expect(token);
             raw.spawnShellBridge(appContext.getApplicationInfo().sourceDir, token);
             IBinder shellBinder = waiter.get(8, java.util.concurrent.TimeUnit.SECONDS);
@@ -75,16 +73,16 @@ public final class DeviceSession {
             if (shellUid != 2000) throw new IllegalStateException("降权后的 Shell 服务 UID 异常：" + shellUid);
             bridge = shell;
             shellBinder.linkToDeath(() -> {
-                if (bridge != null && bridge.asBinder() == shellBinder) { bridge = null; binding = false; update("设备服务已断开，请重新连接"); }
+                if (bridge != null && bridge.asBinder() == shellBinder) { bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接"); }
             }, 0);
             binding = false;
-            update("设备服务已连接 · Root 降权 Shell");
+            update("Shizuku 服务已连接 · Root 降权 Shell");
             recover(shell);
         } catch (Throwable error) {
             if (token != null) BridgeAttachProvider.cancel(token);
             bridge = null; rootBridge = null; binding = false;
             Throwable cause = error instanceof java.util.concurrent.ExecutionException && error.getCause() != null ? error.getCause() : error;
-            update("连接设备服务失败：" + cause.getMessage());
+            update("连接 Shizuku 服务失败：" + cause.getMessage());
         }
     }
 
@@ -143,17 +141,278 @@ public final class DeviceSession {
                 Shizuku.requestPermission(1);
                 return;
             }
-            if (bridge != null && bridge.asBinder().isBinderAlive()) { update("设备服务已连接"); return; }
+            if (bridge != null && bridge.asBinder().isBinderAlive()) { update("Shizuku 服务已连接"); return; }
             if (binding) return;
-            binding = true; update("正在连接设备服务…");
+            binding = true; update("正在连接 Shizuku 服务…");
             Shizuku.bindUserService(args, connection);
             main.postDelayed(() -> { if (binding && bridge == null) { binding = false; update("连接超时，请检查 Shizuku 服务状态后重试"); } }, 12000);
         } catch (Throwable e) { binding = false; update("连接失败：" + e.getMessage()); }
     }
 
-    public IDeviceBridge requireBridge() {
-        IDeviceBridge value = bridge;
-        if (value == null || !value.asBinder().isBinderAlive()) throw new IllegalStateException("请先授权并连接设备服务");
+    /** 128-bit one-shot token guarding the provider hand-off. */
+    private static String newToken() {
+        byte[] bytes = new byte[16];
+        new java.security.SecureRandom().nextBytes(bytes);
+        StringBuilder hex = new StringBuilder(32);
+        for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+        return hex.toString();
+    }
+
+    /** Loopback adbd port; 5555 is what `adb tcpip 5555` pins it to. */
+    public int embeddedAdbPort() {
+        return appContext.getSharedPreferences("MainActivity", 0).getInt("embeddedAdbPort", 5555);
+    }
+
+    public boolean embeddedAdbAvailable() {
+        int remembered = embeddedAdbPort();
+        if (probePort(remembered)) return true;
+        // The remembered port can go stale (adbd re-randomises on every wireless-debugging
+        // toggle, and tcpip repins to 5555). Always treat 5555 as a candidate.
+        if (remembered != 5555 && probePort(5555)) {
+            appContext.getSharedPreferences("MainActivity", 0).edit()
+                    .putInt("embeddedAdbPort", 5555).apply();
+            return true;
+        }
+        return false;
+    }
+
+    private boolean probePort(int port) {
+        java.net.Socket probe = new java.net.Socket();
+        try {
+            probe.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1200);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { probe.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /**
+     * Starts the privileged bridge over loopback adbd instead of an external Shizuku manager.
+     *
+     * The launch command mirrors the native root path: `app_process` loads ShellBridgeMain from
+     * this APK, which hands its binder back through [BridgeAttachProvider]. `setsid` detaches the
+     * child so the closing ADB shell cannot take it down, and `sleep |` gives the process a stdin
+     * that never reaches EOF — ShellBridgeMain treats EOF as "owner gone" and exits.
+     */
+    public void connectEmbedded() {
+        if (binding) return;
+        if (bridge != null && bridge.asBinder().isBinderAlive()) { update("Shizuku 服务已连接"); return; }
+        binding = true;
+        update("正在通过内置 ADB 连接…");
+        new Thread(() -> {
+            try {
+                // Reuse the authenticated connection. AUTH only happens when the TCP session is
+                // created, so keeping it open means the system dialog appears once per app launch
+                // instead of on every bridge (re)start.
+                com.oas.android.adb.AdbClient client = embeddedAdb();
+                if (client == null) {
+                    binding = false;
+                    update("无法连接。若没看到授权弹窗，请到开发者选项「撤销 USB 调试授权」后重试。");
+                    return;
+                }
+                update("正在启动Shizuku 服务…");
+                String token = newToken();
+                java.util.concurrent.CompletableFuture<IBinder> waiter = BridgeAttachProvider.expect(token);
+                String apk = appContext.getApplicationInfo().sourceDir;
+                // Kill any survivor from a previous session first: the bridge runs detached, so it
+                // outlives an app update and a second copy would duplicate virtual-display owners.
+                String cleanup = "for p in $(pidof 'com.oas.android:oas_shell'); do kill -9 $p; done; ";
+                String command = cleanup + "setsid sh -c 'sleep 2147483647 | CLASSPATH=\"" + apk
+                        + "\" app_process /system/bin --nice-name=com.oas.android:oas_shell "
+                        + "com.oas.android.bridge.ShellBridgeMain " + token
+                        + "' </dev/null >/dev/null 2>&1 &";
+                String output;
+                try {
+                    output = client.shell(command, 15000);
+                } catch (Throwable broken) {
+                    // adbd drops idle sessions; reopen (which may ask for authorisation again)
+                    // rather than surfacing a bare failure with a null message.
+                    android.util.Log.w("OAS", "embedded adb session broke, reconnecting", broken);
+                    closeEmbedded();
+                    client = embeddedAdb();
+                    if (client == null) throw new IllegalStateException("内置 ADB 连接已失效，请重新点击连接");
+                    output = client.shell(command, 8000);
+                }
+                android.util.Log.i("OAS", "bridge launch output: " + (output == null ? "null" : output.trim()));
+                IBinder binder = waiter.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                IDeviceBridge service = IDeviceBridge.Stub.asInterface(binder);
+                int uid = new org.json.JSONObject(service.status()).optInt("uid", -1);
+                if (uid != 2000) throw new IllegalStateException("内置服务 UID 异常：" + uid);
+                bridge = service;
+                binding = false;
+                binder.linkToDeath(() -> {
+                    if (bridge != null && bridge.asBinder() == binder) {
+                        bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接");
+                    }
+                }, 0);
+                update("Shizuku 服务已连接");
+                recover(service);
+            } catch (Throwable error) {
+                binding = false;
+                Throwable cause = error instanceof java.util.concurrent.ExecutionException && error.getCause() != null
+                        ? error.getCause() : error;
+                update("内置 ADB 启动失败：" + cause.getMessage());
+            }
+        }, "oas-embedded-adb").start();
+    }
+
+    /** Returns a live authenticated loopback connection, opening one on first use. */
+    private com.oas.android.adb.AdbClient embeddedAdb() {
+        synchronized (this) {
+            com.oas.android.adb.AdbClient current = adbClient;
+            if (current != null && current.isConnected()) return current;
+            if (current != null) { current.close(); adbClient = null; }
+            // Prefer 5555: it is the pinned plaintext port. The remembered port may be a
+            // leftover TLS endpoint from a previous activation, which accepts a TCP probe but
+            // then rejects the handshake - the cause of "sometimes it won't connect".
+            int port = probePort(5555) ? 5555 : embeddedAdbPort();
+            com.oas.android.adb.AdbClient fresh =
+                    new com.oas.android.adb.AdbClient("127.0.0.1", port);
+            String failure = fresh.connect(new com.oas.android.adb.AdbKey(appContext), 6000);
+            if (failure != null) {
+                android.util.Log.w("OAS", "embedded adb connect failed: " + failure);
+                fresh.close();
+                return null;
+            }
+            adbClient = fresh;
+            return fresh;
+        }
+    }
+
+    /** Drops the kept-alive connection, e.g. after the user turns wireless debugging off. */
+    public void closeEmbedded() {
+        synchronized (this) {
+            if (adbClient != null) { adbClient.close(); adbClient = null; }
+        }
+    }
+
+    /**
+     * When 5555 is gone (fresh boot, wireless debugging toggled) discover the current connect
+     * port over mDNS and pin it back to 5555. Needs a key the device already trusts — either
+     * granted before or established by pairing.
+     */
+    /**
+     * Reconnects through the port remembered from the previous activation and asks adbd to repin
+     * itself to 5555 via `host:tcpip`.
+     *
+     * Covers the common case: the app was restarted while the device stayed up, so the port is
+     * still the same one but may have lost its 5555 pinning.
+     */
+    private boolean pinViaRememberedPort() {
+        int remembered = embeddedAdbPort();
+        if (remembered == 5555 || !probePort(remembered)) return false;
+        com.oas.android.adb.AdbClient client =
+                new com.oas.android.adb.AdbClient("127.0.0.1", remembered);
+        try {
+            String failure = client.connect(new com.oas.android.adb.AdbKey(appContext), 8000);
+            if (failure != null) {
+                android.util.Log.w("OAS", "remembered port refused auth: " + failure);
+                return false;
+            }
+            client.requestTcpip(5555);
+            appContext.getSharedPreferences("MainActivity", 0).edit()
+                    .putInt("embeddedAdbPort", 5555).apply();
+            android.util.Log.i("OAS", "repinned from remembered port " + remembered);
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("OAS", "remembered port reuse failed", error);
+            return false;
+        } finally {
+            client.close();
+        }
+    }
+
+    /**
+     * Discovers the wireless-debugging port, authenticates once, then pins adbd to 5555.
+     *
+     * The pin matters: the advertised port is random per activation and TLS-only, so it cannot
+     * be remembered across reboots. `tcpip 5555` restarts adbd in plaintext mode on a fixed port,
+     * which survives until the next reboot and is what every later launch dials. Same approach
+     * as Shizuku-m.
+     */
+    private boolean pinPortViaDiscovery() {
+        com.oas.android.adb.MdnsProbe.Endpoint endpoint =
+                new com.oas.android.adb.MdnsProbe(appContext).find("_adb-tls-connect._tcp", 7000);
+        if (endpoint == null) return false;
+        com.oas.android.adb.AdbClient client =
+                new com.oas.android.adb.AdbClient(endpoint.getHost(), endpoint.getPort());
+        try {
+            String failure = client.connect(new com.oas.android.adb.AdbKey(appContext), 8000);
+            if (failure != null) {
+                android.util.Log.w("OAS", "discovered port refused auth: " + failure);
+                return false;
+            }
+            client.requestTcpip(5555);
+            appContext.getSharedPreferences("MainActivity", 0).edit()
+                    .putInt("embeddedAdbPort", 5555).apply();
+            android.util.Log.i("OAS", "pinned adbd to 5555");
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("OAS", "pinning port failed", error);
+            return false;
+        } finally {
+            client.close();
+        }
+    }
+
+    /**
+     * Single entry point for the UI: pick whichever privileged channel actually works.
+     *
+     * Embedded adbd first — once its key is trusted it connects with no prompt at all, while an
+     * external Shizuku still needs a permission dialog. Users should never have to choose.
+     *
+     * Probing must happen off the main thread: connecting a socket there throws
+     * NetworkOnMainThreadException, which would make every channel look unavailable.
+     */
+    public void connectAuto() {
+        if (bridge != null && bridge.asBinder().isBinderAlive()) { update("Shizuku 服务已连接"); return; }
+        if (binding) return;
+        binding = true;
+        update("正在连接 Shizuku 服务…");
+        new Thread(() -> {
+            try {
+                // 1) 5555 already pinned: connect straight away.
+                if (probePort(5555)) { binding = false; connectEmbedded(); return; }
+                // 2) 5555 gone but we still remember the last advertised port (app restart within
+                //    the same boot). Dial it and ask adbd to repin itself - no shell needed.
+                update("正在复用上次的调试端口…");
+                if (pinViaRememberedPort()) { binding = false; connectEmbedded(); return; }
+                // 3) Nothing remembered works: fall back to mDNS discovery.
+                update("正在搜索无线调试端口…");
+                if (pinPortViaDiscovery()) { binding = false; connectEmbedded(); return; }
+                boolean shizukuRunning = false;
+                try { shizukuRunning = Shizuku.pingBinder(); } catch (Throwable ignored) { }
+                binding = false;
+                if (shizukuRunning) { connect(); return; }
+                update("未检测到可用的调试通道。请开启「无线调试」后重试。");
+            } catch (Throwable error) {
+                binding = false;
+                update("连接失败：" + error.getMessage());
+            }
+        }, "oas-connect-auto").start();
+    }
+
+    /**
+     * Pairs with adbd using the six-digit code from wireless debugging, then brings up the
+     * bridge. Pairing is the only step that needs the user: afterwards the key is trusted, so
+     * later connects authenticate silently and `tcpip 5555` pins the port.
+     */
+    /**
+     * Launches the foreground service that carries the pairing notification.
+     *
+     * The code cannot be typed in-app: switching to this app backgrounds Settings, which closes
+     * the pairing dialog and stops adbd's pairing service. The notification shade is a system
+     * overlay, so the dialog survives while the user types in the RemoteInput.
+     */
+    public void startPairingDiscovery() {
+        com.oas.android.bridge.PairingService.start(appContext);
+        update("请在设置中打开配对码，然后从通知栏输入 6 位码");
+    }
+
+    public IDeviceBridge requireBridge() {        IDeviceBridge value = bridge;
+        if (value == null || !value.asBinder().isBinderAlive()) throw new IllegalStateException("请先授权并连接 Shizuku 服务");
         return value;
     }
 
@@ -165,7 +424,7 @@ public final class DeviceSession {
             if (bridge != null && bridge.asBinder() == binder) { bridge = null; update("ADB 调试服务已断开"); }
         }, 0); }
         catch (Exception e) { bridge = null; throw new IllegalStateException(e); }
-        update("ADB 调试设备服务已连接 · 正式使用请通过 Shizuku 授权");
+        update("ADB 调试Shizuku 服务已连接 · 正式使用请通过 Shizuku 授权");
         recover(bridge);
     }
 
@@ -213,6 +472,28 @@ public final class DeviceSession {
     public void notifyStateChanged() {
         stateVersion.incrementAndGet();
         main.post(() -> { for (Runnable listener : listeners) listener.run(); });
+    }
+
+    /**
+     * 截取当前虚拟屏画面，不做 1280×720 校验——画面页截图要的是真实分辨率。
+     * 优先走原始帧通道，失败则回退到 screencap。
+     */
+    public Bitmap captureDisplay() throws Exception {
+        byte[] raw=rawReader.read(requireBridge());
+        if(raw!=null){
+            Bitmap image=com.oas.android.bridge.RawFrameReader.bitmap(raw);
+            if(image.getWidth()>0&&image.getHeight()>0)return image;
+            image.recycle();
+        }
+        try (ParcelFileDescriptor descriptor = requireBridge().screenshot();
+             ParcelFileDescriptor.AutoCloseInputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(descriptor)) {
+            Bitmap frame = BitmapFactory.decodeStream(stream);
+            if (frame == null || frame.getWidth() <= 0 || frame.getHeight() <= 0) {
+                if (frame != null) frame.recycle();
+                throw new IllegalStateException("未收到有效的屏幕截图");
+            }
+            return frame;
+        }
     }
 
     public Bitmap screenshot() throws Exception {
