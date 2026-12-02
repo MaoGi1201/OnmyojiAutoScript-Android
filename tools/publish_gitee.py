@@ -11,6 +11,7 @@ Usage:
 Token: --token, or env GITEE_TOKEN (needs `projects` scope on the target repo).
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -28,7 +29,15 @@ def fail(message):
     raise SystemExit(1)
 
 
-def rewrite_manifest(path, repo, tag, apk_name=''):
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def rewrite_manifest(path, repo, tag, apk_name='', apk_path=None):
     payload = json.loads(path.read_text(encoding='utf-8'))
     base = f'https://gitee.com/{repo}/releases/download/{tag}'
     payload['runtimeArchiveUrl'] = f'{base}/oas-runtime.zip'
@@ -37,9 +46,16 @@ def rewrite_manifest(path, repo, tag, apk_name=''):
     # 实测会 302 到 repository/blazearchive/<tag>.zip，用户拿到的是源码包而非 APK。
     # 因此：本次带了 APK 就直链到该资产；纯热更没有 APK 就给 release 列表页。
     if apk_name:
-        payload['appDownloadUrl'] = f'{base}/{quote(apk_name)}'
+        apk_url = f'{base}/{quote(apk_name)}'
+        payload['appDownloadUrl'] = apk_url
+        payload['apkUrl'] = apk_url
+        # 以实际上传的文件为准，避免 pack-update 漏传 -ApkPath 或旧清单字段为空。
+        if apk_path is not None:
+            payload['apkSha256'] = sha256_file(apk_path)
+            payload['apkSize'] = apk_path.stat().st_size
     else:
         payload['appDownloadUrl'] = f'https://gitee.com/{repo}/releases'
+        payload['apkUrl'] = ''
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return payload
 
@@ -142,9 +158,14 @@ def main():
             fail(f'找不到 APK：{apk_path}')
         apk_name = apk_path.name
 
-    payload = rewrite_manifest(manifest_path, args.repo, args.tag, apk_name)
+    payload = rewrite_manifest(
+        manifest_path, args.repo, args.tag, apk_name,
+        Path(args.apk) if args.apk else None,
+    )
     print(f"update.json -> {payload['runtimeVersion']} ({args.tag})")
     print(f"  appDownloadUrl -> {payload['appDownloadUrl']}")
+    if apk_name:
+        print(f"  apkSha256 -> {payload['apkSha256']} ({payload['apkSize']} bytes)")
 
     assets = [manifest_path, update_dir / 'oas-runtime.zip', update_dir / 'manifest.json']
     if apk_name:

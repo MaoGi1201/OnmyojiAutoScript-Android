@@ -2,6 +2,7 @@
 package com.oas.android.ui
 
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -133,7 +134,7 @@ private fun UpdateDialog(controller: OasController, onDismiss: () -> Unit) {
     val info = controller.remoteUpdate
 
     AlertDialog(
-        onDismissRequest = { if(!controller.updateBusy) onDismiss() },
+        onDismissRequest = { if(!controller.updateBusy && !controller.apkInstalling) onDismiss() },
         title = { Text("脚本与版本更新") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,14 +151,42 @@ private fun UpdateDialog(controller: OasController, onDismiss: () -> Unit) {
                 if(controller.updateBusy && controller.updateProgress > 0f) {
                     LinearProgressIndicator(progress = { controller.updateProgress }, modifier = Modifier.fillMaxWidth())
                 }
+                if(controller.apkStatus.isNotBlank()) {
+                    Text(
+                        controller.apkStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if(controller.apkInstalling) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if(controller.apkInstalling) {
+                    LinearProgressIndicator(progress = { controller.apkProgress }, modifier = Modifier.fillMaxWidth())
+                }
                 if(info != null && info.runtimeNotes.isNotBlank()) {
                     Text("脚本更新说明：${info.runtimeNotes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if(info != null && info.hasAppUpdate) {
-                    OutlinedButton(
-                        onClick = { controller.openExternalUrl(info.appDownloadUrl) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("前往下载新版 APK (${info.appVersion})") }
+                    if(info.canInstallApk) {
+                        OutlinedButton(
+                            onClick = controller::downloadAndInstallApk,
+                            enabled = !controller.apkInstalling && !controller.active,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if(controller.apkInstalling) "正在下载新版 APK (${info.appVersion})…"
+                                else "下载并安装新版 APK (${info.appVersion})"
+                            )
+                        }
+                        TextButton(
+                            onClick = { controller.openExternalUrl(info.appDownloadUrl) },
+                            enabled = !controller.apkInstalling
+                        ) { Text("改用浏览器前往发布页") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { controller.openExternalUrl(info.appDownloadUrl) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("前往下载新版 APK (${info.appVersion})") }
+                    }
                 }
                 TextButton(
                     onClick = { showSourceConfig = !showSourceConfig },
@@ -180,7 +209,7 @@ private fun UpdateDialog(controller: OasController, onDismiss: () -> Unit) {
                     )
                     TextButton(
                         onClick = { controller.saveUpdateSource(manifestInput, mirrorInput) },
-                        enabled = !controller.updateBusy
+                        enabled = !controller.updateBusy && !controller.apkInstalling
                     ) { Text("保存更新源") }
                 }
             }
@@ -188,18 +217,24 @@ private fun UpdateDialog(controller: OasController, onDismiss: () -> Unit) {
         confirmButton = {
             when {
                 controller.updateNeedsRestart -> Button(onClick = controller::restartApp) { Text("立即重启生效") }
+                // APK 更新优先：升包后 baseApkVersionCode 变化会让旧热更包自动作废，
+                // 应装完 APK、重启后再重新检查脚本热更。
+                info?.hasAppUpdate == true && info.canInstallApk -> Button(
+                    onClick = controller::downloadAndInstallApk,
+                    enabled = !controller.updateBusy && !controller.apkInstalling && !controller.active
+                ) { Text(if(controller.apkInstalling) "正在下载…" else "下载并安装 APK") }
                 info?.hasRuntimeUpdate == true -> Button(
                     onClick = controller::applyRuntimeUpdate,
-                    enabled = !controller.updateBusy && !controller.active
+                    enabled = !controller.updateBusy && !controller.apkInstalling && !controller.active
                 ) { Text("更新脚本") }
                 else -> Button(
                     onClick = controller::checkUpdates,
-                    enabled = !controller.updateBusy
+                    enabled = !controller.updateBusy && !controller.apkInstalling
                 ) { Text("检查更新") }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !controller.updateBusy) { Text("关闭") }
+            TextButton(onClick = onDismiss, enabled = !controller.updateBusy && !controller.apkInstalling) { Text("关闭") }
         }
     )
 }
@@ -245,6 +280,60 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     LaunchedEffect(Unit) { controller.refreshLocalRuntime() }
     var showPairing by remember { mutableStateOf(false) }
+    var showDevGuide by remember { mutableStateOf(false) }
+    var pairingUnsupported by remember { mutableStateOf(false) }
+
+    if(pairingUnsupported) {
+        AlertDialog(
+            onDismissRequest = { pairingUnsupported = false },
+            title = { Text("当前系统不支持") },
+            text = {
+                Text(
+                    "配对码功能需要 Android 11 及以上（无线调试从该版本才引入）。\n\n" +
+                    "这台设备可以先在电脑上执行 adb tcpip 5555，再用本页的「授权并连接」接入。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { pairingUnsupported = false }) { Text("知道了") }
+            }
+        )
+    }
+
+    if(showDevGuide) {
+        AlertDialog(
+            onDismissRequest = { showDevGuide = false },
+            title = { Text("需要先开启开发者选项") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("无线调试藏在开发者选项里，当前还没有打开：", style = MaterialTheme.typography.bodyMedium)
+                    Text("1. 设置 → 关于手机", style = MaterialTheme.typography.bodyMedium)
+                    Text("2. 连续点击「版本号」7 次", style = MaterialTheme.typography.bodyMedium)
+                    Text("3. 回到 设置 → 系统 → 开发者选项", style = MaterialTheme.typography.bodyMedium)
+                    Text("4. 打开「无线调试」，再回到本页点「开始配对」", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "开启后无需重新配对，直接从第 4 步继续。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDevGuide = false
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) { Text("前往「关于手机」") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDevGuide = false }) { Text("取消") }
+            }
+        )
+    }
 
     if(showPairing) {
         AlertDialog(
@@ -265,17 +354,34 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     showPairing = false
+                    // Wireless debugging (and the pairing code) only exists from Android 11.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                        pairingUnsupported = true
+                        return@TextButton
+                    }
+                    // Developer options gate everything: wireless debugging does not exist until
+                    // the switch is on, and jumping there without it lands on a dead screen.
+                    val developerEnabled = runCatching {
+                        Settings.Global.getInt(
+                            context.contentResolver,
+                            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0
+                        ) == 1
+                    }.getOrDefault(false)
+                    if (!developerEnabled) { showDevGuide = true; return@TextButton }
                     // Arm the pairing service first so the notification is already waiting
                     // in the shade by the time the user gets to the code screen.
                     controller.startPairing()
                     // Jump straight to developer options: the user still has to enable
                     // wireless debugging and tap "pair with code" themselves.
-                    runCatching {
+                    val opened = runCatching {
                         context.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
-                    }
+                    }.isSuccess
+                    // Some ROMs hide this activity; pairing is still possible, the user just has
+                    // to navigate manually, so say so instead of doing nothing at all.
+                    if (!opened) showDevGuide = true
                 }) {
                     Text("开始配对")
                 }

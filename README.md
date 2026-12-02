@@ -106,8 +106,9 @@ OASA 是一款免费开源软件，如果你在任何渠道付费购买了 OASA�
 | CI 上游 OAS | `https://gitee.com/onikiri/OnmyojiAutoScript.git@fix-jp`（也可填 `MaoGi1201/OnmyojiAutoScript` 等 GitHub 仓库） |
 
 - **完整发版**：Actions → `Build & Release OASA APK` → `oas_repo` / `oas_ref` 默认已指向本项目日服上游（`owner/repo` 走 GitHub，`http(s)://` 视为完整地址）→ 产出 Release 附件：APK、`update.json`、`oas-runtime.zip`、`manifest.json`
+- **APK 应用内更新**：`update.json` 需同时带 `apkUrl` / `apkSha256` / `apkSize`，App 才会在设置页显示「下载并安装新版 APK」；下载按 SHA-256 缓存、四连接分段并在落盘后复核大小与哈希，最后经 `FileProvider` 交给系统安装器确认覆盖安装（不是静默安装）。旧清单缺这三个字段时仍回退到「前往发布页下载」
 - **只发热更**：Actions → `Publish OAS Script Hot-Update`，资产推到指定 tag
-- **本地打热更包**：`tools/pack-update.ps1`（默认 `$Repo` 已指向本项目）
+- **本地打热更包**：`tools/pack-update.ps1`（默认 `$Repo` 已指向本项目；同时发 APK 时加 `-ApkPath <apk>`，脚本会写入 `apkUrl` / `apkSha256` / `apkSize`）
 - CI 在打包前会校验上游分支含日服包名 `com.netease.onmyoji.na`，缺失直接失败——本项目只发日服版，避免打出一个首启就 `ValidationError` 的引擎
 - **更新源来源**：`RELEASE_REPO` / `RELEASE_HOST` 由 gradle 属性注入（默认 `onikiri/OnmyojiAutoScript-Android` + `gitee`），可用 `-PreleaseRepo=owner/repo -PreleaseHost=github` 或环境变量 `OASA_RELEASE_REPO` / `OASA_RELEASE_HOST` 覆盖
 - 热更新资产必须带 `baseApkVersionCode` / `baseAssetSha256` 基线（见 `TaskEngine`），本地重新导出 runtime 后旧热更包会自动作废并回落内置引擎

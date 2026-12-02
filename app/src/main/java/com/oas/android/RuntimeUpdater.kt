@@ -25,7 +25,12 @@ data class RemoteUpdateInfo(
     val appDownloadUrl: String,
     val appNotes: String,
     val hasRuntimeUpdate: Boolean,
-    val hasAppUpdate: Boolean
+    val hasAppUpdate: Boolean,
+    val apkUrl: String = "",
+    val apkSha256: String = "",
+    val apkSize: Long = 0L,
+    /** 清单带齐 apkUrl/apkSha256/apkSize 时才能在应用内下载安装。 */
+    val canInstallApk: Boolean = false
 )
 
 object RuntimeUpdater {
@@ -161,9 +166,22 @@ object RuntimeUpdater {
             val appCode = json.optInt("appVersionCode", 0)
             val appUrl = json.optString("appDownloadUrl", DEFAULT_RELEASE_PAGE).trim()
             val appNotes = json.optString("appNotes", "").trim()
+            val apkUrl = json.optString("apkUrl", "").trim().ifBlank {
+                // 兼容旧清单：只有 appDownloadUrl 直链且确实是 APK 时才尝试使用。
+                appUrl.takeIf { it.endsWith(".apk", ignoreCase = true) } ?: ""
+            }
+            val apkSha = json.optString("apkSha256", "").trim().lowercase(Locale.ROOT)
+            val apkSize = json.optLong("apkSize", 0L)
+            val canInstall = apkUrl.isNotEmpty() &&
+                apkSha.matches(Regex("[0-9a-f]{64}")) && apkSize > 0 &&
+                ApkUpdateManager.isAllowedReleaseUrl(apkUrl)
             val hasRt = rtUrl.isNotEmpty() && rtSha.length == 64 && !rtSha.equals(local.sha256, ignoreCase = true)
             val hasApp = appCode > BuildConfig.VERSION_CODE
-            return RemoteUpdateInfo(rtVer, rtUrl, rtSha, rtManifestUrl, rtNotes, appVer, appCode, appUrl, appNotes, hasRt, hasApp)
+            return RemoteUpdateInfo(
+                rtVer, rtUrl, rtSha, rtManifestUrl, rtNotes, appVer, appCode,
+                appUrl, appNotes, hasRt, hasApp,
+                apkUrl = apkUrl, apkSha256 = apkSha, apkSize = apkSize, canInstallApk = canInstall,
+            )
         } finally {
             conn.disconnect()
         }

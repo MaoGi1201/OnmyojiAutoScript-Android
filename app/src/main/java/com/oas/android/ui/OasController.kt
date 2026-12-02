@@ -131,6 +131,9 @@ class OasController(private val activity: Activity) {
     var updateProgress by mutableFloatStateOf(0f); private set
     var updateStatus by mutableStateOf(""); private set
     var updateNeedsRestart by mutableStateOf(false); private set
+    var apkInstalling by mutableStateOf(false); private set
+    var apkProgress by mutableFloatStateOf(0f); private set
+    var apkStatus by mutableStateOf(""); private set
     var capturingScreenshot by mutableStateOf(false); private set
     var exportingErrorMarkdown by mutableStateOf(false); private set
     var lastResult by mutableStateOf(activity.getSharedPreferences("task_records", 0).getString("last", "") ?: ""); private set
@@ -978,8 +981,8 @@ class OasController(private val activity: Activity) {
         notify("更新源已保存")
     }
     fun checkUpdates() {
-        if(updateBusy) return
-        updateBusy = true; updateProgress = 0f; updateStatus = "正在检查更新…"
+        if(updateBusy || apkInstalling) return
+        updateBusy = true; updateProgress = 0f; updateStatus = "正在检查更新…"; apkStatus = ""
         val url = updateManifestUrl; val mirror = updateMirrorPrefix
         Thread({
             try {
@@ -987,7 +990,8 @@ class OasController(private val activity: Activity) {
                 val status = when {
                     info.hasRuntimeUpdate && info.hasAppUpdate -> "发现新脚本 (${info.runtimeVersion}) 与新版 APK (${info.appVersion})"
                     info.hasRuntimeUpdate -> "发现新脚本版本：${info.runtimeVersion}"
-                    info.hasAppUpdate -> "发现新版 APK：${info.appVersion}"
+                    info.hasAppUpdate -> if(info.canInstallApk) "发现新版 APK：${info.appVersion}"
+                        else "发现新版 APK：${info.appVersion}（清单缺校验信息，请前往发布页）"
                     else -> "当前脚本与客户端均为最新版本"
                 }
                 ui { remoteUpdate = info; updateStatus = status; updateBusy = false }
@@ -998,7 +1002,7 @@ class OasController(private val activity: Activity) {
     }
     fun applyRuntimeUpdate() {
         val info = remoteUpdate ?: return
-        if(updateBusy) return
+        if(updateBusy || apkInstalling) return
         if(active) { notify("请先停止正在运行的脚本再更新"); return }
         updateBusy = true; updateProgress = 0f; updateStatus = "准备下载…"
         val mirror = updateMirrorPrefix
@@ -1018,6 +1022,47 @@ class OasController(private val activity: Activity) {
                 ui { updateStatus = problem.message ?: "更新失败"; updateBusy = false }
             }
         }, "oas-update-apply").start()
+    }
+    /**
+     * 下载新版 APK 并交给系统安装器。
+     *
+     * 覆盖安装会杀掉当前进程，所以必须先停任务；安装成功后旧的热更包会因
+     * baseApkVersionCode 不再匹配而自动失效，重启后应重新检查脚本热更。
+     */
+    fun downloadAndInstallApk() {
+        val info = remoteUpdate ?: return
+        if(updateBusy || apkInstalling) return
+        if(active) { notify("请先停止正在运行的脚本再更新"); return }
+        if(!info.canInstallApk) {
+            notify("更新清单缺少 APK 校验信息，请前往发布页下载")
+            openExternalUrl(info.appDownloadUrl)
+            return
+        }
+        apkInstalling = true; apkProgress = 0f; apkStatus = "准备下载 APK…"
+        val mirror = updateMirrorPrefix
+        Thread({
+            try {
+                val apk = ApkUpdateManager.download(
+                    activity,
+                    ApkUpdateManager.applyMirror(info.apkUrl, mirror),
+                    info.apkSize,
+                    info.apkSha256
+                ) { done, total ->
+                    val pct = if(total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    ui { apkProgress = pct; apkStatus = "正在下载 APK ${(pct * 100).toInt()}%" }
+                }
+                ui { apkStatus = "正在拉起系统安装器…" }
+                val launched = ApkUpdateManager.launchInstaller(activity, apk)
+                ui {
+                    apkInstalling = false
+                    apkStatus = if(launched) "已交给系统安装器，请按提示完成覆盖安装"
+                        else "未找到系统安装器，请前往发布页手动下载"
+                    if(!launched) openExternalUrl(info.appDownloadUrl)
+                }
+            } catch(problem: Throwable) {
+                ui { apkInstalling = false; apkStatus = problem.message ?: "下载 APK 失败" }
+            }
+        }, "oas-apk-update").start()
     }
     fun restartApp() {
         val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return

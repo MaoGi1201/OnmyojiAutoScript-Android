@@ -112,6 +112,10 @@ chaquopy {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    // FileProvider 与 APK 安装用的 ContextCompat；activity-compose 只带了传递依赖，显式声明更稳。
+    implementation("androidx.core:core-ktx:1.15.0")
+    // APK 体积约 350MB，单连接极易中断；用 OkHttp 做四连接 Range 分段下载。
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")

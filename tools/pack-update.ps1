@@ -2,9 +2,10 @@
     [string]$OasSource = "D:\PythonProgram\OnmyojiAutoScript",
     [string]$RuntimeVersion = (Get-Date -Format "yyyy.MM.dd.HHmm"),
     [string]$RuntimeNotes = "同步上游 OAS 任务与资源更新",
-    [string]$Repo = "MaoGi1201/OnmyojiAutoScript-Android",
+    [string]$Repo = "onikiri/OnmyojiAutoScript-Android",
     [string]$AppVersion = "1.0.0",
-    [int]$AppVersionCode = 10
+    [int]$AppVersionCode = 10,
+    [string]$ApkPath = ""
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,6 +23,17 @@ Copy-Item -Force $manifestSrc (Join-Path $outDir 'manifest.json')
 
 $sha = (Get-FileHash -LiteralPath $zipSrc -Algorithm SHA256).Hash.ToLowerInvariant()
 $base = "https://github.com/$Repo/releases/latest/download"
+$apkUrl = ""
+$apkSha = ""
+$apkSize = 0
+if ($ApkPath) {
+    $apkFile = Get-Item -LiteralPath $ApkPath
+    if (-not $apkFile) { throw "找不到 APK：$ApkPath" }
+    $apkSha = (Get-FileHash -LiteralPath $apkFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $apkSize = $apkFile.Length
+    $apkName = [System.Uri]::EscapeDataString($apkFile.Name)
+    $apkUrl = "$base/$apkName"
+}
 $payload = [ordered]@{
     runtimeVersion     = $RuntimeVersion
     runtimeArchiveUrl  = "$base/oas-runtime.zip"
@@ -30,7 +42,10 @@ $payload = [ordered]@{
     runtimeNotes       = $RuntimeNotes
     appVersion         = $AppVersion
     appVersionCode     = $AppVersionCode
-    appDownloadUrl     = "https://github.com/$Repo/releases"
+    apkUrl             = $apkUrl
+    apkSha256          = $apkSha
+    apkSize            = $apkSize
+    appDownloadUrl     = if ($apkUrl) { $apkUrl } else { "https://github.com/$Repo/releases" }
     appNotes           = ""
 }
 $jsonText = $payload | ConvertTo-Json -Depth 4
