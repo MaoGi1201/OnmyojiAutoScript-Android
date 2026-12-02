@@ -16,15 +16,12 @@ public final class ShellBridgeMain {
             if (android.os.Process.myUid() != 2000) throw new SecurityException("ShellBridgeMain must run as shell UID 2000");
             Looper.prepareMainLooper();
             DeviceBridge bridge = new DeviceBridge();
-            Thread lifeline = new Thread(() -> {
-                try {
-                    while (System.in.read() >= 0) { }
-                } catch (Exception ignored) { }
-                try { bridge.destroy(); } catch (Exception ignored) { }
-                System.exit(0);
-            }, "oas-shell-lifeline");
-            lifeline.setDaemon(true);
-            lifeline.start();
+            // No stdin lifeline on purpose. Watching stdin forced the launcher to wrap app_process
+            // in `sh -c '... | app_process'`, which made it a child of that shell: the session
+            // cleanup then took app_process down with it (plain SIGKILL, empty stderr). Without a
+            // lifeline app_process can be exec'd directly and become its own session leader, the
+            // same shape Shizuku's native starter produces. Orphaned bridges are removed by the
+            // cleanup step on the next connect.
 
             Bundle data = new Bundle();
             data.putString("token", args[0]);

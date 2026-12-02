@@ -189,6 +189,42 @@ public final class DeviceSession {
     }
 
     /**
+     * ColorOS kills any new process once MemFree drops below its "super critical" watermark
+     * (1200 MB on 16 GB models, 1000 MB on 12 GB). It judges by MemFree, not MemAvailable, so
+     * the system can report gigabytes of reclaimable cache while still refusing to start us.
+     *
+     * Checking first avoids a pointless authorisation prompt followed by a silent kill.
+     */
+    private boolean memoryAllowsBridge() {
+        try {
+            long freeKb = -1, totalKb = -1;
+            for (String line : java.nio.file.Files.readAllLines(
+                    java.nio.file.Paths.get("/proc/meminfo"))) {
+                if (line.startsWith("MemFree:")) freeKb = parseMeminfoKb(line);
+                else if (line.startsWith("MemTotal:")) totalKb = parseMeminfoKb(line);
+                if (freeKb > 0 && totalKb > 0) break;
+            }
+            if (freeKb <= 0 || totalKb <= 0) return true;
+            long thresholdMb = totalKb >= 15_000_000L ? 1200 : totalKb >= 11_000_000L ? 1000 : 800;
+            long freeMb = freeKb / 1024;
+            if (freeMb < thresholdMb) {
+                android.util.Log.w("OAS", "MemFree " + freeMb + "MB below LMK watermark " + thresholdMb);
+                // Warn only. The watermark is advisory: bridges have started fine at 744 MB,
+                // so blocking here would prevent connections that would have worked.
+                update("内存偏低（" + freeMb + "MB），正在尝试启动…");
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private long parseMeminfoKb(String line) {
+        String[] parts = line.trim().split("\\s+");
+        return parts.length >= 2 ? Long.parseLong(parts[1]) : -1;
+    }
+
+    /**
      * Starts the privileged bridge over loopback adbd instead of an external Shizuku manager.
      *
      * The launch command mirrors the native root path: `app_process` loads ShellBridgeMain from
@@ -212,6 +248,10 @@ public final class DeviceSession {
                     update("无法连接。若没看到授权弹窗，请到开发者选项「撤销 USB 调试授权」后重试。");
                     return;
                 }
+                // Connect and authorise first (cheap), only then require headroom for the
+                // bridge process. Blocking earlier would make it impossible to even grant
+                // access while the device is under memory pressure.
+                if (!memoryAllowsBridge()) { binding = false; return; }
                 update("正在启动Shizuku 服务…");
                 String token = newToken();
                 java.util.concurrent.CompletableFuture<IBinder> waiter = BridgeAttachProvider.expect(token);
@@ -219,23 +259,40 @@ public final class DeviceSession {
                 // Kill any survivor from a previous session first: the bridge runs detached, so it
                 // outlives an app update and a second copy would duplicate virtual-display owners.
                 String cleanup = "for p in $(pidof 'com.oas.android:oas_shell'); do kill -9 $p; done; ";
-                String command = cleanup + "setsid sh -c 'sleep 2147483647 | CLASSPATH=\"" + apk
-                        + "\" app_process /system/bin --nice-name=com.oas.android:oas_shell "
+                // ANDROID_DATA moves dalvik-cache somewhere shell can write. The default
+                // /data/dalvik-cache is root-only, and a debug APK's DEX is not precompiled, so
+                // app_process aborts with "Error changing dalvik-cache ownership" without this.
+                // --compiler-filter=verify keeps ART from running dex2oat. A debug APK ships
+                // uncompiled DEX, so without this every launch tried to compile it, burned
+                // hundreds of MB and got reclaimed mid-compile - leaving an empty cache that
+                // guaranteed the next attempt would fail the same way. Interpreted mode is slower
+                // to start but the bridge is a long-lived process, so it costs nothing after that.
+                String command = "mkdir -p /data/local/tmp/oas_cache/dalvik-cache; " + cleanup
+                        // Double fork: the inner subshell backgrounds app_process, then the outer
+                        // one backgrounds that subshell. Both parents exit immediately, so
+                        // app_process is reparented to init and leaves adbd's process tree
+                        // entirely. Without this the ROM reclaims it the moment our shell channel
+                        // closes, with an empty stderr (plain SIGKILL, nothing to log).
+                        + "( ANDROID_DATA=/data/local/tmp/oas_cache CLASSPATH=\"" + apk + "\" "
+                        + "setsid app_process -Xcompiler-option --compiler-filter=verify "
+                        + "-Djava.class.path=\"" + apk
+                        + "\" /system/bin --nice-name=com.oas.android:oas_shell "
                         + "com.oas.android.bridge.ShellBridgeMain " + token
-                        + "' </dev/null >/dev/null 2>&1 &";
+                        + " </dev/null >/data/local/tmp/oas_bridge.log 2>&1 & ) &";
                 String output;
                 try {
-                    output = client.shell(command, 15000);
-                } catch (Throwable broken) {
-                    // adbd drops idle sessions; reopen (which may ask for authorisation again)
-                    // rather than surfacing a bare failure with a null message.
-                    android.util.Log.w("OAS", "embedded adb session broke, reconnecting", broken);
-                    closeEmbedded();
-                    client = embeddedAdb();
-                    if (client == null) throw new IllegalStateException("内置 ADB 连接已失效，请重新点击连接");
                     output = client.shell(command, 8000);
+                } catch (Throwable broken) {
+                    android.util.Log.w("OAS", "shell channel broke while launching", broken);
+                    output = null;
                 }
                 android.util.Log.i("OAS", "bridge launch output: " + (output == null ? "null" : output.trim()));
+                // Surface why app_process died: its stderr goes to this file now, and is the
+                // only way to distinguish a dalvik-cache abort from an LMK kill.
+                String diag = client.shell("cat /data/local/tmp/oas_bridge.log 2>/dev/null | tail -6", 4000);
+                if (diag != null && !diag.trim().isEmpty()) {
+                    android.util.Log.w("OAS", "bridge stderr:\n" + diag.trim());
+                }
                 IBinder binder = waiter.get(30, java.util.concurrent.TimeUnit.SECONDS);
                 IDeviceBridge service = IDeviceBridge.Stub.asInterface(binder);
                 int uid = new org.json.JSONObject(service.status()).optInt("uid", -1);

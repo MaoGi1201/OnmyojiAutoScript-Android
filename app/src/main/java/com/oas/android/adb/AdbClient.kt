@@ -263,6 +263,14 @@ class AdbClient(
          * 45s is enough to read and tap, while a dialog that never appears (a known flake on
          * some ROMs) only stalls the connect for 45s instead of 90s before surfacing an error.
          */
-        const val AUTH_PROMPT_TIMEOUT_MS = 45_000
+        /**
+         * How long to wait for the user to confirm the system dialog.
+         *
+         * Must comfortably exceed human reaction time: closing the socket before the user taps
+         * 「允许」 kills the connection the approval was meant to authorise, which looks exactly
+         * like "authorised but still can't connect". 60s also stays clear of the earlier reports
+         * that a shorter value made connects hang.
+         */
+        const val AUTH_PROMPT_TIMEOUT_MS = 60_000
     }
 }
