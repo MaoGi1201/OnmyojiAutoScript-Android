@@ -60,6 +60,9 @@ android {
         }
     }
     buildFeatures { aidl = true; buildConfig = true; compose = true }
+    // Keep the bundled ONNX models stored (not deflated) so PythonOnnxSession.openAsset can
+    // mmap them straight out of the APK instead of paying a 45 MB extraction on first run.
+    androidResources { noCompress += "onnx" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

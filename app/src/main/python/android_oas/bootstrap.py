@@ -31,9 +31,8 @@ _stop_event=threading.Event()
 _wakeup_event=threading.Event()
 _recent_logs=deque(maxlen=200)
 _RESERVED_PRESETS={'template','android-audit','Home','home'}
-# Tasks that cannot run in this shell: Hyakkiyakou is deferred upstream, Chess needs the
-# desktop minitouch/uiautomator2 stack.
-_DEFERRED_TASKS={'Hyakkiyakou','Chess'}
+# Tasks that cannot run in this shell: Chess needs the desktop minitouch/uiautomator2 stack.
+_DEFERRED_TASKS={'Chess'}
 
 class Cancelled(BaseException):
     pass
@@ -405,7 +404,7 @@ def _preset_preview(raw,translations,key_to_task):
         sched=section.get('scheduler')
         if not isinstance(sched,dict) or not sched.get('enable'):continue
         task_id=key_to_task.get(key)
-        if not task_id or task_id=='Hyakkiyakou':continue
+        if not task_id:continue
         nr=str(sched.get('next_run') or '')
         title=translations.get(task_id,task_id)
         try:dt=datetime.fromisoformat(nr.replace(' ','T'))
@@ -549,8 +548,7 @@ def catalog(settings=None):
     result=[]
     for name in names:
         key=next((key for key in type(settings.model).model_fields if type(settings.model).type(key)==name),None)
-        # Hyakkiyakou is deferred upstream; Chess depends on the desktop minitouch /
-        # uiautomator2 stack that cannot load on Android.
+        # Chess depends on the desktop minitouch / uiautomator2 stack that cannot load here.
         deferred=name in _DEFERRED_TASKS
         result.append(dict(id=name,label=translations.get(name,name)+('（暂缓）' if deferred else ''),configKey=key,runnable=not deferred,deferred=deferred))
     for name,key in (('GlobalGame','global_game'),('Script','script')):
@@ -560,6 +558,11 @@ def catalog(settings=None):
 def _entry(name):
     allowed={item['id'] for item in json.loads(catalog()) if item['runnable']}
     if name not in allowed:raise ValueError('未知任务：'+name)
+    if name=='Hyakkiyakou':
+        # The bundled hya_device imports module.device.handle (win32 handle tree) at module
+        # level, so the desktop-only import surface has to be stubbed before the task loads.
+        from android_oas.hyakkiyakou import load_entry
+        return load_entry()
     entry=importlib.import_module('tasks.'+name+'.script_task').ScriptTask
     if not callable(getattr(entry,'run',None)):raise TypeError('任务没有执行入口：'+name)
     if name=='DraftDuel':
@@ -594,6 +597,12 @@ def _task_config(name,settings):
     # Normalize them with the real validator before presenting an editable form.
     value=type(model).model_validate(model.model_dump()).model_dump(mode='json')
     schema=type(model).model_json_schema()
+    # Options the Android adapter overwrites anyway (window screenshot / PostMessage click,
+    # model precision and engine); shown read-only would only invite a useless edit.
+    desktop_fields={}
+    if name=='Hyakkiyakou':
+        from android_oas.hyakkiyakou import DESKTOP_FIELDS
+        desktop_fields=DESKTOP_FIELDS
     # Respect OAS dynamic_hide (0xABCDEF sentinel) and ui_hidden markers, matching desktop config_model.py.
     try:
         visible=model.model_dump(context={'hide':True})
@@ -613,18 +622,20 @@ def _task_config(name,settings):
                 if isinstance(target,dict) and isinstance(target.get('properties'),dict):
                     cloned=json.loads(json.dumps(target))
                     sub_props=cloned['properties']
+                    hidden=desktop_fields.get(gkey,())
                     for fkey in list(sub_props.keys()):
                         fprop=sub_props.get(fkey) or {}
-                        if gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
+                        if fkey in hidden or gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
                             sub_props.pop(fkey,None)
                     new_name=f'{dname}__{gkey}'
                     defs[new_name]=cloned
                     gprop['$ref']=f'#/$defs/{new_name}'
             elif isinstance(gprop.get('properties'),dict):
                 sub_props=gprop['properties']
+                hidden=desktop_fields.get(gkey,())
                 for fkey in list(sub_props.keys()):
                     fprop=sub_props.get(fkey) or {}
-                    if gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
+                    if fkey in hidden or gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
                         sub_props.pop(fkey,None)
     except Exception:pass
     # 手机端不提供桌面版（PC 客户端）那一组：窗口标题/绑定账号/窗口类名/PID 在安卓上没有意义，

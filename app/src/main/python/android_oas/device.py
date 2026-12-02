@@ -86,9 +86,12 @@ def install(root,host,check):
         # The desktop Platform class is never built on Android; OAS reads this flag to
         # decide between window and adb controls.
         is_desktop=False
-        def screenshot(self):
+        def screenshot(self,min_interval=None):
             check();self.stuck_record_check()
-            time.sleep(max(0,self._last_screenshot+self._screenshot_seconds-time.monotonic()))
+            # Hyakkiyakou drives its own frame pacing (debug_config.hya_interval, in ms) and
+            # must not be throttled by the global screenshot interval.
+            interval=self._screenshot_seconds if min_interval is None else float(min_interval)
+            time.sleep(max(0,self._last_screenshot+interval-time.monotonic()))
             raw_reader=getattr(host,'screenshotRgb',None)
             raw=raw_reader() if raw_reader is not None else None
             self._last_screenshot=time.monotonic()
