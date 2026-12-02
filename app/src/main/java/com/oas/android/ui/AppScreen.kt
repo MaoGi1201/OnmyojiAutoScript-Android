@@ -78,11 +78,12 @@ fun OasAppScreen(controller: OasController) {
                 // of the preview after the scaffold padding is removed.
                 val view = LocalView.current
                 val hostActivity = view.context as? Activity
-                // Only 画面 may rotate. Every other tab stays portrait, so the rest of the app
-                // never has to deal with a landscape layout it was not designed for.
+                // Only 画面 may rotate, and only when the user actually turns the phone
+                // (SENSOR follows gravity). Every other tab stays portrait, and vertical holding
+                // keeps the screen vertical - this adds the capability, it does not force it.
                 LaunchedEffect(destination) {
                     hostActivity?.requestedOrientation =
-                        if(destination == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        if(destination == 1) ActivityInfo.SCREEN_ORIENTATION_SENSOR
                         else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 LaunchedEffect(immersive) {
