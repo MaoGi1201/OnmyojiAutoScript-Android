@@ -9,6 +9,7 @@ import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,12 +38,14 @@ private data class PreviewState(val label: String = "正在连接画面…", val
 
 /** Only status metadata crosses Binder repeatedly. Frames go straight to the native Surface. */
 @Composable
-fun GamePreview(controller: OasController) {
+fun GamePreview(controller: OasController, fill: Boolean = false) {
     val lifecycle = (LocalActivity.current as ComponentActivity).lifecycle
     var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var window by remember { mutableStateOf<Surface?>(null) }
     var state by remember { mutableStateOf(PreviewState()) }
-    var manual by remember { mutableStateOf(false) }
+    // Touch passthrough is on by default: the preview exists to be controlled, and requiring a
+    // switch flip before every interaction was pure friction.
+    var manual by remember { mutableStateOf(true) }
     val owner = remember { System.nanoTime() }
     val handover = remember { Mutex() }
     val touchExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -114,9 +117,11 @@ fun GamePreview(controller: OasController) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val previewHeight = minOf(maxWidth * state.height / state.width,320.dp)
-            Box(Modifier.fillMaxWidth().height(previewHeight).clip(MaterialTheme.shapes.medium).background(Color.Black)) {
+        BoxWithConstraints(if(fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+            // Landscape (fill=true) gives the preview every pixel and drops the rounded frame;
+            // the capped-height formula below only makes sense for the portrait card layout.
+            val previewBox = if(fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(minOf(maxWidth * state.height / state.width,320.dp))
+            Box(previewBox.clip(if(fill) RoundedCornerShape(0.dp) else MaterialTheme.shapes.medium).background(Color.Black)) {
                 // Recreate after a shell service replacement; the old BufferQueue belongs to the old process.
                 key(controller.deviceEpoch,resumed) {
                     if(resumed) AndroidView(factory = { context ->
@@ -190,11 +195,15 @@ fun GamePreview(controller: OasController) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("手动控制",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
-            Switch(checked=manual,onCheckedChange={ manual=it },enabled=state.live && !controller.busy,
-                modifier=Modifier.semantics{contentDescription="手动控制开关"})
+        // Landscape (fill) hides the switch row and FPS readout: touch is already on by default
+        // and any chrome here defeats the purpose of an edge-to-edge preview.
+        if(!fill) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("手动控制",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
+                Switch(checked=manual,onCheckedChange={ manual=it },enabled=state.live && !controller.busy,
+                    modifier=Modifier.semantics{contentDescription="手动控制开关"})
+            }
+            if(state.live && state.fps>=0)Text("${state.fpsSource} · ${"%.1f".format(state.fps)} FPS",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if(state.live && state.fps>=0)Text("${state.fpsSource} · ${"%.1f".format(state.fps)} FPS",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

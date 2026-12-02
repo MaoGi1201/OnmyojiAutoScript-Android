@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1384,6 +1386,65 @@ private fun ErrorImagePreviewDialog(path: String, onDismiss: () -> Unit) {
 
 @Composable
 fun ScreenDestination(controller: OasController, onDevice: () -> Unit) {
+    // Landscape: the phone is functioning as a handheld screen, so the preview gets the whole
+    // canvas and the controls move to a narrow rail. Logs are deliberately omitted here - the
+    // point of this mode is screen real estate.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    if(landscape) {
+        Row(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        ) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { GamePreview(controller, fill = true) }
+            Column(
+                Modifier.width(76.dp).fillMaxHeight().padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if(controller.active) {
+                    FilledTonalButton(
+                        onClick = controller::stop,
+                        enabled = !controller.stopping,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(painterResource(R.drawable.ic_oasx_power), "停止", modifier = Modifier.size(22.dp))
+                    }
+                } else if(controller.connected && controller.environmentReady) {
+                    OutlinedButton(
+                        onClick = controller::release,
+                        enabled = !controller.busy,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("释放", style = MaterialTheme.typography.labelMedium) }
+                } else {
+                    OutlinedButton(
+                        onClick = onDevice,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("设备", style = MaterialTheme.typography.labelMedium) }
+                }
+                if(!controller.mode) {
+                    OutlinedButton(
+                        onClick = controller::captureVirtualScreen,
+                        enabled = controller.connected && controller.environmentReady && !controller.capturingScreenshot,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if(controller.capturingScreenshot) "…" else "截图", style = MaterialTheme.typography.labelMedium) }
+                }
+                OutlinedButton(
+                    onClick = controller::toggleFloatingBall,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if(controller.floatingBallVisible) "收球" else "悬浮", style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        return
+    }
     val listState = rememberLazyListState()
     val infoLines = remember(controller.logLines, controller.message) {
         if(controller.logLines.isNotEmpty()) controller.logLines

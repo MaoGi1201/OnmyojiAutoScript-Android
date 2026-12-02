@@ -14,8 +14,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import android.app.Activity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import android.content.res.Configuration
 import com.oas.android.R
 import kotlinx.coroutines.delay
 
@@ -62,10 +69,29 @@ fun OasAppScreen(controller: OasController) {
                 val railWide = maxWidth >= 626.dp
                 // Three-column workbench needs OASX 0.3.25's 900dp; below that it uses page tabs.
                 val workbenchWide = maxWidth >= 900.dp
+                // Landscape on the 画面 tab goes edge-to-edge: the phone is being used as a
+                // handheld screen for the virtual display, so app chrome only steals pixels.
+                val immersive = destination == 1 &&
+                        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                // Hide the status bar only in immersive 画面: leaving it visible would sit on top
+                // of the preview after the scaffold padding is removed.
+                val view = LocalView.current
+                val hostActivity = view.context as? Activity
+                LaunchedEffect(immersive) {
+                    val window = hostActivity?.window ?: return@LaunchedEffect
+                    val bars = WindowCompat.getInsetsController(window, view)
+                    if (immersive) {
+                        bars.hide(WindowInsetsCompat.Type.statusBars())
+                        bars.systemBarsBehavior =
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    } else {
+                        bars.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                }
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     topBar = {
-                        TopAppBar(
+                        if(!immersive) TopAppBar(
                             title = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Image(painterResource(R.drawable.oasx_logo), "OASA", Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)))
@@ -83,10 +109,12 @@ fun OasAppScreen(controller: OasController) {
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                         )
                     },
-                    bottomBar = { if(!railWide) AppBottomNavigation(destination) { destination = it } }
+                    bottomBar = { if(!railWide && !immersive) AppBottomNavigation(destination) { destination = it } }
                 ) { padding ->
-                    Row(Modifier.fillMaxSize().padding(padding)) {
-                        if(railWide) {
+                    // Immersive 画面 swallows the scaffold padding too, otherwise the preview
+                    // keeps a gutter around it and the point of the mode is lost.
+                    Row(Modifier.fillMaxSize().padding(if(immersive) PaddingValues(0.dp) else padding)) {
+                        if(railWide && !immersive) {
                             AppNavigationRail(destination) { destination = it }
                             VerticalDivider()
                         }
