@@ -23,6 +23,7 @@ import android.app.Activity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import android.content.res.Configuration
+import android.content.pm.ActivityInfo
 import com.oas.android.R
 import kotlinx.coroutines.delay
 
@@ -77,6 +78,13 @@ fun OasAppScreen(controller: OasController) {
                 // of the preview after the scaffold padding is removed.
                 val view = LocalView.current
                 val hostActivity = view.context as? Activity
+                // Only 画面 may rotate. Every other tab stays portrait, so the rest of the app
+                // never has to deal with a landscape layout it was not designed for.
+                LaunchedEffect(destination) {
+                    hostActivity?.requestedOrientation =
+                        if(destination == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
                 LaunchedEffect(immersive) {
                     val window = hostActivity?.window ?: return@LaunchedEffect
                     val bars = WindowCompat.getInsetsController(window, view)
