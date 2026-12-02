@@ -75,7 +75,7 @@
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "69c841a1f9dc74e4b8d44107adb7e7ee4a8f76414785b31bc0cbd7d1da8570aa",
+  "archiveSha256": "9a3b95f463bddaa16853ac45b5d6513f830e44e77d5a963feeef03684ed9d37d",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
