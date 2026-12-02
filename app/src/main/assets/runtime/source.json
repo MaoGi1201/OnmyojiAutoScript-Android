@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "c8c706e",
+    "sourceCommit": "b053b9a",
     "branch": "fix-jp",
-    "committedAt": "2026-11-27",
-    "description": "fix(Exploration): 右侧面板停在玩法页签时点击主线切回章节列表",
+    "committedAt": "2026-12-02",
+    "description": "fix(CollectiveMissions): 适配日服任务名的日文字形",
     "dirty": false
   },
-  "archiveSha256": "223e4546ed20992aad0682b3e20ce5cf06c07b5fedfe1c33f7bffcb88bfc17db"
+  "archiveSha256": "69c841a1f9dc74e4b8d44107adb7e7ee4a8f76414785b31bc0cbd7d1da8570aa"
 }
