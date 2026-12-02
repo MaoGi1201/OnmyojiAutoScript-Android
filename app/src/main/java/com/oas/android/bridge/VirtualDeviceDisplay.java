@@ -55,11 +55,14 @@ final class VirtualDeviceDisplay implements AutoCloseable {
                 if(tiers[i][0])builder.getMethod("setLockState",int.class).invoke(config,1);
                 Object built=builder.getMethod("build").invoke(config);
                 device=ShellApis.invoke(managerClass.getMethod("createVirtualDevice",int.class,params),manager,associationId,built);
-                // OWN_DISPLAY_GROUP keeps the virtual screen isolated from the phone's own
-                // windows. Google Play services (play-services-games-v2) rejects such a private
-                // display with "display must not be null"; dropping the group makes GMS happy
-                // but the game then renders nothing on the virtual screen, so isolation wins.
-                int flags=(1<<6)|(1<<8)|(1<<13);
+                // Flags mirror AzurPilot's buildDisplayFlags(). PUBLIC (1<<0) is the one that
+                // matters: without it the display is private, and Play Games
+                // (play-services-games-v2) reports "display must not be null", taking the game
+                // down with it. OWN_DISPLAY_GROUP (1<<11) is NOT the culprit - AzurPilot sets it
+                // too, so isolation and GMS compatibility coexist. The old comment claiming they
+                // were mutually exclusive had the causality backwards, which is why GMS had to be
+                // disabled for no reason.
+                int flags=(1<<0)|(1<<1)|(1<<2)|(1<<6)|(1<<8)|(1<<11)|(1<<12)|(1<<13);
                 if(tiers[i][1])flags|=(1<<10)|(1<<14)|(1<<16);
                 VirtualDisplayConfig displayConfig=new VirtualDisplayConfig.Builder("OASA_720P",width,height,dpi).setSurface(surface).setFlags(flags).build();
                 display=(VirtualDisplay)ShellApis.invoke(deviceClass.getMethod("createVirtualDisplay",VirtualDisplayConfig.class,Executor.class,VirtualDisplay.Callback.class),device,displayConfig,null,null);
