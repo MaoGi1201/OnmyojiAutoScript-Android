@@ -388,7 +388,6 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
             }
         )
     }
-    LaunchedEffect(controller.connected) { if(controller.connected) controller.refreshGmsState() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
         Column(
@@ -465,29 +464,6 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
                 singleLine = true,
                 shape = MaterialTheme.shapes.small
             )
-            SectionTitle("虚拟屏保护")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("关闭 Google 服务（GMS）", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        when {
-                            !controller.connected -> "连接 Shizuku 服务后可切换"
-                            !controller.gmsInstalled -> "本机未安装 GMS，无需关闭（国产 ROM / 模拟器常见）"
-                            controller.gmsDisabled -> "已关闭 · 避免 Play Games 抢 display 导致虚拟屏进程崩溃"
-                            else -> "未关闭 · 日服启动时可能因 Play Games 崩溃"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if(controller.gmsDisabled || !controller.gmsInstalled || !controller.connected) MaterialTheme.colorScheme.onSurfaceVariant
-                        else OasDesignTokens.StatusColors.AbnormalAccent
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Switch(
-                    checked = controller.gmsDisabled && controller.gmsInstalled,
-                    onCheckedChange = { controller.applyGmsPolicy(it) },
-                    enabled = controller.connected && controller.gmsInstalled && !controller.gmsBusy
-                )
-            }
             Button(
                 onClick = { if(controller.saveDevice(packageName, primary, dpi)) { controller.prepare(); onDismiss() } },
                 enabled = controller.connected && !controller.active && !controller.busy,

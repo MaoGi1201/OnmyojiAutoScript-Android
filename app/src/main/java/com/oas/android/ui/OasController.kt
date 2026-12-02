@@ -399,7 +399,7 @@ class OasController(private val activity: Activity) {
     }
     private fun syncWithoutRefresh() { message = session.message; active = session.taskActive.get() && !busy; if(!active) stopping = false; connected = session.bridge != null
         shizukuStage = detectShizukuStage(); shizukuBinding = session.binding
-        val binder = session.bridge?.asBinder(); if(binder != knownBridge) { knownBridge = binder; deviceEpoch++; refreshDeviceStatus(); ensureGmsPolicy() } }
+        val binder = session.bridge?.asBinder(); if(binder != knownBridge) { knownBridge = binder; deviceEpoch++; refreshDeviceStatus() } }
     private fun refreshDeviceStatus() {
         if(session.bridge == null) { environmentReady = false; screenLabel = "等待连接"; return }
         executor.submit {
@@ -870,91 +870,12 @@ class OasController(private val activity: Activity) {
     fun panelPower(on: Boolean) = systemOperation {session.requireBridge().setDisplayPower(on)}
     fun toggleGameAudio() = systemOperation {session.setGameMuted(gamePackage,!session.isGameMuted(gamePackage))}
 
-    /** GMS 关闭状态：默认 true —— 日服客户端连 Play Games 时会因虚拟屏拿不到 display 直接崩溃。 */
-    var gmsDisabled by mutableStateOf(preferences.getBoolean("gmsDisabled", true)); private set
-    /** 本机是否真的装了 GMS：国产 ROM / 模拟器常常根本没有这个包。 */
-    var gmsInstalled by mutableStateOf(true); private set
-    var gmsBusy by mutableStateOf(false); private set
-    private var gmsPolicyApplied = false
-
-    private fun disabledPackages(): Set<String> =
-        session.requireBridge().shell(arrayOf("pm", "list", "packages", "-d"))
-            .lineSequence().map { it.trim().removePrefix("package:") }.filter { it.isNotBlank() }.toSet()
-
-    /** `pm list packages` 只回显已安装包，命中即为本机存在 GMS。 */
-    private fun hasGms(): Boolean =
-        session.requireBridge().shell(arrayOf("pm", "list", "packages", GMS_PACKAGE))
-            .lineSequence().any { it.trim() == "package:$GMS_PACKAGE" }
-
-    /**
-     * Applies the stored policy once per process: when it says "off", an enabled GMS is
-     * disabled as soon as the device service comes up, so the virtual screen is protected
-     * before the first script start. Machines without GMS are left alone.
-     */
-    fun ensureGmsPolicy() {
-        if(gmsPolicyApplied || !connected) return
-        gmsPolicyApplied = true
-        executor.submit {
-            try {
-                val installed = hasGms()
-                val disabled = installed && GMS_PACKAGE in disabledPackages()
-                ui { gmsInstalled = installed; gmsDisabled = disabled }
-                if(installed && !disabled && preferences.getBoolean("gmsDisabled", true)) applyGmsPolicy(true)
-            } catch(_: Throwable) { /* 设备侧暂不可读时留到用户手动切换 */ }
-        }
-    }
-
     /** 解包/热更都会换掉当前脚本包，设置页每次进来都重读一遍，别显示上一次的快照。 */
     fun refreshLocalRuntime() {
         val value = RuntimeUpdater.localRuntimeInfo(activity).version
         if(value != localRuntimeVersion) localRuntimeVersion = value
     }
 
-    /** Reads the real `pm` state so the switch never claims something the device isn't doing. */
-    fun refreshGmsState() {
-        if(!connected || gmsBusy) return
-        executor.submit {
-            try {
-                val installed = hasGms()
-                val disabled = installed && GMS_PACKAGE in disabledPackages()
-                ui { gmsInstalled = installed; gmsDisabled = disabled }
-            } catch(_: Throwable) { }
-        }
-    }
-
-    fun applyGmsPolicy(disabled: Boolean) {
-        if(!connected) { notify("请先连接设备服务"); return }
-        if(gmsBusy) return
-        gmsBusy = true
-        preferences.edit().putBoolean("gmsDisabled", disabled).apply()
-        executor.submit {
-            try {
-                if(!hasGms()) {
-                    ui { gmsInstalled = false; gmsDisabled = false; notify("本机没有安装 GMS，无需关闭") }
-                    return@submit
-                }
-                val verb = if(disabled) "disable-user" else "enable"
-                val output = session.requireBridge()
-                    .shell(arrayOf("pm", verb, "--user", "0", GMS_PACKAGE)).trim()
-                // pm 对「受保护包 / 未知包」也会正常返回，必须回读真实状态而不是相信返回值。
-                val actual = try { GMS_PACKAGE in disabledPackages() } catch(_: Throwable) { disabled }
-                ui {
-                    gmsDisabled = actual
-                    when {
-                        actual != disabled -> notify(
-                            if(output.isNotBlank()) "切换失败：$output"
-                            else if(disabled) "该机型不允许禁用 GMS（受保护包），可尝试在系统设置里停用"
-                            else "恢复 GMS 失败，请检查设备是否限制了该操作"
-                        )
-                        disabled -> notify("已关闭 Google 服务（GMS）")
-                        else -> notify("已恢复 Google 服务（GMS）")
-                    }
-                }
-            } catch(problem: Throwable) {
-                ui { notify(problem.message ?: "GMS 切换失败") }
-            } finally { ui { gmsBusy = false } }
-        }
-    }
     private fun systemOperation(operation: () -> Any) {
         if(systemBusy) return
         if(!connected) {notify("请先连接设备服务");return}
@@ -1222,6 +1143,5 @@ class OasController(private val activity: Activity) {
         val candidates = listOf("com.netease.onmyoji.na")
         /** Picker entries: package name to the label used when the app is not installed. */
         val gameClients = listOf("com.netease.onmyoji.na" to "陰陽師本格幻想（日服）")
-        const val GMS_PACKAGE = "com.google.android.gms"
     }
 }
