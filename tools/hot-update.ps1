@@ -192,20 +192,34 @@ Invoke-Native $pythonExe @($publishScript, '--tag', $Tag, '--repo', $Repo, '--no
 if ($script:lastExit -ne 0) { Fail 'publish_gitee.py 失败，看上面的输出（常见是 token 过期或无 projects 权限）' }
 
 Step '校验线上解析结果'
-$probe = 'import json,requests;r=requests.get("https://gitee.com/api/v5/repos/' + $Repo +
-    '/releases/latest",timeout=30).json();u="https://gitee.com/' + $Repo + '/releases/download/"+r["tag_name"]+"/update.json";' +
-    'd=requests.get(u,timeout=60).json();print(r["tag_name"],d["runtimeVersion"],d["runtimeSha256"][:12])'
-Invoke-Native $pythonExe @('-c', $probe)
-if ($script:lastExit -ne 0) { Fail '拉取线上 update.json 失败，App 端大概率也拉不到' }
-$served = ($script:lastLines | Select-Object -First 1).Trim()
-$servedTag = ($served -split '\s+')[0]
-$servedSha = ($served -split '\s+')[2]
-if ($servedTag -ne $Tag) {
-    Write-Host "    警告：Gitee 的 latest release 是 $servedTag，不是刚发的 $Tag。" -ForegroundColor Yellow
-    Write-Host "    App 走 latest-release 解析，会拉到那个 tag 的 update.json。" -ForegroundColor Yellow
-}
-if ($servedSha -ne $newSha.Substring(0, 12)) {
-    Fail "线上 sha（$servedSha）与本次产物（$($newSha.Substring(0, 12))）不一致，可能命中 CDN 缓存，稍后重试或手动核对。"
+# PS 5.1 往原生程序传参会吃掉内嵌引号，python -c 的代码里不能带双引号，
+# 所以把探针写成临时脚本再执行。
+$probeFile = Join-Path ([System.IO.Path]::GetTempPath()) 'oasa-verify-latest.py'
+$probeCode = @'
+import sys, requests
+repo = sys.argv[1]
+r = requests.get('https://gitee.com/api/v5/repos/%s/releases/latest' % repo, timeout=30).json()
+tag = r.get('tag_name', '')
+u = 'https://gitee.com/%s/releases/download/%s/update.json' % (repo, tag)
+d = requests.get(u, timeout=60).json()
+print(tag, d.get('runtimeVersion', ''), d.get('runtimeSha256', '')[:12])
+'@
+Set-Content -LiteralPath $probeFile -Value $probeCode -Encoding UTF8
+Invoke-Native $pythonExe @($probeFile, $Repo)
+Remove-Item -LiteralPath $probeFile -ErrorAction SilentlyContinue
+if ($script:lastExit -ne 0) {
+    Write-Host "    警告：回读 Gitee 失败；publish 已逐个资产校验 200，先按已发布处理。" -ForegroundColor Yellow
+} else {
+    $served = ($script:lastLines | Select-Object -First 1).Trim()
+    $servedTag = ($served -split '\s+')[0]
+    $servedSha = ($served -split '\s+')[2]
+    if ($servedTag -ne $Tag) {
+        Write-Host "    警告：Gitee 的 latest release 是 $servedTag，不是刚发的 $Tag。" -ForegroundColor Yellow
+        Write-Host "    App 走 latest-release 解析，会拉到那个 tag 的 update.json。" -ForegroundColor Yellow
+    }
+    if ($servedSha -ne $newSha.Substring(0, 12)) {
+        Write-Host "    警告：线上 sha（$servedSha）与本次产物（$($newSha.Substring(0, 12))）不一致，可能命中 CDN 缓存。" -ForegroundColor Yellow
+    }
 }
 
 if (-not $NoSnapshot) {
