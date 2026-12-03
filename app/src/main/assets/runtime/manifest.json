@@ -63,19 +63,19 @@
   ],
   "taskCount": 60,
   "fileCount": 3658,
-  "unpackedBytes": 68345448,
+  "unpackedBytes": 68347338,
   "source": {
-    "sourceCommit": "b053b9a",
+    "sourceCommit": "a1ea5fd",
     "branch": "fix-jp",
-    "committedAt": "2026-12-02",
-    "description": "fix(CollectiveMissions): 适配日服任务名的日文字形",
+    "committedAt": "2026-12-03",
+    "description": "fix(WeeklyTrifles): 手机端分享后把压住游戏的外部应用收回",
     "dirty": false
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "9a3b95f463bddaa16853ac45b5d6513f830e44e77d5a963feeef03684ed9d37d",
+  "archiveSha256": "a5cb077a63b21cd993620e8d8b4109c9dc2b44e3cd92d22bbe7eaa02e76bae2f",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -879,8 +879,8 @@
     },
     {
       "path": "module/server/log_stats.py",
-      "size": 26031,
-      "sha256": "3c2788a2c8865c3190ce164e39a601b153fbd8c58827fbfd434263d0c482a6b2"
+      "size": 26073,
+      "sha256": "b5a9e5206682a81b57010b37c01b6fce32edf73395786668def56128412bb20e"
     },
     {
       "path": "module/server/main_manager.py",
@@ -17184,8 +17184,8 @@
     },
     {
       "path": "tasks/WeeklyTrifles/script_task.py",
-      "size": 13113,
-      "sha256": "e6e60ad9ec84decfe23a53e3fc9b300f91a28dda5fbe3e7b5d17f306b8fa06aa"
+      "size": 14955,
+      "sha256": "1f6a0f5cd54c71e7411ebec95b015c1d7bf7c28bbd5eea65028e3f8018f4ffaa"
     },
     {
       "path": "tasks/WeeklyTrifles/secret/image.json",
@@ -17289,8 +17289,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 26508,
-      "sha256": "9de0b7eeeac182f96f2690026336b5587812399020229e284318ed2bdf36ec2c"
+      "size": 26514,
+      "sha256": "f2e1b3fe77900cef6e07a4f1356d56f46887b1e7597bbf3ff9af1618477ab46d"
     },
     {
       "path": "deploy/adb.py",

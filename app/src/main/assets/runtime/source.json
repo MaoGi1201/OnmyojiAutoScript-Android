@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "b053b9a",
+    "sourceCommit": "a1ea5fd",
     "branch": "fix-jp",
-    "committedAt": "2026-12-02",
-    "description": "fix(CollectiveMissions): 适配日服任务名的日文字形",
+    "committedAt": "2026-12-03",
+    "description": "fix(WeeklyTrifles): 手机端分享后把压住游戏的外部应用收回",
     "dirty": false
   },
-  "archiveSha256": "9a3b95f463bddaa16853ac45b5d6513f830e44e77d5a963feeef03684ed9d37d"
+  "archiveSha256": "a5cb077a63b21cd993620e8d8b4109c9dc2b44e3cd92d22bbe7eaa02e76bae2f"
 }
