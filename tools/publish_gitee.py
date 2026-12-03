@@ -22,6 +22,9 @@ from urllib.parse import quote
 import requests
 
 API = 'https://gitee.com/api/v5'
+# Gitee Release 单附件上限 100MB；留 10MB 余量，避免边界和表单开销导致 400。
+GITEE_ASSET_LIMIT = 100 * 1024 * 1024
+PART_SIZE = 90 * 1024 * 1024
 
 
 def fail(message):
@@ -37,7 +40,46 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def rewrite_manifest(path, repo, tag, apk_name='', apk_path=None):
+def prepare_apk_parts(update_dir, apk_path):
+    """超过 Gitee 100MB 限制时按顺序切片，返回 [{name,path,size,sha256}]。"""
+    total = apk_path.stat().st_size
+    if total <= GITEE_ASSET_LIMIT:
+        return []
+    count = (total + PART_SIZE - 1) // PART_SIZE
+    part_size = (total + count - 1) // count
+    out_dir = update_dir / 'apk-parts'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob('*'):
+        if old.is_file():
+            old.unlink()
+    parts = []
+    with apk_path.open('rb') as source:
+        for index in range(count):
+            name = f'{apk_path.name}.part{index + 1:02d}'
+            dst = out_dir / name
+            remaining = min(part_size, total - index * part_size)
+            digest = hashlib.sha256()
+            written = 0
+            with dst.open('wb') as output:
+                while written < remaining:
+                    chunk = source.read(min(1024 * 1024, remaining - written))
+                    if not chunk:
+                        fail(f'读取 APK 时提前结束：{apk_path}')
+                    output.write(chunk)
+                    digest.update(chunk)
+                    written += len(chunk)
+            if written != remaining:
+                fail(f'APK 分片大小异常：{name}')
+            parts.append({
+                'name': name,
+                'path': dst,
+                'size': written,
+                'sha256': digest.hexdigest(),
+            })
+    return parts
+
+
+def rewrite_manifest(path, repo, tag, apk_name='', apk_path=None, parts=None):
     payload = json.loads(path.read_text(encoding='utf-8'))
     base = f'https://gitee.com/{repo}/releases/download/{tag}'
     payload['runtimeArchiveUrl'] = f'{base}/oas-runtime.zip'
@@ -47,15 +89,27 @@ def rewrite_manifest(path, repo, tag, apk_name='', apk_path=None):
     # 因此：本次带了 APK 就直链到该资产；纯热更没有 APK 就给 release 列表页。
     if apk_name:
         apk_url = f'{base}/{quote(apk_name)}'
-        payload['appDownloadUrl'] = apk_url
-        payload['apkUrl'] = apk_url
         # 以实际上传的文件为准，避免 pack-update 漏传 -ApkPath 或旧清单字段为空。
         if apk_path is not None:
             payload['apkSha256'] = sha256_file(apk_path)
             payload['apkSize'] = apk_path.stat().st_size
+        if parts:
+            payload['apkUrl'] = ''
+            payload['apkParts'] = [{
+                'url': f'{base}/{quote(part["name"])}',
+                'size': part['size'],
+                'sha256': part['sha256'],
+            } for part in parts]
+            # 浏览器兜底去 Release 页，而不是让用户手工拼第 1 片。
+            payload['appDownloadUrl'] = f'https://gitee.com/{repo}/releases'
+        else:
+            payload['appDownloadUrl'] = apk_url
+            payload['apkUrl'] = apk_url
+            payload.pop('apkParts', None)
     else:
         payload['appDownloadUrl'] = f'https://gitee.com/{repo}/releases'
         payload['apkUrl'] = ''
+        payload.pop('apkParts', None)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return payload
 
@@ -152,24 +206,33 @@ def main():
         fail(f'找不到 {manifest_path}，先跑 tools/pack-update.ps1 或 CI 打包')
 
     apk_name = ''
+    apk_path = None
+    parts = []
     if args.apk:
         apk_path = Path(args.apk)
         if not apk_path.is_file():
             fail(f'找不到 APK：{apk_path}')
         apk_name = apk_path.name
+        parts = prepare_apk_parts(update_dir, apk_path)
+        if parts:
+            print(f"APK {apk_path.stat().st_size} bytes 超过 Gitee 100MB 限制，拆成 {len(parts)} 片")
 
     payload = rewrite_manifest(
         manifest_path, args.repo, args.tag, apk_name,
-        Path(args.apk) if args.apk else None,
+        apk_path, parts,
     )
     print(f"update.json -> {payload['runtimeVersion']} ({args.tag})")
     print(f"  appDownloadUrl -> {payload['appDownloadUrl']}")
     if apk_name:
         print(f"  apkSha256 -> {payload['apkSha256']} ({payload['apkSize']} bytes)")
+    if parts:
+        print(f"  apkParts -> {len(parts)} 片，单片最大 {max(p['size'] for p in parts)} bytes")
 
     assets = [manifest_path, update_dir / 'oas-runtime.zip', update_dir / 'manifest.json']
-    if apk_name:
-        assets.append(Path(args.apk))
+    if parts:
+        assets.extend(part['path'] for part in parts)
+    elif apk_path is not None:
+        assets.append(apk_path)
     for asset in assets:
         if not asset.is_file():
             fail(f'缺少资产：{asset}')
@@ -188,7 +251,9 @@ def main():
     # 中文文件名编码都可能让 URL 404。这里按 App 实际使用的地址逐一验证。
     base = f'https://gitee.com/{args.repo}/releases/download/{args.tag}'
     assets_to_check = ('update.json', 'manifest.json', 'oas-runtime.zip')
-    if apk_name:
+    if parts:
+        assets_to_check += tuple(part['name'] for part in parts)
+    elif apk_name:
         assets_to_check += (apk_name,)
     for name in assets_to_check:
         url = f'{base}/{name}'

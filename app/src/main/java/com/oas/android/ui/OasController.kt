@@ -965,9 +965,8 @@ class OasController(private val activity: Activity) {
             try {
                 val apk = ApkUpdateManager.download(
                     activity,
-                    ApkUpdateManager.applyMirror(info.apkUrl, mirror),
-                    info.apkSize,
-                    info.apkSha256
+                    info,
+                    mirror
                 ) { done, total ->
                     val pct = if(total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
                     ui { apkProgress = pct; apkStatus = "正在下载 APK ${(pct * 100).toInt()}%" }

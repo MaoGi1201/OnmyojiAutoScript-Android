@@ -29,7 +29,9 @@ data class RemoteUpdateInfo(
     val apkUrl: String = "",
     val apkSha256: String = "",
     val apkSize: Long = 0L,
-    /** 清单带齐 apkUrl/apkSha256/apkSize 时才能在应用内下载安装。 */
+    /** Gitee 100MB 限制下的 APK 分片；为空表示走单个 apkUrl。 */
+    val apkParts: List<ApkPart> = emptyList(),
+    /** 清单带齐可下载的 APK（单文件或分片）与校验信息时才能应用内安装。 */
     val canInstallApk: Boolean = false
 )
 
@@ -172,15 +174,31 @@ object RuntimeUpdater {
             }
             val apkSha = json.optString("apkSha256", "").trim().lowercase(Locale.ROOT)
             val apkSize = json.optLong("apkSize", 0L)
-            val canInstall = apkUrl.isNotEmpty() &&
-                apkSha.matches(Regex("[0-9a-f]{64}")) && apkSize > 0 &&
+            val parts = json.optJSONArray("apkParts")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val url = item.optString("url", "").trim()
+                    val size = item.optLong("size", 0L)
+                    val hash = item.optString("sha256", "").trim().lowercase(Locale.ROOT)
+                    if(url.isNotEmpty() && size > 0 && hash.matches(Regex("[0-9a-f]{64}"))) {
+                        ApkPart(url, size, hash)
+                    } else null
+                }
+            } ?: emptyList()
+            val singleValid = apkUrl.isNotEmpty() &&
                 ApkUpdateManager.isAllowedReleaseUrl(apkUrl)
+            val partsValid = parts.isNotEmpty() &&
+                parts.sumOf { it.size } == apkSize &&
+                parts.all { ApkUpdateManager.isAllowedReleaseUrl(it.url) }
+            val canInstall = apkSize > 0 && apkSha.matches(Regex("[0-9a-f]{64}")) &&
+                (singleValid || partsValid)
             val hasRt = rtUrl.isNotEmpty() && rtSha.length == 64 && !rtSha.equals(local.sha256, ignoreCase = true)
             val hasApp = appCode > BuildConfig.VERSION_CODE
             return RemoteUpdateInfo(
                 rtVer, rtUrl, rtSha, rtManifestUrl, rtNotes, appVer, appCode,
                 appUrl, appNotes, hasRt, hasApp,
-                apkUrl = apkUrl, apkSha256 = apkSha, apkSize = apkSize, canInstallApk = canInstall,
+                apkUrl = apkUrl, apkSha256 = apkSha, apkSize = apkSize,
+                apkParts = parts, canInstallApk = canInstall,
             )
         } finally {
             conn.disconnect()

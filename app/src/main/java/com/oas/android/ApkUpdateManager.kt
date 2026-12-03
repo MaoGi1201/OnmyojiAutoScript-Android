@@ -15,6 +15,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
+/** Gitee Release 单附件 100MB 限制下的 APK 分片。 */
+data class ApkPart(val url: String, val size: Long, val sha256: String)
+
 /**
  * APK 覆盖安装的下载与安装入口。
  *
@@ -86,6 +89,103 @@ object ApkUpdateManager {
             } catch (problem: Throwable) {
                 partial.delete()
                 downloadSingle(url, partial, expectedSize, onProgress)
+            }
+            check(partial.length() == expectedSize) { "APK 大小校验失败" }
+            check(sha256(partial).equals(expectedSha256, ignoreCase = true)) { "APK 校验失败" }
+            onProgress(expectedSize, expectedSize)
+            target.delete()
+            check(partial.renameTo(target)) { "无法保存更新安装包" }
+            return target
+        } finally {
+            if (partial.exists()) partial.delete()
+        }
+    }
+
+    /** 清单只有单个 APK 时走单文件，有 apkParts 时按顺序下载并合并。 */
+    fun download(
+        context: Context,
+        info: RemoteUpdateInfo,
+        mirrorPrefix: String,
+        onProgress: (doneBytes: Long, totalBytes: Long) -> Unit
+    ): File {
+        if (info.apkParts.isEmpty()) {
+            return download(
+                context,
+                applyMirror(info.apkUrl, mirrorPrefix),
+                info.apkSize,
+                info.apkSha256,
+                onProgress
+            )
+        }
+        val parts = info.apkParts.map { it.copy(url = applyMirror(it.url, mirrorPrefix)) }
+        return downloadParts(context, parts, info.apkSize, info.apkSha256, onProgress)
+    }
+
+    /**
+     * 分片顺序写入同一个 `.part` 文件，每片单独校验 SHA-256，最后再校验整包。
+     * 这样不需要同时保留“所有分片 + 整包”，386MB 的 APK 只占一份磁盘。
+     */
+    private fun downloadParts(
+        context: Context,
+        parts: List<ApkPart>,
+        expectedSize: Long,
+        expectedSha256: String,
+        onProgress: (Long, Long) -> Unit
+    ): File {
+        require(parts.isNotEmpty()) { "APK 分片列表为空" }
+        require(parts.sumOf { it.size } == expectedSize) { "APK 分片大小与总大小不一致" }
+        require(expectedSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "APK SHA-256 格式无效" }
+
+        val dir = updateDir(context).apply { check(mkdirs() || isDirectory) { "无法创建更新缓存目录" } }
+        val target = File(dir, expectedSha256.lowercase(Locale.ROOT) + ".apk")
+        if (target.isFile && target.length() == expectedSize &&
+            sha256(target).equals(expectedSha256, ignoreCase = true)
+        ) {
+            onProgress(expectedSize, expectedSize)
+            return target
+        }
+
+        val free = dir.usableSpace
+        if (free in 1L until expectedSize + EXTRA_SPACE) {
+            throw IllegalStateException("存储空间不足：需要约 ${expectedSize / 1024 / 1024} MB")
+        }
+
+        val partial = File(dir, target.name + ".part")
+        partial.delete()
+        try {
+            val done = AtomicLong(0)
+            val lastReport = AtomicLong(0)
+            RandomAccessFile(partial, "rw").use { output ->
+                output.setLength(0)
+                for (part in parts) {
+                    val request = Request.Builder()
+                        .url(part.url)
+                        .header("Accept-Encoding", "identity")
+                        .build()
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var written = 0L
+                    client.newCall(request).execute().use { response ->
+                        check(response.isSuccessful) { "下载 APK 分片失败（HTTP ${response.code}）" }
+                        val body = response.body ?: error("下载响应为空")
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(READ_BUFFER)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                written += count
+                                if (written > part.size) error("APK 分片超出预期大小")
+                                output.write(buffer, 0, count)
+                                digest.update(buffer, 0, count)
+                                report(done.addAndGet(count.toLong()), expectedSize, onProgress, lastReport)
+                            }
+                        }
+                    }
+                    check(written == part.size) { "APK 分片大小校验失败" }
+                    val actual = digest.digest().joinToString("") {
+                        "%02x".format(Locale.ROOT, it.toInt() and 0xff)
+                    }
+                    check(actual.equals(part.sha256, ignoreCase = true)) { "APK 分片校验失败" }
+                }
             }
             check(partial.length() == expectedSize) { "APK 大小校验失败" }
             check(sha256(partial).equals(expectedSha256, ignoreCase = true)) { "APK 校验失败" }
