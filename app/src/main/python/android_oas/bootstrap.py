@@ -942,7 +942,14 @@ def income_delete(date_text=None,script_name=None):
     remaining=[d.isoformat() for d in mod.income_dates(name)]
     return json.dumps(dict(script_name=name,deleted=deleted,dates=remaining),ensure_ascii=False)
 
-def run(name,host=None,preset=None):
+def run(name,host=None,preset=None,stats=True):
+    """执行一个任务。
+
+    stats=True 时按桌面 OAS 调度器的日志约定输出统计锚点（`[Task] Name` +
+    横幅 + `Scheduler: End task`），`module/server/log_stats.py` 才会把这次
+    运行算成一条任务记录；桌面版由调度器直接调用的 GotoMain 没有这些锚点，
+    所以空闲前回庭院必须以 stats=False 调用，保证统计与 OAS 一致。
+    """
     global _active,_running_task,_last_outcome,_host
     from module.device.device import Device
     from module.atom.image import roi_match_padding
@@ -958,6 +965,7 @@ def run(name,host=None,preset=None):
     device=None
     settings=None
     trace_count=0
+    announced=False
     def trace(frame,event,arg):
         nonlocal trace_count
         trace_count+=1
@@ -988,8 +996,10 @@ def run(name,host=None,preset=None):
             return ret
         settings.task_delay=record_delay
         from module.logger import logger
-        logger.info(f'[Task] {name} (android)')
-        logger.hr(name,level=0)
+        if stats:
+            logger.info(f'[Task] {name} (android)')
+            logger.hr(name,level=0)
+            announced=True
         sys.settrace(trace)
         try:
             # 手机虚拟屏渲染与模板截图存在约 1px 相位差，给零搜索空间的模板匹配
@@ -1013,6 +1023,15 @@ def run(name,host=None,preset=None):
         return json.dumps(dict(task=name,status='failed',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
     finally:
         sys.settrace(None)
+        if announced:
+            # 桌面 OAS 由调度器在任务收尾时打印这一行，统计解析器靠它精确闭合任务；
+            # 缺了它任务只能等下一个横幅才结束，两次任务之间的空闲等待会被整段
+            # 算进上一个任务（尤其是空闲前的返回庭院）。
+            try:
+                from module.logger import logger as _logger
+                _logger.info(f"Scheduler: End task `{name}`")
+            except Exception:
+                pass
         with _config_lock:_active=False;_running_task=None
         _notify_state()
         if cooperation is not None:cooperation.close()
@@ -1050,6 +1069,10 @@ def _schedule(host):
     history=[];failures={}
     if host.isRunning():
         _stop_event.clear();_wakeup_event.clear()
+        # 桌面 OAS 启动调度时日志以 START 横幅开场，统计靠它切分"本次运行时段的
+        # 累计时长"。缺了它，两次调度之间停跑/关 App 的空白会被算进总运行时长，
+        # 有效运行占比被稀释。
+        logger.hr('Start',level=0)
     source=ast.parse((_root/'script.py').read_text(encoding='utf-8-sig'))
     script=next(node for node in source.body if isinstance(node,ast.ClassDef) and node.name=='Script')
     method=next(node for node in script.body if isinstance(node,ast.FunctionDef) and node.name=='_hoard_next_task')
@@ -1084,7 +1107,10 @@ def _schedule(host):
                         host.releaseDisplay();display_released=True
                 elif not idle_prepared:
                     if host.isGameForeground():
-                        result=json.loads(run('GotoMain',host));history.append(result)
+                        # 空闲前的回庭院只是待机准备，桌面 OAS 由 runtime_controller
+                        # 直接 script.run('GotoMain')、不打任务横幅，统计里不出现。
+                        # 这里同样用 stats=False，避免统计多出一条"返回庭院"。
+                        result=json.loads(run('GotoMain',host,stats=False));history.append(result)
                         if result['status'] not in ('finished','game_not_running'):
                             return json.dumps(dict(status=result['status'],detail='空闲前返回庭院失败：'+result['detail'],runs=history),ensure_ascii=False)
                     idle_prepared=True
