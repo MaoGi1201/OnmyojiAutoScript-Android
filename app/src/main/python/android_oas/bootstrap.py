@@ -953,7 +953,8 @@ def run(name,host=None,preset=None,stats=True):
     global _active,_running_task,_last_outcome,_host
     from module.device.device import Device
     from module.atom.image import roi_match_padding
-    from module.exception import GameNotRunningError,TaskEnd
+    from module.exception import (GameNotRunningError,GameStuckError,GameTooManyClickError,
+        GameBugError,GamePageUnknownError,ScriptError,RequestHumanTakeover,TaskEnd)
     with _config_lock:
         if host is not None:_host=host
         if preset is not None:_activate_preset_locked(preset)
@@ -1017,6 +1018,17 @@ def run(name,host=None,preset=None,stats=True):
     except Cancelled as error:return json.dumps(dict(task=name,status='cancelled',detail=str(error)),ensure_ascii=False)
     except GameNotRunningError as error:
         return json.dumps(dict(task=name,status='game_not_running',detail=str(error)),ensure_ascii=False)
+    except (GameStuckError,GameTooManyClickError,GameBugError,GamePageUnknownError) as error:
+        # 画面卡死/未知页面这类异常不会自行恢复：必须重启游戏把状态清掉，
+        # 否则下一个任务会踩同一个坑、连锁失败。与桌面版 _handle_task_exception 一致。
+        tb=traceback.format_exc()
+        error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
+        return json.dumps(dict(task=name,status='game_stuck',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
+    except (ScriptError,RequestHumanTakeover) as error:
+        # 桌面版这两类直接 exit(1)。安卓 in-process 不能杀进程，改为让调度器终止整个计划。
+        tb=traceback.format_exc()
+        error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
+        return json.dumps(dict(task=name,status='fatal',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
     except Exception as error:
         tb=traceback.format_exc()
         error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
@@ -1067,6 +1079,10 @@ def _schedule(host):
     from module.config.anti_ban import AntiBanGuard
     if _guard is None:_guard=AntiBanGuard()
     history=[];failures={}
+    def restart_enabled():
+        """用户在任务列表里关掉 Restart 时，不能擅自重启游戏。"""
+        try:return bool(config().model.restart.scheduler.enable)
+        except Exception:return True
     if host.isRunning():
         _stop_event.clear();_wakeup_event.clear()
         # 桌面 OAS 启动调度时日志以 START 横幅开场，统计靠它切分"本次运行时段的
@@ -1130,9 +1146,13 @@ def _schedule(host):
             _guard.record_active(time.monotonic()-started)
             if len(history)>100:history=history[-100:]
             if result['status']=='cancelled':return json.dumps(dict(status='cancelled',detail='计划运行已停止',runs=history),ensure_ascii=False)
+            if result['status']=='fatal':
+                return json.dumps(dict(status='failed',detail=candidate.command+' 触发不可恢复错误，计划已停止：'+str(result.get('detail','')),runs=history),ensure_ascii=False)
             if result['status']=='game_not_running':
+                if not restart_enabled():
+                    return json.dumps(dict(status='failed',detail='游戏未运行，且 Restart 已被用户关闭，计划已停止',runs=history),ensure_ascii=False)
                 logger.warning('检测到游戏未运行，自动触发 Restart 启动登录')
-                with _config_lock:config().task_call('Restart')
+                with _config_lock:config().task_call('Restart',force_call=False)
                 _notify_state()
                 if not host.isRunning() or _stop_event.is_set():break
                 restart_res=json.loads(run('Restart',host));history.append(restart_res)
@@ -1146,12 +1166,25 @@ def _schedule(host):
                     failures['Restart']=0
                 _notify_state()
                 _wait_schedule(0.2);continue
+            if result['status']=='game_stuck':
+                # 与桌面版 _handle_task_exception 一致：run() 已保存错误快照，
+                # task_call('Restart') 只写 next_run；Restart 未启用时会被调度过滤，不会重启。
+                # 桌面版失败后不更新 next_run，所以下一轮重试同一个任务，3 次后整体退出。
+                failures[candidate.command]=failures.get(candidate.command,0)+1
+                if failures[candidate.command]>=3:
+                    return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
+                logger.warning(f'任务 {candidate.command} 卡死，与桌面版一致：不推迟该任务，约 10 秒后重试')
+                with _config_lock:config().task_call('Restart')
+                _notify_state()
+                _wait_schedule(10);continue
             if result['status']=='failed':
+                # 与桌面版一致：失败后不推迟任务，下一轮重试同一个，避免一路切换跑完队列。
                 failures[candidate.command]=failures.get(candidate.command,0)+1
                 if failures[candidate.command]>=3:return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
-                with _config_lock:config().task_delay(candidate.command,success=False,server=False)
+                logger.warning(f'任务 {candidate.command} 运行失败，与桌面版一致：不推迟，下一轮重试')
                 _notify_state()
-            else:failures[candidate.command]=0
+                _wait_schedule(0.1);continue
+            failures[candidate.command]=0
             # Some immediate tools intentionally have no next-run update. Do not hot-loop them.
             pending_after,_=scheduled_plan()
             if any(task.command==candidate.command and task.next_run<=candidate.next_run for task in pending_after):
