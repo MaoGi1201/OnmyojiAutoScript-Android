@@ -34,11 +34,19 @@ public final class DeviceSession {
     public final java.util.concurrent.atomic.AtomicInteger stateVersion = new java.util.concurrent.atomic.AtomicInteger();
     public volatile boolean binding;
     public static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
+    /** Which privileged process owns the bridge. A dead Shizuku binder must not kill a live ADB bridge. */
+    public enum BridgeSource { NONE, SHIZUKU, EMBEDDED, DEBUG }
+    public volatile BridgeSource bridgeSource = BridgeSource.NONE;
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             new Thread(() -> attachShizuku(binder), "oas-shizuku-connect").start();
         }
-        @Override public void onServiceDisconnected(ComponentName name) { binding = false; bridge = null; rootBridge = null; update("Shizuku 服务已断开"); }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            if (bridgeSource == BridgeSource.SHIZUKU) {
+                bridge = null; rootBridge = null; bridgeSource = BridgeSource.NONE;
+                binding = false; update("Shizuku 服务已断开");
+            }
+        }
     };
 
     private void attachShizuku(IBinder rawBinder) {
@@ -49,8 +57,12 @@ public final class DeviceSession {
             if (uid == 2000) {
                 rootBridge = null;
                 bridge = raw;
+                bridgeSource = BridgeSource.SHIZUKU;
                 rawBinder.linkToDeath(() -> {
-                    if (bridge != null && bridge.asBinder() == rawBinder) { bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接"); }
+                    if (bridge != null && bridge.asBinder() == rawBinder) {
+                        bridge = null; bridgeSource = BridgeSource.NONE;
+                        binding = false; update("Shizuku 服务已断开，请重新连接");
+                    }
                 }, 0);
                 binding = false;
                 update("Shizuku 服务已连接 · 免 root");
@@ -61,7 +73,8 @@ public final class DeviceSession {
             rootBridge = raw;
             rawBinder.linkToDeath(() -> {
                 if (rootBridge != null && rootBridge.asBinder() == rawBinder) {
-                    rootBridge = null; bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接");
+                    rootBridge = null; bridge = null; bridgeSource = BridgeSource.NONE;
+                    binding = false; update("Shizuku 服务已断开，请重新连接");
                 }
             }, 0);
             token = newToken();
@@ -72,8 +85,12 @@ public final class DeviceSession {
             int shellUid = new org.json.JSONObject(shell.status()).optInt("uid", -1);
             if (shellUid != 2000) throw new IllegalStateException("降权后的 Shell 服务 UID 异常：" + shellUid);
             bridge = shell;
+            bridgeSource = BridgeSource.SHIZUKU;
             shellBinder.linkToDeath(() -> {
-                if (bridge != null && bridge.asBinder() == shellBinder) { bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接"); }
+                if (bridge != null && bridge.asBinder() == shellBinder) {
+                    bridge = null; bridgeSource = BridgeSource.NONE;
+                    binding = false; update("Shizuku 服务已断开，请重新连接");
+                }
             }, 0);
             binding = false;
             update("Shizuku 服务已连接 · Root 降权 Shell");
@@ -81,6 +98,7 @@ public final class DeviceSession {
         } catch (Throwable error) {
             if (token != null) BridgeAttachProvider.cancel(token);
             bridge = null; rootBridge = null; binding = false;
+            if (bridgeSource == BridgeSource.SHIZUKU) bridgeSource = BridgeSource.NONE;
             Throwable cause = error instanceof java.util.concurrent.ExecutionException && error.getCause() != null ? error.getCause() : error;
             update("连接 Shizuku 服务失败：" + cause.getMessage());
         }
@@ -99,9 +117,15 @@ public final class DeviceSession {
             } catch (Throwable ignored) { }
             update("Shizuku 已启动，请授权并连接");
         });
-        Shizuku.addBinderDeadListener(() -> { bridge = null; binding = false; update("Shizuku 已停止，请重新启动"); });
+        Shizuku.addBinderDeadListener(() -> {
+            if (bridgeSource == BridgeSource.SHIZUKU) {
+                bridge = null; rootBridge = null; bridgeSource = BridgeSource.NONE;
+                binding = false; update("Shizuku 已停止，请重新启动");
+            }
+        });
         Shizuku.addRequestPermissionResultListener((requestCode, result) -> {
-            if (result == PackageManager.PERMISSION_GRANTED) connect(); else update("未获得 Shizuku 授权");
+            if (result == PackageManager.PERMISSION_GRANTED) connect();
+            else update("未获得 Shizuku 授权");
         });
     }
 
@@ -145,7 +169,12 @@ public final class DeviceSession {
             if (binding) return;
             binding = true; update("正在连接 Shizuku 服务…");
             Shizuku.bindUserService(args, connection);
-            main.postDelayed(() -> { if (binding && bridge == null) { binding = false; update("连接超时，请检查 Shizuku 服务状态后重试"); } }, 12000);
+            main.postDelayed(() -> {
+                if (binding && bridge == null) {
+                    binding = false;
+                    update("Shizuku 通道连接超时。请检查服务状态，或直接用「离线自连」走内置通道。");
+                }
+            }, 12000);
         } catch (Throwable e) { binding = false; update("连接失败：" + e.getMessage()); }
     }
 
@@ -245,7 +274,8 @@ public final class DeviceSession {
                 com.oas.android.adb.AdbClient client = embeddedAdb();
                 if (client == null) {
                     binding = false;
-                    update("无法连接。若没看到授权弹窗，请到开发者选项「撤销 USB 调试授权」后重试。");
+                    update("内置 ADB 授权失败。请到开发者选项「撤销 USB 调试授权」后，"
+                            + "重新用「配对码建立信任」激活一次。");
                     return;
                 }
                 // Connect and authorise first (cheap), only then require headroom for the
@@ -294,18 +324,7 @@ public final class DeviceSession {
                     android.util.Log.w("OAS", "bridge stderr:\n" + diag.trim());
                 }
                 IBinder binder = waiter.get(30, java.util.concurrent.TimeUnit.SECONDS);
-                IDeviceBridge service = IDeviceBridge.Stub.asInterface(binder);
-                int uid = new org.json.JSONObject(service.status()).optInt("uid", -1);
-                if (uid != 2000) throw new IllegalStateException("内置服务 UID 异常：" + uid);
-                bridge = service;
-                binding = false;
-                binder.linkToDeath(() -> {
-                    if (bridge != null && bridge.asBinder() == binder) {
-                        bridge = null; binding = false; update("Shizuku 服务已断开，请重新连接");
-                    }
-                }, 0);
-                update("Shizuku 服务已连接");
-                recover(service);
+                attachEmbeddedBinder(binder, "adb-handshake");
             } catch (Throwable error) {
                 binding = false;
                 Throwable cause = error instanceof java.util.concurrent.ExecutionException && error.getCause() != null
@@ -313,6 +332,44 @@ public final class DeviceSession {
                 update("内置 ADB 启动失败：" + cause.getMessage());
             }
         }, "oas-embedded-adb").start();
+    }
+
+    /**
+     * Attaches to a bridge binder obtained either from the one-shot handshake or from the
+     * heartbeat, so both paths share the same validation and death handling.
+     */
+    private void attachEmbeddedBinder(IBinder binder, String source) throws Exception {
+        IDeviceBridge service = IDeviceBridge.Stub.asInterface(binder);
+        int uid = new org.json.JSONObject(service.status()).optInt("uid", -1);
+        if (uid != 2000) throw new IllegalStateException("内置服务 UID 异常：" + uid);
+        android.util.Log.i("OAS", "bridge attached via " + source + ", uid=" + uid);
+        bridge = service;
+        bridgeSource = BridgeSource.EMBEDDED;
+        binding = false;
+        binder.linkToDeath(() -> {
+            if (bridge != null && bridge.asBinder() == binder) {
+                bridge = null; bridgeSource = BridgeSource.NONE;
+                binding = false; update("内置 ADB 服务已断开，请重新连接");
+            }
+        }, 0);
+        update("Shizuku 服务已连接 · 内置 ADB");
+        recover(service);
+    }
+
+    /**
+     * Waits briefly for the long-lived bridge to publish itself. A cold-started app has no binder
+     * reference, and once wireless debugging is off there is no 5555 to re-launch it — this
+     * heartbeat is the only way back to the already-running shell process.
+     */
+    private IBinder awaitOffered(long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            IBinder offered = BridgeAttachProvider.takeOffered();
+            if (offered != null && offered.isBinderAlive()) return offered;
+            try { Thread.sleep(120); } catch (InterruptedException ignored) { return null; }
+        }
+        android.util.Log.w("OAS", "no bridge offer within " + timeoutMs + "ms");
+        return null;
     }
 
     /** Returns a live authenticated loopback connection, opening one on first use. */
@@ -415,40 +472,105 @@ public final class DeviceSession {
     }
 
     /**
-     * Single entry point for the UI: pick whichever privileged channel actually works.
+     * Single entry point for the UI. The built-in loopback ADB chain is the primary path:
+     * once the key is trusted and 5555 is pinned, it connects silently with no wireless
+     * debugging, no pairing and no external manager app — the same offline self-connect
+     * shizuku-m provides, but entirely inside this APK. External Shizuku is only a fallback.
      *
-     * Embedded adbd first — once its key is trusted it connects with no prompt at all, while an
-     * external Shizuku still needs a permission dialog. Users should never have to choose.
-     *
-     * Probing must happen off the main thread: connecting a socket there throws
+     * Probing happens off the main thread: connecting a socket there throws
      * NetworkOnMainThreadException, which would make every channel look unavailable.
      */
     public void connectAuto() {
         if (bridge != null && bridge.asBinder().isBinderAlive()) { update("Shizuku 服务已连接"); return; }
         if (binding) return;
         binding = true;
-        update("正在连接 Shizuku 服务…");
+        update("正在检查免调试通道…");
         new Thread(() -> {
             try {
-                // 1) 5555 already pinned: connect straight away.
+                // 0) A bridge from a previous session may still be running. Take any offer that
+                //    already arrived, then knock once — the bridge answers only when knocked, so
+                //    it never wakes this process while idle.
+                IBinder offered = BridgeAttachProvider.takeOffered();
+                if (offered != null && offered.isBinderAlive()) {
+                    try {
+                        attachEmbeddedBinder(offered, "heartbeat-pending");
+                        return;
+                    } catch (Throwable stale) {
+                        android.util.Log.w("OAS", "pending bridge unusable, falling back", stale);
+                        // connectEmbedded() refuses to run while binding is set.
+                        binding = false;
+                    }
+                }
+                // 1) 5555 already pinned: dial it with the persisted, trusted AdbKey.
                 if (probePort(5555)) { binding = false; connectEmbedded(); return; }
-                // 2) 5555 gone but we still remember the last advertised port (app restart within
-                //    the same boot). Dial it and ask adbd to repin itself - no shell needed.
+                // 2) Same boot, 5555 lost its pin: reuse the remembered port and repin it.
                 update("正在复用上次的调试端口…");
                 if (pinViaRememberedPort()) { binding = false; connectEmbedded(); return; }
-                // 3) Nothing remembered works: fall back to mDNS discovery.
+                // 3) Wireless debugging may be off entirely. The bridge from a previous session
+                //    is still alive; wait for its next heartbeat (one full interval).
+                update("正在查找已运行的服务…");
+                IBinder beat = awaitOffered(5500);
+                if (beat != null && beat.isBinderAlive()) {
+                    try {
+                        attachEmbeddedBinder(beat, "heartbeat-wait");
+                        return;
+                    } catch (Throwable stale) {
+                        android.util.Log.w("OAS", "heartbeat bridge unusable, falling back", stale);
+                        binding = false;
+                    }
+                }
+                // 4) First activation: discover the wireless-debugging port and pin it to 5555.
+                //    After this succeeds, steps 0-3 work offline for the rest of the boot cycle.
                 update("正在搜索无线调试端口…");
                 if (pinPortViaDiscovery()) { binding = false; connectEmbedded(); return; }
+                // 4) Fallback: an external Shizuku service is already running in the background.
                 boolean shizukuRunning = false;
                 try { shizukuRunning = Shizuku.pingBinder(); } catch (Throwable ignored) { }
+                if (shizukuRunning) {
+                    binding = false;
+                    main.post(() -> {
+                        try {
+                            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                                update("请在弹窗中允许 OASA 使用 Shizuku");
+                                Shizuku.requestPermission(1);
+                            } else connect();
+                        } catch (Throwable error) { update("Shizuku 通道异常：" + error.getMessage()); }
+                    });
+                    return;
+                }
                 binding = false;
-                if (shizukuRunning) { connect(); return; }
-                update("未检测到可用的调试通道。请开启「无线调试」后重试。");
+                update("尚未激活免调试通道。请先开启「无线调试」并用「配对码建立信任」激活一次；"
+                        + "之后关掉调试模式也能直接连接。");
             } catch (Throwable error) {
                 binding = false;
                 update("连接失败：" + error.getMessage());
             }
         }, "oas-connect-auto").start();
+    }
+
+    /**
+     * Offline self-connect: probe only the ports that are already pinned/trusted. No mDNS
+     * discovery, no pairing wizard and no external app — this is the equivalent of the
+     * shizuku-m "offline self-connect" button, exposed directly by this APK.
+     */
+    public void connectEmbeddedAuto() {
+        if (binding) return;
+        if (bridge != null && bridge.asBinder().isBinderAlive()) { update("Shizuku 服务已连接"); return; }
+        binding = true;
+        update("正在离线自连…");
+        new Thread(() -> {
+            try {
+                if (probePort(5555)) { binding = false; connectEmbedded(); return; }
+                update("正在复用上次的调试端口…");
+                if (pinViaRememberedPort()) { binding = false; connectEmbedded(); return; }
+                binding = false;
+                update("离线自连失败：5555 与上次端口均不可用。重启手机后 5555 会失效，"
+                        + "需先在线激活一次（开启「无线调试」→「配对码建立信任」）。");
+            } catch (Throwable error) {
+                binding = false;
+                update("离线自连失败：" + error.getMessage());
+            }
+        }, "oas-offline-connect").start();
     }
 
     /**
@@ -477,10 +599,13 @@ public final class DeviceSession {
     public void attachDebug(IBinder binder) {
         if (!BuildConfig.DEBUG || binder == null) throw new SecurityException("Debug connection is unavailable");
         bridge = IDeviceBridge.Stub.asInterface(binder);
+        bridgeSource = BridgeSource.DEBUG;
         try { binder.linkToDeath(() -> {
-            if (bridge != null && bridge.asBinder() == binder) { bridge = null; update("ADB 调试服务已断开"); }
+            if (bridge != null && bridge.asBinder() == binder) {
+                bridge = null; bridgeSource = BridgeSource.NONE; update("ADB 调试服务已断开");
+            }
         }, 0); }
-        catch (Exception e) { bridge = null; throw new IllegalStateException(e); }
+        catch (Exception e) { bridge = null; bridgeSource = BridgeSource.NONE; throw new IllegalStateException(e); }
         update("ADB 调试Shizuku 服务已连接 · 正式使用请通过 Shizuku 授权");
         recover(bridge);
     }

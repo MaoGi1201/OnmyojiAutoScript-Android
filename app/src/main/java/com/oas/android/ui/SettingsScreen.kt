@@ -290,7 +290,8 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
             text = {
                 Text(
                     "配对码功能需要 Android 11 及以上（无线调试从该版本才引入）。\n\n" +
-                    "这台设备可以先在电脑上执行 adb tcpip 5555，再用本页的「授权并连接」接入。",
+                    "这台设备可以先在电脑上执行 adb tcpip 5555，再点「连接（免调试）」接入；"
+                            + "之后本次开机周期内无需电脑或调试模式。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -396,7 +397,7 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
         ) {
             Text("设备与游戏", style = MaterialTheme.typography.headlineSmall)
             InfoRow("Shizuku 服务", controller.permissionText(), controller.connected)
-            // 只暴露一个动作：连接由内部按 内置 adb → Shizuku 的顺序自动挑选。
+            // 只暴露一个动作：连接由内部按 已运行服务 → 5555 → Shizuku 的顺序自动挑选。
             if(!controller.connected) {
                 Text(
                     "开启「无线调试」后点下方连接，首次会弹出授权窗点允许即可。",

@@ -41,7 +41,7 @@ data class IncomeDayData(val scriptName: String, val date: String, val collected
 data class IncomeHistoryRecordData(val date: String, val values: Map<String, Int>)
 data class IncomeHistoryData(val scriptName: String, val days: Int, val start: String, val end: String, val records: List<IncomeHistoryRecordData>)
 
-enum class ShizukuStage { NOT_INSTALLED, NOT_RUNNING, NEED_AUTH, READY, CONNECTED }
+enum class ShizukuStage { NOT_INSTALLED, NOT_RUNNING, ACTIVATED_OFFLINE, NEED_AUTH, READY, CONNECTED }
 
 /** UI adapter only: settings and task decisions continue to belong to the OAS engine. */
 class OasController(private val activity: Activity) {
@@ -58,6 +58,8 @@ class OasController(private val activity: Activity) {
     var active by mutableStateOf(session.taskActive.get()); private set
     var stopping by mutableStateOf(false); private set
     var connected by mutableStateOf(session.bridge != null); private set
+    // Refreshed off the main thread: probing 127.0.0.1 with a socket on the UI thread throws.
+    @Volatile private var shizukuActivated = false
     var shizukuStage by mutableStateOf(detectShizukuStage()); private set
     var shizukuBinding by mutableStateOf(session.binding); private set
     var environmentReady by mutableStateOf(false); private set
@@ -719,12 +721,22 @@ class OasController(private val activity: Activity) {
         Thread({ TaskEngine.requestStop() }, "oas-stop").start()
     }
     fun connect() { session.connect(); sync() }
-    /** 单一入口：自动挑选可用的调试通道，用户无需关心 Shizuku 还是内置 adb。 */
+    /** 单一入口：Shizuku 服务优先，内置 ADB 仅作回退。 */
     fun connectAuto() { session.connectAuto(); sync() }
+    /** 显式选择内置 ADB 通道（需要无线调试或已信任的 5555 端口）。 */
+    /** 离线自连：只探测本机已钉死的端口，不弹向导、不依赖外部 Shizuku。 */
+    fun connectEmbeddedAuto() { session.connectEmbeddedAuto(); sync() }
     /** 无线调试配对：启动搜索并下发通知栏输入入口，避免切走设置页导致配对弹窗关闭。 */
     fun startPairing() { session.startPairingDiscovery(); sync() }
     fun refreshShizuku(autoConnect: Boolean = true) {
         syncWithoutRefresh()
+        Thread({
+            val activated = session.embeddedAdbAvailable()
+            if(activated != shizukuActivated) {
+                shizukuActivated = activated
+                ui { shizukuStage = detectShizukuStage() }
+            }
+        }, "oas-shizuku-probe").start()
         if(autoConnect && shizukuStage == ShizukuStage.READY && !shizukuBinding) connect()
     }
     fun onResume() {
@@ -781,8 +793,13 @@ class OasController(private val activity: Activity) {
             notify("无法打开 Shizuku：" + (problem.message ?: "请手动前往安装或启动"))
         }
     }
+    /**
+     * 状态围绕"本机 5555 是否已激活"判定，而不是"是否装了 Shizuku"。
+     * 5555 活着时即使用户没装任何管理器，也能直接离线自连。
+     */
     private fun detectShizukuStage(): ShizukuStage {
         if(session.bridge != null) return ShizukuStage.CONNECTED
+        if(shizukuActivated) return ShizukuStage.ACTIVATED_OFFLINE
         return try {
             if(!Shizuku.pingBinder()) {
                 if(session.isShizukuInstalled()) ShizukuStage.NOT_RUNNING else ShizukuStage.NOT_INSTALLED
