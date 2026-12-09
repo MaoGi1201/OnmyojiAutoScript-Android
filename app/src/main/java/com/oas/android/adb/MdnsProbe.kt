@@ -21,32 +21,75 @@ class MdnsProbe(context: Context) {
      *
      * @return host/port pair, or null when nothing advertised in time (wireless debugging off).
      */
-    fun find(serviceType: String, timeoutMs: Long = 6000): Endpoint? = synchronized(LOCK) {
+    fun find(serviceType: String, timeoutMs: Long = 6000): Endpoint? {
+        /*
+         * Multi-round lookup instead of one long wait.
+         *
+         * adbd re-registers its `_adb-tls-connect` record on every wireless-debugging toggle, and
+         * the NsdManager cache keeps serving the previous (dead) port for a while. A single
+         * discovery session therefore often sees only the stale record and gives up, which made
+         * `tcpip 5555` unreachable and looked like "only works with the PC attached". Restarting
+         * discovery every few seconds refreshes the cache and eventually surfaces the live port.
+         * shizuku-m solves the same problem by keeping its AdbMdns listener running.
+         */
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var attempt = 0
+        while (System.currentTimeMillis() < deadline) {
+            val slice = minOf(deadline - System.currentTimeMillis(), 2500L)
+            val endpoint = findOnce(serviceType, slice)
+            if (endpoint != null) return endpoint
+            attempt++
+            Log.i(TAG, "mDNS round $attempt for $serviceType found nothing, retrying")
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+                return null
+            }
+        }
+        return null
+    }
+
+    private fun findOnce(serviceType: String, timeoutMs: Long): Endpoint? = synchronized(LOCK) {
         val latch = CountDownLatch(1)
         /** Fires when the system has actually released the discovery session. */
         val released = CountDownLatch(1)
         var found: Endpoint? = null
         var discovery: NsdManager.DiscoveryListener? = null
 
-        val resolveListener = object : NsdManager.ResolveListener {
-            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                Log.w(TAG, "resolve failed for ${serviceInfo.serviceName}: $errorCode")
-            }
+        /*
+         * A fresh ResolveListener per found service.
+         *
+         * NsdManager binds a listener to one in-flight resolution; reusing a single instance makes
+         * the second onServiceFound call fail with "listener already in use" and the whole lookup
+         * returns nothing. adbd commonly advertises a stale record plus the live one, which hits
+         * exactly that path.
+         */
+        fun resolve(serviceInfo: NsdServiceInfo) {
+            val listener = object : NsdManager.ResolveListener {
+                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                    Log.w(TAG, "resolve failed for ${info.serviceName}: $errorCode")
+                }
 
-            override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                val host = serviceInfo.host?.hostAddress
-                if (host.isNullOrBlank() || serviceInfo.port <= 0) return
-                // adbd's mDNS cache keeps stale records after wireless debugging is toggled:
-                // the old port resolves first but nothing listens there. Verify before accepting,
-                // otherwise every connect targets a dead port.
-                Thread {
-                    if (reachable(host, serviceInfo.port)) {
-                        found = Endpoint(host, serviceInfo.port)
-                        latch.countDown()
-                    } else {
-                        Log.i(TAG, "stale endpoint ${serviceInfo.port}, ignoring")
-                    }
-                }.start()
+                override fun onServiceResolved(info: NsdServiceInfo) {
+                    val host = info.host?.hostAddress
+                    if (host.isNullOrBlank() || info.port <= 0) return
+                    // adbd's mDNS cache keeps stale records after wireless debugging is toggled:
+                    // the old port resolves first but nothing listens there. Verify before
+                    // accepting, otherwise every connect targets a dead port.
+                    Thread {
+                        if (reachable(host, info.port)) {
+                            found = Endpoint(host, info.port)
+                            latch.countDown()
+                        } else {
+                            Log.i(TAG, "stale endpoint ${info.port}, ignoring")
+                        }
+                    }.start()
+                }
+            }
+            try {
+                manager.resolveService(serviceInfo, listener)
+            } catch (error: Throwable) {
+                Log.w(TAG, "resolve threw", error)
             }
         }
 
@@ -65,11 +108,8 @@ class MdnsProbe(context: Context) {
             override fun onServiceLost(serviceInfo: NsdServiceInfo) { }
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                try {
-                    manager.resolveService(serviceInfo, resolveListener)
-                } catch (error: Throwable) {
-                    Log.w(TAG, "resolve threw", error)
-                }
+                if (found != null) return
+                resolve(serviceInfo)
             }
         }
 

@@ -400,7 +400,8 @@ fun DeviceSheet(controller: OasController, onDismiss: () -> Unit) {
             // 只暴露一个动作：连接由内部按 已运行服务 → 5555 → Shizuku 的顺序自动挑选。
             if(!controller.connected) {
                 Text(
-                    "开启「无线调试」后点下方连接，首次会弹出授权窗点允许即可。",
+                    "首次连接需先点「配对码建立信任」完成配对；保持「USB 调试」开启，开启「无线调试」后配对并连接。"
+                        + "激活后无线调试可关，手机重启后需重新激活。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

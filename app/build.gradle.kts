@@ -63,6 +63,10 @@ android {
     // Keep the bundled ONNX models stored (not deflated) so PythonOnnxSession.openAsset can
     // mmap them straight out of the APK instead of paying a 45 MB extraction on first run.
     androidResources { noCompress += "onnx" }
+    // liboas_launcher.so is exec'd by adb shell (uid 2000) from nativeLibraryDir, which only
+    // works when the .so actually exists on disk. With the modern default (extractNativeLibs
+    // = false) the library lives inside the APK and execve has nothing to run.
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

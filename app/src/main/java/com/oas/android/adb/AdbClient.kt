@@ -36,6 +36,9 @@ private object Cmd {
 
     const val VERSION = 0x01000001
     const val MAX_PAYLOAD = 256 * 1024
+
+    /** STLS acknowledgement version. adbd blocks in plaintext until it receives this. */
+    const val STLS_VERSION = 0x01000000
 }
 
 /**
@@ -81,6 +84,11 @@ class AdbClient(
             if (pending?.command == Cmd.STLS) {
                 Log.i(TAG, "adbd requested STLS; upgrading to TLS")
                 pending = null
+                // adbd stays in plaintext until the client acknowledges STLS; only then does it
+                // start its TLS handshake. Skipping this acknowledgement makes every attempt die
+                // as a bare EOF (`SSLHandshakeException: connection closed`) because adbd is
+                // still reading plaintext while we already speak TLS. shizuku-m sends it too.
+                send(Cmd.STLS, Cmd.STLS_VERSION, 0, ByteArray(0))
                 val tls = key.connectTlsContext.socketFactory
                     .createSocket(sock, host, port, true) as javax.net.ssl.SSLSocket
                 tls.soTimeout = timeoutMs
@@ -88,7 +96,11 @@ class AdbClient(
                 socket = tls
                 input = DataInputStream(tls.inputStream.buffered())
                 output = tls.getOutputStream()
-                send(Cmd.CNXN, Cmd.VERSION, Cmd.MAX_PAYLOAD, "host::\u0000".toByteArray())
+                // Do NOT send our own CNXN here. Over TLS it is adbd that opens the ADB
+                // handshake; a client-sent CNXN is treated as protocol desync and the session is
+                // dropped right after "Handshake succeeded" (adbd logs "ADB wifi device
+                // disconnected"), so tcpip never runs and wireless activation always fails.
+                // The plaintext branch above still sends CNXN first — that part is correct.
             }
 
             var signatureSent = false
@@ -144,7 +156,11 @@ class AdbClient(
     fun requestTcpip(port: Int): Boolean {
         val streamIn = input ?: return false
         val localId = nextLocalId++
-        send(Cmd.OPEN, localId, 0, "host:tcpip:$port\u0000".toByteArray())
+        // adbd's service name is the bare "tcpip:<port>". The "host:" prefix belongs to the
+        // host-side adb server, and adbd answers "host:tcpip:..." with CLSE — which is why the
+        // pin silently never happened and every activation depended on a PC running
+        // `adb tcpip 5555`.
+        send(Cmd.OPEN, localId, 0, "tcpip:$port\u0000".toByteArray())
         return try {
             socket?.soTimeout = 8000
             val reply = read() ?: return false

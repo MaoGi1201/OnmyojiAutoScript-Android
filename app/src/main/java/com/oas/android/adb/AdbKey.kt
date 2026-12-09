@@ -32,8 +32,12 @@ class AdbKey(context: Context) {
     /** TLSv1.3 context presenting this key as the client certificate, for adbd pairing. */
     val sslContext by lazy { AdbTls.context(keyPair) }
 
-    /** Connect-port context: encrypted, but without a client certificate (see AdbTls). */
-    val connectTlsContext by lazy { AdbTls.connectContext(keyPair) }
+    /**
+     * The wireless connect port is mutual TLS: a client that offers no certificate completes
+     * the handshake and is then torn down with `TLSV13_ALERT_CERTIFICATE_REQUIRED`. Use the
+     * same certificate-bearing context as pairing, exactly as Shizuku does.
+     */
+    val connectTlsContext by lazy { AdbTls.context(keyPair) }
 
     private fun loadOrCreate(): KeyPair {
         val privateText = prefs.getString("key_private", null)
@@ -104,6 +108,15 @@ class AdbKey(context: Context) {
 
     /** `base64(RSAPublicKey) user@host\0`, the form the AUTH handshake expects. */
     fun publicKeyBlob(): ByteArray = "${publicKeyBase64()} $IDENTITY\u0000".toByteArray(Charsets.UTF_8)
+
+    /**
+     * `base64(RSAPublicKey) user@host` — no trailing NUL.
+     *
+     * This is the form adb_keys stores per line and what pairing must carry inside PeerInfo.
+     * Sending the AUTH-style blob (with `\0`) makes adbd write a line that fails to parse on the
+     * next load, logging `Invalid base64 key` and prompting for authorisation again.
+     */
+    fun publicKeyLine(): String = "${publicKeyBase64()} $IDENTITY"
 
     /** Friendly name advertised during pairing. */
     val identity: String get() = IDENTITY

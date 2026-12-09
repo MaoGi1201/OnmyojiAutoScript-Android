@@ -256,10 +256,11 @@ public final class DeviceSession {
     /**
      * Starts the privileged bridge over loopback adbd instead of an external Shizuku manager.
      *
-     * The launch command mirrors the native root path: `app_process` loads ShellBridgeMain from
-     * this APK, which hands its binder back through [BridgeAttachProvider]. `setsid` detaches the
-     * child so the closing ADB shell cannot take it down, and `sleep |` gives the process a stdin
-     * that never reaches EOF — ShellBridgeMain treats EOF as "owner gone" and exits.
+     * liboas_launcher.so forks, setsid()s and execs `app_process`, which loads ShellBridgeMain
+     * from this APK; the bridge hands its binder back through [BridgeAttachProvider]. The
+     * launcher writes a byte to a readiness pipe only after stdio is detached, so a launch
+     * failure is visible immediately instead of after a 30s binder timeout. No stdin lifeline
+     * is needed: app_process is exec'd directly and becomes its own session leader.
      */
     public void connectEmbedded() {
         if (binding) return;
@@ -286,44 +287,69 @@ public final class DeviceSession {
                 String token = newToken();
                 java.util.concurrent.CompletableFuture<IBinder> waiter = BridgeAttachProvider.expect(token);
                 String apk = appContext.getApplicationInfo().sourceDir;
+                java.io.File launcher = new java.io.File(
+                        appContext.getApplicationInfo().nativeLibraryDir, "liboas_launcher.so");
+                if (!launcher.exists()) {
+                    binding = false;
+                    update("内置 launcher 缺失，请重新安装应用");
+                    return;
+                }
                 // Kill any survivor from a previous session first: the bridge runs detached, so it
                 // outlives an app update and a second copy would duplicate virtual-display owners.
                 String cleanup = "for p in $(pidof 'com.oas.android:oas_shell'); do kill -9 $p; done; ";
-                // ANDROID_DATA moves dalvik-cache somewhere shell can write. The default
-                // /data/dalvik-cache is root-only, and a debug APK's DEX is not precompiled, so
-                // app_process aborts with "Error changing dalvik-cache ownership" without this.
-                // --compiler-filter=verify keeps ART from running dex2oat. A debug APK ships
-                // uncompiled DEX, so without this every launch tried to compile it, burned
-                // hundreds of MB and got reclaimed mid-compile - leaving an empty cache that
-                // guaranteed the next attempt would fail the same way. Interpreted mode is slower
-                // to start but the bridge is a long-lived process, so it costs nothing after that.
+                // The native launcher forks + setsid() + redirects stdio, installs the full shell
+                // GID set, then writes '1' to a pipe. Its parent returns only after that byte
+                // arrives, so a missing marker means the daemon failed to detach right now -
+                // fail fast instead of waiting a blind 30s for a binder that will never arrive.
+                // --context-only keeps the shell JVM from constructing an Application (MediaTek
+                // ROMs inject into LoadedApk.makeApplication and crash before the handoff).
+                final String marker = "OAS_BRIDGE_STARTED";
                 String command = "mkdir -p /data/local/tmp/oas_cache/dalvik-cache; " + cleanup
-                        // Double fork: the inner subshell backgrounds app_process, then the outer
-                        // one backgrounds that subshell. Both parents exit immediately, so
-                        // app_process is reparented to init and leaves adbd's process tree
-                        // entirely. Without this the ROM reclaims it the moment our shell channel
-                        // closes, with an empty stderr (plain SIGKILL, nothing to log).
-                        + "( ANDROID_DATA=/data/local/tmp/oas_cache CLASSPATH=\"" + apk + "\" "
-                        + "setsid app_process -Xcompiler-option --compiler-filter=verify "
-                        + "-Djava.class.path=\"" + apk
-                        + "\" /system/bin --nice-name=com.oas.android:oas_shell "
-                        + "com.oas.android.bridge.ShellBridgeMain " + token
-                        + " </dev/null >/data/local/tmp/oas_bridge.log 2>&1 & ) &";
-                String output;
+                        + "'" + launcher.getAbsolutePath() + "' "
+                        + "--apk='" + apk + "' "
+                        + "--process-name='com.oas.android:oas_shell' "
+                        + "--starter-class='com.oas.android.bridge.ShellBridgeMain' "
+                        + "--token='" + token + "' "
+                        + "--android-data='/data/local/tmp/oas_cache' "
+                        + "--log-file='/data/local/tmp/oas_bridge.log' "
+                        + "--context-only --daemonize "
+                        + "&& printf '" + marker + "'";
+                String output = null;
+                com.oas.android.adb.AdbClient active = client;
                 try {
                     output = client.shell(command, 8000);
                 } catch (Throwable broken) {
                     android.util.Log.w("OAS", "shell channel broke while launching", broken);
-                    output = null;
+                    // adbd restarted underneath us (tcpip, reboot, wireless toggle). The kept-alive
+                    // socket still reports isConnected() == true because only the remote end went
+                    // away, so rebuild the session once instead of failing the whole connect.
+                    closeEmbedded();
+                    com.oas.android.adb.AdbClient retry = embeddedAdb();
+                    if (retry != null) {
+                        active = retry;
+                        try {
+                            output = retry.shell(command, 8000);
+                        } catch (Throwable again) {
+                            android.util.Log.w("OAS", "shell retry broke too", again);
+                        }
+                    }
                 }
                 android.util.Log.i("OAS", "bridge launch output: " + (output == null ? "null" : output.trim()));
-                // Surface why app_process died: its stderr goes to this file now, and is the
-                // only way to distinguish a dalvik-cache abort from an LMK kill.
-                String diag = client.shell("cat /data/local/tmp/oas_bridge.log 2>/dev/null | tail -6", 4000);
+                // launcher and Java stderr share this file; it is the only evidence of an
+                // execv or dalvik-cache failure after the adb session closes.
+                String diag = active.shell("cat /data/local/tmp/oas_bridge.log 2>/dev/null | tail -8", 4000);
                 if (diag != null && !diag.trim().isEmpty()) {
                     android.util.Log.w("OAS", "bridge stderr:\n" + diag.trim());
                 }
-                IBinder binder = waiter.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                if (output == null || !output.trim().endsWith(marker)) {
+                    binding = false;
+                    String reason = diag == null || diag.trim().isEmpty()
+                            ? "launcher 未能分离服务进程" : diag.trim();
+                    String[] lines = reason.split("\\n");
+                    update("内置 ADB 启动失败：" + lines[lines.length - 1].trim());
+                    return;
+                }
+                IBinder binder = waiter.get(15, java.util.concurrent.TimeUnit.SECONDS);
                 attachEmbeddedBinder(binder, "adb-handshake");
             } catch (Throwable error) {
                 binding = false;
@@ -448,7 +474,7 @@ public final class DeviceSession {
      */
     private boolean pinPortViaDiscovery() {
         com.oas.android.adb.MdnsProbe.Endpoint endpoint =
-                new com.oas.android.adb.MdnsProbe(appContext).find("_adb-tls-connect._tcp", 7000);
+                new com.oas.android.adb.MdnsProbe(appContext).find("_adb-tls-connect._tcp", 20000);
         if (endpoint == null) return false;
         com.oas.android.adb.AdbClient client =
                 new com.oas.android.adb.AdbClient(endpoint.getHost(), endpoint.getPort());
@@ -459,6 +485,18 @@ public final class DeviceSession {
                 return false;
             }
             client.requestTcpip(5555);
+            // `tcpip` makes adbd tear down and come back on 5555. Dialling immediately always
+            // hits ECONNREFUSED, which previously looked like "pinning failed" and pushed the
+            // whole connect into the offline-failure branch. Poll until the port answers.
+            boolean listening = false;
+            for (int attempt = 0; attempt < 25; attempt++) {
+                if (probePort(5555)) { listening = true; break; }
+                try { Thread.sleep(200); } catch (InterruptedException ignored) { }
+            }
+            if (!listening) {
+                android.util.Log.w("OAS", "adbd did not come back on 5555 after tcpip");
+                return false;
+            }
             appContext.getSharedPreferences("MainActivity", 0).edit()
                     .putInt("embeddedAdbPort", 5555).apply();
             android.util.Log.i("OAS", "pinned adbd to 5555");

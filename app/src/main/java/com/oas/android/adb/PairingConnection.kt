@@ -83,6 +83,9 @@ class PairingConnection(
     private fun peerInfo(): ByteArray {
         val record = ByteArray(PEER_INFO_SIZE)
         record[0] = PEER_TYPE_ADB
+        // Must include the trailing NUL, exactly like Shizuku's " $name\u0000". Dropping it
+        // makes adbd accept the pairing yet store nothing usable, so the key never shows up in
+        // adbd's fingerprint list and every wireless connect dies with CERTIFICATE_VERIFY_FAILED.
         key.publicKeyBlob().copyInto(record, 1)
         return record
     }

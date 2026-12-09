@@ -40,19 +40,17 @@ internal object AdbTls {
     private const val EXPORT_LABEL = "adb-label\u0000"
     private const val EXPORT_SIZE = 64
 
-    /** TLSv1.3 context carrying [keyPair] as the client certificate, trusting any server. */
-    fun context(keyPair: KeyPair): SSLContext = build(keyPair, withClientCert = true)
-
     /**
-     * Context for the connect port.
+     * TLSv1.3 context carrying [keyPair] as the client certificate, trusting any server.
      *
-     * The pairing port authenticates by client certificate, but the connect port does not: adbd
-     * closes the handshake when a certificate is volunteered. Authentication there happens later,
-     * over the ADB protocol with the same RSA key.
+     * Used for both the pairing port and the wireless connect port. adbd requires mutual TLS on
+     * the connect port as well: without a certificate our context is accepted at the handshake
+     * and then rejected with `TLSV13_ALERT_CERTIFICATE_REQUIRED`, which is why one shared
+     * context (the Shizuku arrangement) is correct.
      */
-    fun connectContext(keyPair: KeyPair): SSLContext = build(keyPair, withClientCert = false)
+    fun context(keyPair: KeyPair): SSLContext = build(keyPair)
 
-    private fun build(keyPair: KeyPair, withClientCert: Boolean): SSLContext {
+    private fun build(keyPair: KeyPair): SSLContext {
         val certificate = selfSigned(keyPair)
         val manager = object : X509ExtendedKeyManager() {
             private val alias = "adb"
@@ -80,8 +78,7 @@ internal object AdbTls {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
         return SSLContext.getInstance("TLSv1.3").apply {
-            val keyManagers = if (withClientCert) arrayOf(manager) else emptyArray()
-            init(keyManagers, arrayOf<TrustManager>(trustAll), SecureRandom())
+            init(arrayOf(manager), arrayOf<TrustManager>(trustAll), SecureRandom())
         }
     }
 

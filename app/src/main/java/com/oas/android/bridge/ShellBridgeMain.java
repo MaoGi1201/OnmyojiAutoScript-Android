@@ -21,14 +21,20 @@ public final class ShellBridgeMain {
         try {
             if (args.length < 1 || args[0].isEmpty()) throw new IllegalArgumentException("Missing bridge token");
             if (android.os.Process.myUid() != 2000) throw new SecurityException("ShellBridgeMain must run as shell UID 2000");
+            // Context-only is a startup contract, not a no-op marker: the shell JVM must never
+            // construct an Application. MediaTek ROMs inject into LoadedApk.makeApplication and
+            // crash before the binder can be handed back. DeviceBridge only needs a Looper and
+            // a Binder, so no Application is created on this path by design.
+            if (args.length > 1 && "--context-only".equals(args[1])) {
+                android.util.Log.i("OAS", "shell bridge: context-only startup (no Application)");
+            }
             Looper.prepareMainLooper();
             DeviceBridge bridge = new DeviceBridge();
-            // No stdin lifeline on purpose. Watching stdin forced the launcher to wrap app_process
-            // in `sh -c '... | app_process'`, which made it a child of that shell: the session
-            // cleanup then took app_process down with it (plain SIGKILL, empty stderr). Without a
-            // lifeline app_process can be exec'd directly and become its own session leader, the
-            // same shape Shizuku's native starter produces. Orphaned bridges are removed by the
-            // cleanup step on the next connect.
+            // No stdin lifeline on purpose. Watching stdin would force app_process back into a
+            // `sh -c '... | app_process'` wrapper, making it a child of that shell: the session
+            // cleanup then took it down too (plain SIGKILL, empty stderr). The native launcher
+            // execs app_process directly with stdin on /dev/null, so it becomes its own session
+            // leader. Orphaned bridges are removed by the cleanup step on the next connect.
 
             Bundle data = new Bundle();
             data.putString("token", args[0]);

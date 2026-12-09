@@ -35,6 +35,15 @@ class PairingService : Service() {
         private const val KEY_PORT = "pairing_port"
         private const val ACTION_START = "com.oas.android.PAIR_START"
         private const val ACTION_CODE = "com.oas.android.PAIR_CODE"
+        /**
+         * Pairs straight from intent extras, skipping the notification RemoteInput.
+         *
+         * Some ROMs (ColorOS 14/15 in particular) do not surface this foreground notification at
+         * all, so the shade-driven path leaves users with no way to enter the code. This entry
+         * point keeps pairing scriptable and is what `adb shell am start-foreground-service`
+         * uses in diagnostics.
+         */
+        private const val ACTION_CODE_DIRECT = "com.oas.android.PAIR_CODE_DIRECT"
 
         @JvmStatic
         fun start(context: Context) {
@@ -86,6 +95,12 @@ class PairingService : Service() {
                 // would stay frozen on "service found". Swallow it and pair anyway.
                 runCatching { post(workingNotification()) }
                 Thread { pair(code, lastPort) }.start()
+            }
+            ACTION_CODE_DIRECT -> {
+                val code = intent.getStringExtra(KEY_CODE)?.trim().orEmpty()
+                val target = intent.getIntExtra(KEY_PORT, lastPort)
+                runCatching { post(workingNotification()) }
+                Thread { pair(code, target) }.start()
             }
             else -> return START_NOT_STICKY
         }
