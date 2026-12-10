@@ -76,7 +76,7 @@ class PairingService : Service() {
             NotificationChannel(CHANNEL_ID, "配对码连接", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 setShowBadge(false)
-                setAllowBubbles(false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setAllowBubbles(false)
             }
         )
     }

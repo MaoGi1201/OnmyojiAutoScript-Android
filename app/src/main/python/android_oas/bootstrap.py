@@ -942,7 +942,60 @@ def income_delete(date_text=None,script_name=None):
     remaining=[d.isoformat() for d in mod.income_dates(name)]
     return json.dumps(dict(script_name=name,deleted=deleted,dates=remaining),ensure_ascii=False)
 
-def run(name,host=None,preset=None,stats=True):
+def _wake_game(settings,device,host,name=''):
+    """游戏未运行时的最小唤醒：只拉起，不重启进程。
+
+    与 `Restart` 任务的区别：这里绝不调用 `app_stop()`。
+    - 游戏进程还活着：`host.launch()` 走 DeviceBridge 的 moveExisting 分支，
+      把现有会话接管到虚拟屏并切到前台，登录状态不丢；
+    - 进程已退出：才是真正的冷启动。
+
+    唤醒后复用 `LoginService` 把登录页/公告处理到可操作的主界面，
+    因为除 `Restart` 外的任务都没有登录流程。失败时抛 `GameNotRunningError`，
+    由调用方（调度器）决定是退回完整 Restart 还是停计划——这里不擅自重启游戏。
+    """
+    from module.logger import logger
+    from module.exception import GameNotRunningError
+    logger.warning(f'游戏未运行，自动拉起（不重启进程）: {name or "-"}')
+    try:
+        if hasattr(host,'ensureDisplay'):host.ensureDisplay()
+    except Exception:
+        pass
+    try:
+        device.app_start()
+        device.wait_app_start_ready(timeout=30)
+    except Exception as error:
+        raise GameNotRunningError(f'游戏未运行，自动拉起失败：{error}') from error
+    if not device.app_is_running():
+        raise GameNotRunningError('游戏未运行，自动拉起后仍未在前台')
+    try:
+        # 必须在当前 config 上下文里构造：LoginService 要读 restart.login_character_config。
+        from tasks.Component.Login.service import LoginService
+        LoginService(config=settings,device=device).app_handle_login()
+    except GameNotRunningError:
+        raise
+    except Exception as error:
+        raise GameNotRunningError(f'游戏已拉起，但登录未完成：{error}') from error
+    logger.info('游戏已自动拉起并完成登录，继续执行当前任务')
+
+def _push_notification(settings,task,content):
+    """与桌面版 _handle_task_exception 一致：卡死/致命错误/未知异常时推送通知。"""
+    try:
+        from module.server.i18n import I18n
+        title=I18n.trans_zh_cn(task)+task
+    except Exception:
+        title=task
+    try:
+        source=settings if settings is not None else config()
+        source.notifier.push(title=title,content=f'<{_config_name}> {content}')
+    except Exception as error:
+        try:
+            from module.logger import logger
+            logger.warning(f'Push notification failed: {error}')
+        except Exception:
+            pass
+
+def run(name,host=None,preset=None,stats=True,cooperation=None):
     """执行一个任务。
 
     stats=True 时按桌面 OAS 调度器的日志约定输出统计锚点（`[Task] Name` +
@@ -962,7 +1015,7 @@ def run(name,host=None,preset=None,stats=True):
             _stop_event.clear()
         _active=True;_running_task=name;_last_outcome=None
     _notify_state()
-    cooperation=None
+    own_cooperation=False
     device=None
     settings=None
     trace_count=0
@@ -978,11 +1031,20 @@ def run(name,host=None,preset=None,stats=True):
             settings.model.script.device.package_name=str(_host.gamePackage())
             settings.save()
         from module.cooperation import Cooperation
-        cooperation=Cooperation(settings.config_name);cooperation.start();cooperation.publish(name)
+        if cooperation is None:
+            cooperation=Cooperation(settings.config_name);cooperation.start();own_cooperation=True
+        cooperation.publish(name)
         settings.cooperation_runtime=cooperation
         device=Device(settings)
+        if name!='Restart':
+            # 与桌面版 loop() 一致：每个任务开始前清掉上一次的卡死/点击记录，
+            # 否则上一个任务留下的记录会立刻把新任务判成 stuck。
+            try:device.stuck_record_clear();device.click_record_clear()
+            except Exception:pass
         if name not in ('Restart','AutoCheckinBigGod') and not device.app_is_running():
-            raise GameNotRunningError('游戏未运行')
+            # 与桌面版一致：任务不该因为"游戏没开"直接失败。
+            # 但这里只拉起、不重启（app_stop 只属于 Restart 任务），也绝不要求用户勾选 Restart。
+            _wake_game(settings,device,host,name)
         if name!='Restart':
             device.screenshot()
         task=_entry(name)(config=settings,device=device)
@@ -1013,7 +1075,11 @@ def run(name,host=None,preset=None,stats=True):
             settings.task_delay=original
             logger.info(f'{name} task ended')
         check()
-        status='failed' if _last_outcome is False or result is False else 'finished'
+        # success=False 在 OAS 里表示"主动结束、按失败间隔排下次"（例如 Exploration
+        # 突破票达到阈值后主动退出），并不是任务失败。桌面版只按"是否抛 TaskEnd/异常"
+        # 判定，这里保持一致：正常结束一律 finished，只有 task.run() 显式返回 False
+        # 才算 failed。否则这类任务每次正常退出都会累加失败计数，三次就误停计划。
+        status='failed' if result is False else 'finished'
         return json.dumps(dict(task=name,status=status,detail='任务流程已结束，真实效果请核对游戏',runtimeOutcome=getattr(settings,'task_runtime_outcome',None)),ensure_ascii=False,default=str)
     except Cancelled as error:return json.dumps(dict(task=name,status='cancelled',detail=str(error)),ensure_ascii=False)
     except GameNotRunningError as error:
@@ -1023,15 +1089,18 @@ def run(name,host=None,preset=None,stats=True):
         # 否则下一个任务会踩同一个坑、连锁失败。与桌面版 _handle_task_exception 一致。
         tb=traceback.format_exc()
         error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
+        _push_notification(settings,name,'GameStuckError or GameTooManyClickError')
         return json.dumps(dict(task=name,status='game_stuck',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
     except (ScriptError,RequestHumanTakeover) as error:
         # 桌面版这两类直接 exit(1)。安卓 in-process 不能杀进程，改为让调度器终止整个计划。
         tb=traceback.format_exc()
         error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
+        _push_notification(settings,name,type(error).__name__)
         return json.dumps(dict(task=name,status='fatal',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
     except Exception as error:
         tb=traceback.format_exc()
         error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
+        _push_notification(settings,name,'Exception occured')
         return json.dumps(dict(task=name,status='failed',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
     finally:
         sys.settrace(None)
@@ -1046,7 +1115,18 @@ def run(name,host=None,preset=None,stats=True):
                 pass
         with _config_lock:_active=False;_running_task=None
         _notify_state()
-        if cooperation is not None:cooperation.close()
+        if cooperation is not None:
+            # 与桌面版 run() 的 finally 一致：清掉协同的“运行中”状态并收尾，
+            # 否则多开时别的实例会一直看到本实例还占着这个任务。
+            try:cooperation.publish('')
+            except Exception:pass
+            try:cooperation.finish(name)
+            except Exception:pass
+        try:
+            peers=getattr(settings,'_cooperation_peers',None)
+            if isinstance(peers,dict):peers.pop(name,None)
+        except Exception:pass
+        if own_cooperation and cooperation is not None:cooperation.close()
 
 def scheduled_plan():
     with _config_lock:
@@ -1056,7 +1136,8 @@ def scheduled_plan():
         settings.reload();settings.update_scheduler()
         allowed={entry['id'] for entry in json.loads(catalog()) if entry['runnable']}
         pending=[task for task in settings.pending_task if task.command in allowed]
-        pending.sort(key=lambda t:(0 if t.command=='Restart' else 1,t.next_run))
+        # 排序完全交给 settings.update_scheduler()：它按 schedule_rule（FILTER/FIFO/PRIORITY）
+        # 排好序，这里再 sort 会把用户配置的优先级压回 next_run 顺序。
         waiting=[task for task in settings.waiting_task if task.command in allowed]
         return pending,waiting
 
@@ -1073,16 +1154,38 @@ def schedule(host,preset=None):
 
 def _schedule(host):
     global _guard
-    from datetime import datetime,timedelta
+    from datetime import datetime,timedelta,date
     import copy
     from module.logger import logger
     from module.config.anti_ban import AntiBanGuard
+    from tasks.Restart.server_update import is_server_update_window,delay_pending_tasks_for_server_update
     if _guard is None:_guard=AntiBanGuard()
     history=[];failures={}
+    start_day=date.today()
+    first_task=True
     def restart_enabled():
-        """用户在任务列表里关掉 Restart 时，不能擅自重启游戏。"""
+        """只控制"自动拉起失败后是否允许完整重启游戏"，不影响任务唤醒游戏。
+
+        唤醒走 `_wake_game()`（只拉起、不杀进程），不需要用户勾选 Restart；
+        这里读的是 Restart 任务本身的启用状态，决定能否在唤醒失败后 app_stop+app_start。
+        """
         try:return bool(config().model.restart.scheduler.enable)
         except Exception:return True
+    def handle_error_enabled():
+        """桌面版 script.error.handle_error：任务失败后是否继续调度。"""
+        try:return bool(config().script.error.handle_error)
+        except Exception:return True
+    def stop_game_on_repeated(host):
+        """桌面版 script.error.error_repeated：连续失败后关闭游戏（手机用 stopPackage）。"""
+        try:
+            if not config().script.error.error_repeated:return
+        except Exception:
+            return
+        try:
+            logger.warning('连续失败且已开启 error_repeated，关闭游戏')
+            host.stopPackage(str(host.gamePackage()))
+        except Exception as error:
+            logger.warning(f'Stop game failed: {error}')
     if host.isRunning():
         _stop_event.clear();_wakeup_event.clear()
         # 桌面 OAS 启动调度时日志以 START 横幅开场，统计靠它切分"本次运行时段的
@@ -1095,9 +1198,28 @@ def _schedule(host):
     namespace=dict(datetime=datetime,timedelta=timedelta,copy=copy,logger=logger)
     exec(compile(ast.Module(body=[method],type_ignores=[]),'oas-task-hoarding','exec'),namespace)
     hoarding=types.SimpleNamespace(config=config(),task_hoarding_until=None,task_hoarding_released=False,is_first_task=True)
+    from module.cooperation import Cooperation
+    cooperation=Cooperation(_config_name);cooperation.start()
     idle_since=None;idle_prepared=False;game_closed=False;display_released=False;wait_message=None
     try:
         while host.isRunning() and not _stop_event.is_set():
+            if date.today()>start_day:
+                try:
+                    with _config_lock:logger.set_file_logger(_config_name,do_cleanup=True)
+                except Exception as error:
+                    logger.warning(f'Switch daily log failed: {error}')
+                start_day=date.today()
+            try:cooperation.wake_next(config())
+            except Exception as error:logger.warning(f'Cooperation wake failed: {error}')
+            if is_server_update_window():
+                # 与桌面版 runtime_controller 的停服窗口一致：7:00-9:00 不派任务，
+                # 统一推迟到 9:15 再继续，避免在停服弹窗上反复失败。
+                target=delay_pending_tasks_for_server_update(config(),reason='scheduler observed server update window')
+                _notify_state()
+                message='服务器更新窗口，等待至 '+str(target)
+                if message!=wait_message:host.log(message);wait_message=message
+                _wait_idle(host,max(0.0,(target-datetime.now()).total_seconds()))
+                continue
             pending,waiting=scheduled_plan()
             if not pending and not waiting:return json.dumps(dict(status='finished',detail='没有启用的待运行任务',runs=history),ensure_ascii=False)
             wake=_guard.wake_time(datetime.now(),config().script.anti_ban)
@@ -1114,26 +1236,54 @@ def _schedule(host):
                 mode=str(getattr(optimization.when_task_queue_empty,'value',optimization.when_task_queue_empty))
                 limit=optimization.close_game_limit_time
                 threshold=limit.hour*3600+limit.minute*60+limit.second
-                should_close=mode in ('close_game','close_emulator_or_close_game') and (threshold<=0 or delay>threshold)
-                if should_close and not game_closed:
-                    host.log('下一任务间隔超过阈值，自动关闭游戏省电')
-                    host.stopPackage(str(host.gamePackage()));game_closed=True;idle_prepared=True
-                    if mode=='close_emulator_or_close_game' and not display_released and hasattr(host,'releaseDisplay'):
-                        host.log('释放后台虚拟屏以进一步省电')
+                # 与桌面版 handle_wait_during_idle 的 5 种策略对齐：
+                # close_game / goto_main / close_emulator_or_goto_main /
+                # close_emulator_or_close_game / stay_there。手机没有模拟器可关，
+                # close_emulator_* 用释放后台虚拟屏（releaseDisplay）等价替代。
+                def idle_goto_main():
+                    if not host.isGameForeground():return True
+                    # 空闲前回庭院只是待机准备，桌面 OAS 用 stats=False，统计里不出现。
+                    result=json.loads(run('GotoMain',host,stats=False,cooperation=cooperation));history.append(result)
+                    return result['status'] in ('finished','game_not_running')
+                if mode=='goto_main':
+                    if not idle_prepared and not idle_goto_main():
+                        return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
+                    idle_prepared=True
+                elif mode=='stay_there':
+                    # 保持现状：不动游戏、不动虚拟屏，直接等下一个任务。
+                    idle_prepared=True
+                elif mode in ('close_game','close_emulator_or_close_game'):
+                    should_close=threshold<=0 or delay>threshold
+                    if should_close and not game_closed:
+                        host.log('下一任务间隔超过阈值，自动关闭游戏省电')
+                        host.stopPackage(str(host.gamePackage()));game_closed=True;idle_prepared=True
+                        if mode=='close_emulator_or_close_game' and not display_released and hasattr(host,'releaseDisplay'):
+                            host.log('释放后台虚拟屏以进一步省电')
+                            host.releaseDisplay();display_released=True
+                    elif not idle_prepared:
+                        if not idle_goto_main():
+                            return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
+                        idle_prepared=True
+                elif mode=='close_emulator_or_goto_main':
+                    if not display_released and hasattr(host,'releaseDisplay'):
+                        host.log('释放后台虚拟屏以省电')
                         host.releaseDisplay();display_released=True
-                elif not idle_prepared:
-                    if host.isGameForeground():
-                        # 空闲前的回庭院只是待机准备，桌面 OAS 由 runtime_controller
-                        # 直接 script.run('GotoMain')、不打任务横幅，统计里不出现。
-                        # 这里同样用 stats=False，避免统计多出一条"返回庭院"。
-                        result=json.loads(run('GotoMain',host,stats=False));history.append(result)
-                        if result['status'] not in ('finished','game_not_running'):
-                            return json.dumps(dict(status=result['status'],detail='空闲前返回庭院失败：'+result['detail'],runs=history),ensure_ascii=False)
+                    if not idle_prepared and not idle_goto_main():
+                        return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
+                    idle_prepared=True
+                else:
+                    # 配置值无效时按桌面版回退到 stay_there。
                     idle_prepared=True
                 message='等待计划任务：'+waiting[0].command
                 if message!=wait_message:host.log(message);wait_message=message
                 _wait_idle(host,delay);continue
             candidate=namespace['_hoard_next_task'](hoarding,pending[0],datetime.now())
+            if first_task and candidate.command=='Restart':
+                # 与桌面版 loop() 一致：首次调度不跑 Restart，直接推迟。
+                logger.info('Skip task `Restart` at scheduler start')
+                with _config_lock:config().task_delay(task='Restart',success=True,server=True)
+                _notify_state()
+                continue
             if candidate.next_run>datetime.now():_wait_idle(host,(candidate.next_run-datetime.now()).total_seconds());continue
             if display_released and hasattr(host,'ensureDisplay'):
                 host.log('计划任务到点，自动重建后台虚拟屏')
@@ -1141,26 +1291,45 @@ def _schedule(host):
             if game_closed:game_closed=False
             if not host.isRunning() or _stop_event.is_set():break
             idle_since=None;idle_prepared=False;wait_message=None;started=time.monotonic()
-            result=json.loads(run(candidate.command,host));history.append(result)
-            hoarding.is_first_task=False
+            from module.device import account_lock
+            acquired,holder=account_lock.acquire(config(),f'脚本 {_config_name}')
+            if not acquired:
+                logger.warning(f'{account_lock.device_label(config())} 正在运行中（占用者：{holder}），本次 {candidate.command} 结束，10 分钟后重试')
+                with _config_lock:config().task_delay(task=candidate.command,success=True,target=datetime.now()+timedelta(minutes=10))
+                _notify_state()
+                continue
+            # 与桌面版 loop() 一致：运行期间标记 model.running_task，
+            # update_scheduler 靠它保证“正在运行的任务”不会被新到期的任务顶替。
+            with _config_lock:config().model.running_task=candidate.command
+            try:
+                result=json.loads(run(candidate.command,host,cooperation=cooperation))
+            finally:
+                account_lock.release(config())
+                with _config_lock:config().model.running_task=''
+            history.append(result)
+            hoarding.is_first_task=False;first_task=False
             _guard.record_active(time.monotonic()-started)
             if len(history)>100:history=history[-100:]
             if result['status']=='cancelled':return json.dumps(dict(status='cancelled',detail='计划运行已停止',runs=history),ensure_ascii=False)
             if result['status']=='fatal':
                 return json.dumps(dict(status='failed',detail=candidate.command+' 触发不可恢复错误，计划已停止：'+str(result.get('detail','')),runs=history),ensure_ascii=False)
             if result['status']=='game_not_running':
+                # run() 里已经尝试过"只拉起不重启"，能走到这里说明拉起或登录失败了。
+                # 此时才退回完整的 Restart（会 app_stop + app_start），并尊重用户的开关：
+                # 关掉就说明用户不希望脚本擅自重启游戏，直接停计划并说明原因。
                 if not restart_enabled():
-                    return json.dumps(dict(status='failed',detail='游戏未运行，且 Restart 已被用户关闭，计划已停止',runs=history),ensure_ascii=False)
-                logger.warning('检测到游戏未运行，自动触发 Restart 启动登录')
+                    return json.dumps(dict(status='failed',detail='游戏未运行，自动拉起失败，且 Restart 已被用户关闭，计划已停止',runs=history),ensure_ascii=False)
+                logger.warning('自动拉起失败，改用 Restart 完整重启游戏并登录')
                 with _config_lock:config().task_call('Restart',force_call=False)
                 _notify_state()
                 if not host.isRunning() or _stop_event.is_set():break
-                restart_res=json.loads(run('Restart',host));history.append(restart_res)
+                restart_res=json.loads(run('Restart',host,cooperation=cooperation));history.append(restart_res)
                 if restart_res['status']=='cancelled':
                     return json.dumps(dict(status='cancelled',detail='计划运行已停止',runs=history),ensure_ascii=False)
                 if restart_res['status']=='failed':
                     failures['Restart']=failures.get('Restart',0)+1
                     if failures['Restart']>=3:
+                        stop_game_on_repeated(host)
                         return json.dumps(dict(status='failed',detail='Restart 启动游戏连续失败三次，计划已停止',runs=history),ensure_ascii=False)
                 else:
                     failures['Restart']=0
@@ -1172,7 +1341,10 @@ def _schedule(host):
                 # 桌面版失败后不更新 next_run，所以下一轮重试同一个任务，3 次后整体退出。
                 failures[candidate.command]=failures.get(candidate.command,0)+1
                 if failures[candidate.command]>=3:
+                    stop_game_on_repeated(host)
                     return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
+                if not handle_error_enabled():
+                    return json.dumps(dict(status='failed',detail=candidate.command+' 卡死且 handle_error 已关闭，计划已停止',runs=history),ensure_ascii=False)
                 logger.warning(f'任务 {candidate.command} 卡死，与桌面版一致：不推迟该任务，约 10 秒后重试')
                 with _config_lock:config().task_call('Restart')
                 _notify_state()
@@ -1180,7 +1352,11 @@ def _schedule(host):
             if result['status']=='failed':
                 # 与桌面版一致：失败后不推迟任务，下一轮重试同一个，避免一路切换跑完队列。
                 failures[candidate.command]=failures.get(candidate.command,0)+1
-                if failures[candidate.command]>=3:return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
+                if failures[candidate.command]>=3:
+                    stop_game_on_repeated(host)
+                    return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
+                if not handle_error_enabled():
+                    return json.dumps(dict(status='failed',detail=candidate.command+' 运行失败且 handle_error 已关闭，计划已停止',runs=history),ensure_ascii=False)
                 logger.warning(f'任务 {candidate.command} 运行失败，与桌面版一致：不推迟，下一轮重试')
                 _notify_state()
                 _wait_schedule(0.1);continue
@@ -1194,6 +1370,9 @@ def _schedule(host):
             _wait_schedule(0.1)
         return json.dumps(dict(status='cancelled',detail='计划运行已停止或达到时限',runs=history),ensure_ascii=False)
     except Exception as error:return json.dumps(dict(status='failed',detail=str(error),traceback=traceback.format_exc(),runs=history),ensure_ascii=False)
+    finally:
+        try:cooperation.close()
+        except Exception:pass
 
 def validate_task_config(name,data):
     entry=next(item for item in json.loads(catalog()) if item['id']==name)

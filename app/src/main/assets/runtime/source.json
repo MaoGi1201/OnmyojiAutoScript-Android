@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "a1ea5fd",
+    "sourceCommit": "70cc05e",
     "branch": "fix-jp",
-    "committedAt": "2026-12-03",
-    "description": "fix(WeeklyTrifles): 手机端分享后把压住游戏的外部应用收回",
-    "dirty": false
+    "committedAt": "2026-12-05",
+    "description": "Revert \"fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪\"",
+    "dirty": true
   },
-  "archiveSha256": "a5cb077a63b21cd993620e8d8b4109c9dc2b44e3cd92d22bbe7eaa02e76bae2f"
+  "archiveSha256": "f662e3f068c75819610736531967ded8fce68caddb6f1d8b25de99c421c50969"
 }

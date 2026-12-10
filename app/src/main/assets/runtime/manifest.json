@@ -63,19 +63,19 @@
   ],
   "taskCount": 60,
   "fileCount": 3658,
-  "unpackedBytes": 68347338,
+  "unpackedBytes": 68346145,
   "source": {
-    "sourceCommit": "a1ea5fd",
+    "sourceCommit": "70cc05e",
     "branch": "fix-jp",
-    "committedAt": "2026-12-03",
-    "description": "fix(WeeklyTrifles): 手机端分享后把压住游戏的外部应用收回",
-    "dirty": false
+    "committedAt": "2026-12-05",
+    "description": "Revert \"fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪\"",
+    "dirty": true
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "a5cb077a63b21cd993620e8d8b4109c9dc2b44e3cd92d22bbe7eaa02e76bae2f",
+  "archiveSha256": "f662e3f068c75819610736531967ded8fce68caddb6f1d8b25de99c421c50969",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -759,8 +759,8 @@
     },
     {
       "path": "module/image/runtime.py",
-      "size": 41693,
-      "sha256": "f9d97e50ffd6c65e02424ec5b17fb705d410b2fc3e7d7e65bd52546e920f6377"
+      "size": 40239,
+      "sha256": "54a28a2004487dca2728d9c1909eb48bb5501c0474e6604a6e3b6586e73a9b79"
     },
     {
       "path": "module/logger.py",
@@ -9624,8 +9624,8 @@
     },
     {
       "path": "tasks/Exploration/assets.py",
-      "size": 12682,
-      "sha256": "298906ef7fb26e7d03e77fe25c60aee7bd2c0ddbf90b8a6bb6bcdb536c8dc6f3"
+      "size": 12681,
+      "sha256": "0f9af2977e93da3c3988950c30365f3e0e95cc9b2422d4fab77ff3c257edbcd4"
     },
     {
       "path": "tasks/Exploration/base.py",
@@ -9759,8 +9759,8 @@
     },
     {
       "path": "tasks/Exploration/res/image.json",
-      "size": 7184,
-      "sha256": "6a279c8404f55a2824a9d2eced7279db73b5ac9461489c568f7a54cfe3a09a05"
+      "size": 7446,
+      "sha256": "eee7683d1245206e5f1c37463ab314429237a07930c3415bcd489649a8a3b4e7"
     },
     {
       "path": "tasks/Exploration/res/long_click.json",
