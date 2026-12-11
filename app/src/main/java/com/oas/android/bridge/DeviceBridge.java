@@ -642,7 +642,11 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     }
     @Override public void configureFrameRates(int capture,int preview) {
         call(() -> {
-            if((capture!=15&&capture!=30&&capture!=60)||(preview!=30&&preview!=60))throw new IllegalArgumentException("不支持的帧率");
+            if((capture!=15&&capture!=30&&capture!=60)||(preview!=30&&preview!=60))
+                // Include the received values: the old message said only "不支持的帧率" and left
+                // no way to tell which of the two numbers (or which stored preference) was bad.
+                throw new IllegalArgumentException("不支持的帧率：取图 " + capture + " / 预览 " + preview
+                        + "（允许：取图 15/30/60，预览 30/60）");
             captureFps=capture;previewFps=preview;
             if(renderer!=null){renderer.captureIntervalMs=(1000+captureFps-1)/captureFps;renderer.previewIntervalMs=Math.max(1,1000/previewFps);}
             return null;

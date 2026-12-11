@@ -89,8 +89,10 @@ class OasController(private val activity: Activity) {
     var overlayGranted by mutableStateOf(com.oas.android.FloatingOverlayController.canDrawOverlays(activity)); private set
     private var autoShownOverlayOnce = false
     private val overlayListener = Runnable { ui { floatingBallVisible = com.oas.android.FloatingOverlayController.isShowing() } }
-    var captureFps by mutableIntStateOf(preferences.getInt("captureFps",30)); private set
-    var previewFps by mutableIntStateOf(preferences.getInt("previewFps",30)); private set
+    // 读盘时就钳到桥接支持的取值（取图 15/30/60、预览 30/60）：旧版本或恢复的备份
+    // 里可能存着 24/120 这类值，直接透传会被 configureFrameRates 判成"不支持的帧率"。
+    var captureFps by mutableIntStateOf(safeCaptureFps(preferences.getInt("captureFps",30))); private set
+    var previewFps by mutableIntStateOf(safePreviewFps(preferences.getInt("previewFps",30))); private set
     var gameMuted by mutableStateOf(false); private set
     private var refreshingSystem=false
     var pending by mutableStateOf(setOf<String>()); private set
@@ -964,9 +966,22 @@ class OasController(private val activity: Activity) {
         }
     }
     fun frameRate(capture: Int=captureFps,preview: Int=previewFps) {
-        captureFps=capture;previewFps=preview
-        preferences.edit().putInt("captureFps",capture).putInt("previewFps",preview).apply()
-        if(connected) systemOperation {session.requireBridge().configureFrameRates(capture,preview)}
+        applyFrameRates(capture, preview)
+    }
+
+    /**
+     * Bridge accepts capture 15/30/60 and preview 30/60. Older builds and restored
+     * backups can hold other numbers, which used to surface as "不支持的帧率" on start.
+     */
+    private fun safeCaptureFps(value: Int) = if(value == 15 || value == 60) value else 30
+    private fun safePreviewFps(value: Int) = if(value == 60) 60 else 30
+
+    private fun applyFrameRates(capture: Int, preview: Int) {
+        val safeCapture = safeCaptureFps(capture)
+        val safePreview = safePreviewFps(preview)
+        captureFps=safeCapture;previewFps=safePreview
+        preferences.edit().putInt("captureFps",safeCapture).putInt("previewFps",safePreview).apply()
+        if(connected) systemOperation {session.requireBridge().configureFrameRates(safeCapture,safePreview)}
     }
     fun panelPower(on: Boolean) = systemOperation {session.requireBridge().setDisplayPower(on)}
     fun toggleGameAudio() = systemOperation {session.setGameMuted(gamePackage,!session.isGameMuted(gamePackage))}
