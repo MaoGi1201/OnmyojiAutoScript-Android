@@ -642,11 +642,17 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     }
     @Override public void configureFrameRates(int capture,int preview) {
         call(() -> {
-            if((capture!=15&&capture!=30&&capture!=60)||(preview!=30&&preview!=60))
-                // Include the received values: the old message said only "不支持的帧率" and left
-                // no way to tell which of the two numbers (or which stored preference) was bad.
+            if((capture!=15&&capture!=30&&capture!=60)||(preview!=30&&preview!=60)) {
+                // The old message said only "不支持的帧率" and left no way to tell which of the
+                // two numbers - or which caller - was bad. Log the values and the caller stack
+                // so the next occurrence names its source instead of being reproduced blindly.
+                android.util.Log.e("OAS_CONN", "configureFrameRates rejected capture=" + capture
+                        + " preview=" + preview + "\n"
+                        + android.util.Log.getStackTraceString(new Throwable()));
                 throw new IllegalArgumentException("不支持的帧率：取图 " + capture + " / 预览 " + preview
                         + "（允许：取图 15/30/60，预览 30/60）");
+            }
+            android.util.Log.i("OAS_CONN", "configureFrameRates accepted capture=" + capture + " preview=" + preview);
             captureFps=capture;previewFps=preview;
             if(renderer!=null){renderer.captureIntervalMs=(1000+captureFps-1)/captureFps;renderer.previewIntervalMs=Math.max(1,1000/previewFps);}
             return null;

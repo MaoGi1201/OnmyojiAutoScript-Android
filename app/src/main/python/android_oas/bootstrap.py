@@ -365,6 +365,36 @@ def config(preset=None):
         return _config
 
 
+def _config_on_disk(name):
+    """Fresh Config for a write path.
+
+    The process-wide cache (`_config`) only ever holds the ACTIVE preset, and it
+    can be minutes old: the scheduler in :script keeps advancing
+    `scheduler.next_run` on disk while this process sits on its snapshot. Saving
+    that snapshot writes every other task's next_run back to the values it saw
+    at load time - which is exactly how "所有任务时间被重置回去" happens after the
+    UI touches a single field. Write paths therefore always start from the file.
+    """
+    from module.config.config import Config
+    path=_root/'config'/f'{name}.json'
+    if not path.is_file():raise ValueError('预设不存在：'+name)
+    _sanitize_device_json(path)
+    return _normalize_android_device(Config(name))
+
+
+def _save_config(settings,reason):
+    """Persist once, drop the cached snapshot and leave a one-line trace.
+
+    One line per real edit is cheap and makes a future "times went back" report
+    traceable instead of guesswork.
+    """
+    global _config
+    settings.save()
+    _config=None
+    try:print(f'[OASA] config save {settings.config_name} ({reason})',flush=True)
+    except Exception:pass
+
+
 def set_active_config(name):
     with _config_lock:
         if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再切换脚本预设')
@@ -506,7 +536,8 @@ def delete_preset(name,selected=None):
 def export_preset(name=None):
     with _config_lock:
         target_name=_validate_preset_name(name or _config_name)
-        if target_name==_config_name:config().save()
+        # Export only reads the file; saving the cached snapshot here could revert
+        # scheduler.next_run for every task, so that write is gone.
         path=_root/'config'/f'{target_name}.json'
         if not path.is_file():raise ValueError('预设不存在')
         return path.read_text(encoding='utf-8-sig')
@@ -515,7 +546,7 @@ def import_task_json(name,json_text,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，请稍后再导入')
-        settings=config(preset)
+        settings=_config_on_disk(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         key=entry['configKey']
         if key is None:raise ValueError('该任务没有独立配置')
@@ -753,12 +784,12 @@ def set_task_enabled(name,enabled,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
-        settings=config(preset)
+        settings=_config_on_disk(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
         model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
         if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务只能单独运行')
-        model.scheduler.enable=bool(enabled);settings.save()
+        model.scheduler.enable=bool(enabled);_save_config(settings,'enable '+name)
         _wakeup_event.set();_notify_state()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
@@ -767,14 +798,14 @@ def set_task_next_run(name,next_run,enable=None,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可调整调度时间')
-        settings=config(preset)
+        settings=_config_on_disk(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
         model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
         if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务没有调度计划')
         model.scheduler.next_run=datetime.fromisoformat(str(next_run).strip().replace(' ','T'))
         if enable is not None:model.scheduler.enable=bool(enable)
-        settings.save()
+        _save_config(settings,'next_run '+name)
         _wakeup_event.set();_notify_state()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
@@ -793,7 +824,7 @@ def bulk_quick_schedule(run_now,preset=None):
     target=datetime.now().replace(microsecond=0)+(timedelta(days=-1) if run_now else timedelta(days=1))
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
-        settings=config(preset);changed=False
+        settings=_config_on_disk(preset);changed=False
         for entry in json.loads(catalog(settings)):
             if not entry['runnable'] or not entry['configKey']:continue
             if _task_is_running(preset,entry['id']):continue
@@ -802,13 +833,13 @@ def bulk_quick_schedule(run_now,preset=None):
             if scheduler is not None and scheduler.enable:
                 scheduler.next_run=target;changed=True
         if changed:
-            settings.save()
+            _save_config(settings,'bulk '+('run-now' if run_now else 'tomorrow'))
             _wakeup_event.set();_notify_state()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def save_task_config(name,data,preset=None):
     with _config_lock:
-        return _save_task_config(name,data,config(preset))
+        return _save_task_config(name,data,_config_on_disk(_config_name if preset is None else _validate_preset_name(preset)))
 
 def _save_task_config(name,data,settings):
     entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
@@ -819,7 +850,7 @@ def _save_task_config(name,data,settings):
     replacement=type(old).model_validate(json.loads(str(data)))
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
         raise ValueError('手机版大神签到使用无需 Root 的界面领取模式，请保持“手动领取”开启')
-    setattr(settings.model,entry['configKey'],replacement);settings.save()
+    setattr(settings.model,entry['configKey'],replacement);_save_config(settings,'task '+name)
     _wakeup_event.set();_notify_state()
     return _task_config(name,settings)
 

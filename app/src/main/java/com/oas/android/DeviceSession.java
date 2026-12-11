@@ -37,6 +37,12 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
     public volatile String scheduleSnapshot = "";
     public volatile boolean primaryMode;
     public final java.util.concurrent.atomic.AtomicBoolean taskActive = new java.util.concurrent.atomic.AtomicBoolean();
+    /**
+     * Last time the scheduler process published anything (log line, state frame, schedule).
+     * MonitorService uses it to tell "a task is running" from "a task is stuck": a hang
+     * freezes every one of those channels at once.
+     */
+    public volatile long lastActivityAt = android.os.SystemClock.elapsedRealtime();
     public final java.util.concurrent.atomic.AtomicInteger stateVersion = new java.util.concurrent.atomic.AtomicInteger();
     public volatile boolean binding;
     public static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
@@ -208,6 +214,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
     @Override public boolean isPrimaryMode() { return primaryMode; }
     public void update(String text) {
         message = text;
+        lastActivityAt = android.os.SystemClock.elapsedRealtime();
         if (text != null && !text.trim().isEmpty()) {
             String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
             String line = text.matches("^\\d{2}:\\d{2}:\\d{2}.*") ? text : (time + " | " + text);
@@ -769,12 +776,15 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
                 restoreAudio(connected);
                 android.content.SharedPreferences options=appContext.getSharedPreferences("MainActivity",0);
                 connected.configureRuntime(taskActive.get(),options.getBoolean("keepAwake",true),options.getBoolean("fpsEnabled",true));
-                int capture=safeCaptureFps(options.getInt("captureFps",30));
-                int preview=safePreviewFps(options.getInt("previewFps",30));
+                int rawCapture=options.getInt("captureFps",30);
+                int rawPreview=options.getInt("previewFps",30);
+                int capture=safeCaptureFps(rawCapture);
+                int preview=safePreviewFps(rawPreview);
                 // A stale preference (an older build, a restored backup) used to fail the whole
-                // recovery with "不支持的帧率" and stop the rest of the restore.
-                if(capture!=options.getInt("captureFps",30)||preview!=options.getInt("previewFps",30))
-                    update("帧率设置超出支持范围，已回退到 取图 "+capture+" / 预览 "+preview);
+                // recovery with "不支持的帧率" and stop the rest of the restore. Print the RAW
+                // values, otherwise the clamp itself hides what was actually stored.
+                if(capture!=rawCapture||preview!=rawPreview)
+                    update("帧率设置 "+rawCapture+"/"+rawPreview+" 超出支持范围，已回退到 "+capture+"/"+preview);
                 connected.configureFrameRates(capture,preview);
             }catch(Exception error){update("设备已连接，系统状态恢复待重试："+error.getMessage());}
         },"oas-device-recovery").start();

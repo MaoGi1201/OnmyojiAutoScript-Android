@@ -158,7 +158,7 @@ def install(script_module, host):
 
             def save_error_log(self, *args, **kwargs):
                 try:
-                    return original_save(self, *args, **kwargs)
+                    result = original_save(self, *args, **kwargs)
                 except Exception as error:
                     try:
                         from module.logger import logger as _lg
@@ -166,6 +166,15 @@ def install(script_module, host):
                     except Exception:
                         pass
                     return None
+                # Upstream only writes screenshots + log.txt, so the error list had no
+                # task name / time / reason and showed "异常记录 + 文件夹编号". The meta
+                # used to be written by the in-process scheduler (run()); the :script
+                # process has to write it here instead.
+                try:
+                    _write_error_meta(self, result, getattr(self, '_oas_command', ''))
+                except Exception:
+                    pass
+                return result
 
             script_class.save_error_log = save_error_log
             script_class._android_safe_error_log = True
@@ -174,7 +183,93 @@ def install(script_module, host):
             logger.warning(f'android save_error_log guard failed: {error}')
 
 
-    # 6. Push scheduler state to the main process instead of a GUI queue.
+    # 6. Error snapshots + result frames.
+    #    The scheduler lives in :script now, so nothing tells the phone UI that a task
+    #    ended, failed or got stuck. Emit a machine-readable line that MonitorService
+    #    turns into a notification + a persisted result.
+    def _emit_result(host, payload):
+        try:
+            import json as _json
+            host.log('[OAS_RESULT] ' + _json.dumps(payload, ensure_ascii=False, default=str))
+        except Exception:
+            pass
+
+    def _error_root():
+        from module.logger import logger as _lg
+        try:
+            return _lg.log_file.parent.parent / 'error'
+        except Exception:
+            from pathlib import Path as _Path
+            return _Path('./log/error')
+
+    def _write_error_meta(script, folder, command):
+        """Record which task failed and why, next to the screenshots upstream saved."""
+        import json as _json
+        from pathlib import Path as _Path
+        if folder is None:
+            root = _error_root()
+            candidates = sorted([p for p in root.glob('*') if p.is_dir()], key=lambda p: p.name)[-1:]
+            folder = candidates[0] if candidates else None
+        if folder is None:
+            return
+        folder = _Path(folder)
+        if not folder.is_dir():
+            return
+        error = getattr(script, '_oas_last_error', None)
+        import time as _time
+        ts = int(_time.time() * 1000)
+        summary = (str(error)[:200] if error is not None else '任务异常')
+        meta = dict(
+            id=folder.name,
+            timestampMs=ts,
+            timeText=_time.strftime('%m-%d %H:%M:%S', _time.localtime(ts / 1000)),
+            config=getattr(script, 'config_name', '') or '',
+            task=command or '',
+            taskLabel=command or '',
+            summary=summary,
+            # Fields the list does not show but the detail page uses.
+            errorType=type(error).__name__ if error is not None else '',
+            message=str(error)[:500] if error is not None else '',
+            traceback=getattr(script, '_oas_last_traceback', '')[:4000],
+            finishedAt=_time.strftime('%Y-%m-%dT%H:%M:%S', _time.localtime()),
+            imageCount=len(list(folder.glob('*.png'))),
+        )
+        (folder / 'meta.json').write_text(_json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')
+        script._oas_error_id = folder.name
+
+    def install_result_channel(script, host):
+        """Wrap the exception funnel so every ending is reported exactly once."""
+        import traceback as _traceback
+        script_class = script.__class__
+        if getattr(script_class, '_android_result_channel', False):
+            return
+        original_handler = script_class._handle_task_exception
+
+        def _handle_task_exception(self, e, command):
+            self._oas_command = command
+            self._oas_last_error = e
+            try:
+                self._oas_last_traceback = ''.join(_traceback.format_exception(type(e), e, e.__traceback__))
+            except Exception:
+                self._oas_last_traceback = ''
+            name = type(e).__name__
+            status = {
+                'TaskEnd': 'finished',
+                'GameStuckError': 'game_stuck',
+                'GameTooManyClickError': 'game_stuck',
+                'GameNotRunningError': 'restarting',
+                'GameBugError': 'game_bug',
+                'GamePageUnknownError': 'page_unknown',
+                'ScriptError': 'fatal',
+                'RequestHumanTakeover': 'takeover',
+            }.get(name, 'failed')
+            _emit_result(host, dict(status=status, task=command, error=name, message=str(e)[:300]))
+            return original_handler(self, e, command)
+
+        script_class._handle_task_exception = _handle_task_exception
+        script_class._android_result_channel = True
+
+    # 7. Push scheduler state to the main process instead of a GUI queue.
     def install_state_channel(script):
         original = getattr(script, 'get_next_task', None)
         if original is None:
@@ -187,4 +282,9 @@ def install(script_module, host):
                 pass
             return result
         script.get_next_task = get_next_task
+        try:
+            install_result_channel(script, host)
+        except Exception as error:
+            if logger is not None:
+                logger.warning(f'android result channel failed: {error}')
     return install_state_channel
