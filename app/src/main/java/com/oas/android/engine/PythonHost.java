@@ -10,15 +10,17 @@ import java.util.function.BooleanSupplier;
 /** Only the platform boundary is Android-specific; original task decisions stay in Python. */
 public class PythonHost implements AutoCloseable {
     private final com.oas.android.bridge.RawFrameReader rawReader=new com.oas.android.bridge.RawFrameReader();
-    protected final DeviceSession session;
+    protected final PythonHostContext session;
     private final String gamePackage;
     private final int displayDpi;
     private BooleanSupplier running=()->true;
     private long deadline=Long.MAX_VALUE;
     private int touches;
     private boolean portrait;
-    public PythonHost(DeviceSession session,String gamePackage){this(session,gamePackage,240);}
-    public PythonHost(DeviceSession session,String gamePackage,int displayDpi){this.session=session;this.gamePackage=gamePackage;this.displayDpi=displayDpi>0?displayDpi:240;}
+    public PythonHost(com.oas.android.DeviceSession session,String gamePackage){this(session,gamePackage,240);}
+    public PythonHost(com.oas.android.DeviceSession session,String gamePackage,int displayDpi){this((PythonHostContext)session,gamePackage,displayDpi);}
+    public PythonHost(PythonHostContext session,String gamePackage){this(session,gamePackage,240);}
+    public PythonHost(PythonHostContext session,String gamePackage,int displayDpi){this.session=session;this.gamePackage=gamePackage;this.displayDpi=displayDpi>0?displayDpi:240;}
     public void begin(BooleanSupplier running,long timeoutMillis){this.running=running;this.deadline=timeoutMillis<=0?Long.MAX_VALUE:SystemClock.elapsedRealtime()+timeoutMillis;touches=0;}
     public boolean isRunning(){return running.getAsBoolean()&&SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted();}
     protected void check(){if(!isRunning())throw new IllegalStateException("任务停止或达到运行时限");}
@@ -51,13 +53,13 @@ public class PythonHost implements AutoCloseable {
     public void stopPackage(String name)throws Exception{check();session.requireBridge().stopPackage(name);}
     public void releaseDisplay()throws Exception{
         check();
-        if(!session.primaryMode){session.requireBridge().releaseDisplay();session.notifyStateChanged();}
+        if(!session.isPrimaryMode()){session.requireBridge().releaseDisplay();session.notifyStateChanged();}
     }
     public void ensureDisplay()throws Exception{
         check();
         int id=new JSONObject(session.requireBridge().status()).optInt("displayId",-1);
         if(id<0){
-            if(session.primaryMode) session.requireBridge().usePrimaryDisplay();
+            if(session.isPrimaryMode()) session.requireBridge().usePrimaryDisplay();
             else session.requireBridge().createDisplay(displayDpi);
             session.notifyStateChanged();
         }
@@ -73,6 +75,8 @@ public class PythonHost implements AutoCloseable {
     }
     public String currentPackage()throws Exception{return new JSONObject(session.requireBridge().status()).optString("gamePackage");}
     public boolean isGameForeground()throws Exception{return new JSONObject(session.requireBridge().status()).optBoolean("isForeground");}
+    /** Device-wide resumed package, e.g. the share sheet that opened on the phone screen. */
+    public String topPackage(){try{return session.requireBridge().topPackage();}catch(Exception error){return "";}}
     public void keyEvent(String code)throws Exception{
         touching();int value;
         try{value=Integer.parseInt(code);}catch(NumberFormatException ignored){value=android.view.KeyEvent.keyCodeFromString(code.startsWith("KEYCODE_")?code:"KEYCODE_"+code);}
@@ -82,5 +86,7 @@ public class PythonHost implements AutoCloseable {
     public void replaceText(String text)throws Exception{touching();session.requireBridge().selectAllText();session.requireBridge().inputText(text);}
     public void log(String text){session.update(text);android.util.Log.i("OAS_ENGINE",text);}
     public void notifyStateChanged(){session.notifyStateChanged();}
+    /** Called from Python with the raw {"running":..,"pending":[..]} scheduler frame. */
+    public void publishSchedule(String json){try{session.publishSchedule(json);}catch(Exception ignored){}}
     public int touches(){return touches;}
 }

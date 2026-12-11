@@ -79,12 +79,6 @@ public final class TaskEngine {
         }
         return root;
     }
-    public static void requestStop(){
-        PyObject current=module;
-        if(current!=null){
-            try{current.callAttr("request_stop");}catch(Throwable ignored){}
-        }
-    }
     /**
      * Drops top-level entries the new snapshot no longer ships (e.g. the retired ppocronnx),
      * otherwise every upgrade would leave its dead weight behind in app storage.

@@ -37,9 +37,6 @@ _DEFERRED_TASKS={'Chess'}
 class Cancelled(BaseException):
     pass
 
-def request_stop():
-    _stop_event.set()
-    _wakeup_event.set()
 
 def wake_schedule():
     _wakeup_event.set()
@@ -65,23 +62,7 @@ def sleep(seconds):
             _sleep(duration)
         remaining-=duration
 
-def _wait_schedule(seconds):
-    duration=max(0.0,float(seconds))
-    if duration<=0:return
-    if _wakeup_event.wait(duration):
-        if not _stop_event.is_set():
-            _wakeup_event.clear()
 
-def _wait_idle(host, seconds):
-    duration = max(0.0, float(seconds))
-    begin = getattr(host, 'beginIdleWait', None)
-    if duration >= 60 and begin is not None and begin(int(duration * 1000)):
-        try:
-            _wait_schedule(duration)
-        finally:
-            host.endIdleWait()
-    else:
-        _wait_schedule(min(1.0, duration))
 
 def _module(name,**values):
     module=types.ModuleType(name);module.__dict__.update(values);sys.modules[name]=module;return module
@@ -338,18 +319,29 @@ def _normalize_android_device(settings,create=False):
     checkin=settings.model.auto_checkin_big_god.checkin_config
     values=dict(control_method='adb',screenshot_method='ADB',serial='android-shizuku',
         package_name=str(_host.gamePackage()))
-    changed=create or not checkin.manual_claim
+    # Only write when a value really differs. Every save() rewrites the file and
+    # bumps its mtime; the scheduler in :script treats an mtime bump as "the user
+    # edited the config", aborts wait_until() and re-runs the idle strategy.
+    # The old code wrote unconditionally (checkin.manual_claim was always set),
+    # so any UI poll that loaded a Config restarted the idle loop.
+    reasons=[]
+    if create:reasons.append('new-preset')
     for field,value in values.items():
         if getattr(device,field)!=value:
-            setattr(device,field,value);changed=True
+            setattr(device,field,value);reasons.append(field)
     # 手机端永远走 adb 这一路：桌面版模式会让 device 组按 Win32 分支初始化，安卓上必炸。
     if str(getattr(device,'emulator_control',''))!='emulator':
         try:
-            device.emulator_control='emulator';changed=True
+            device.emulator_control='emulator';reasons.append('emulator_control')
         except Exception:
             pass
-    checkin.manual_claim=True
-    if changed:settings.save()
+    if not checkin.manual_claim:
+        checkin.manual_claim=True;reasons.append('manual_claim')
+    if reasons:
+        settings.save()
+        # Keep the writer visible in logcat: this is the only place a read-only
+        # path can still touch config/<preset>.json.
+        print(f'[OASA] normalized {settings.config_name}: {",".join(reasons)}',flush=True)
     return settings
 
 def _load_config(name):
@@ -372,8 +364,6 @@ def config(preset=None):
         if _config is None:_config=_load_config(_config_name)
         return _config
 
-def active_config():
-    with _config_lock:return _config_name
 
 def set_active_config(name):
     with _config_lock:
@@ -389,11 +379,13 @@ def _activate_preset_locked(preset):
         _config=settings
 
 def preset_bundle(preset=None):
+    # The UI polls this every couple of seconds. Nothing on this path may load a
+    # Config: _load_config normalizes device fields and saves, which bumps the
+    # config mtime and desynchronises :script's wait_until (idle GotoMain loop).
     with _config_lock:
         name=_config_name if preset is None else _validate_preset_name(preset)
-        settings=config(name)
-        return json.dumps(dict(active=name,presets=json.loads(_list_presets(name,settings)),
-            dashboard=_dashboard(name,settings)),ensure_ascii=False)
+        return json.dumps(dict(active=name,presets=json.loads(_list_presets(name)),
+            dashboard=_dashboard(name)),ensure_ascii=False)
 
 def _preset_preview(raw,translations,key_to_task):
     from datetime import datetime
@@ -419,15 +411,16 @@ def _preset_preview(raw,translations,key_to_task):
     return dict(type='none',id='',title='',time='')
 
 def list_presets():
-    with _config_lock:return _list_presets(_config_name,config())
+    with _config_lock:return _list_presets(_config_name)
 
-def _list_presets(selected,settings):
+def _list_presets(selected,settings=None):
     config_dir=_root/'config'
     names=[p.stem for p in config_dir.glob('*.json') if p.stem not in _RESERVED_PRESETS]
     names=sorted(set(names),key=lambda s:(0 if s=='android' else 1,s.lower()))
     if not names:names=['android']
     translations=json.loads(labels())
-    key_to_task={k:type(settings.model).type(k) for k in type(settings.model).model_fields}
+    # Inverted static map (configKey -> task id); no ConfigModel instance needed.
+    key_to_task={key:name for name,key in _config_key_map().items()}
     running_title=translations.get(_running_task,_running_task) if (_active and _running_task) else ''
     result=[]
     for stem in names:
@@ -444,11 +437,6 @@ def _list_presets(selected,settings):
         result.append(dict(name=stem,active=(stem==selected),running=(stem==_config_name and (_active or _schedule_active)),preview=preview))
     return json.dumps(result,ensure_ascii=False)
 
-def suggest_preset_name():
-    existing={item['name'] for item in json.loads(list_presets())}
-    idx=1
-    while f'oas{idx}' in existing:idx+=1
-    return f'oas{idx}'
 
 def create_preset(name,source=None,import_json=None):
     global _config,_config_name
@@ -541,50 +529,51 @@ def export_task_json(name,preset=None):
     data=json.loads(task_config(name,preset))['value']
     return json.dumps(data,ensure_ascii=False,indent=2)
 
+_config_key_map_cache=None
+def _config_key_map():
+    """task id -> ConfigModel field name, built from the model CLASS only.
+
+    Instantiating ConfigModel just to ask its field names is what made the UI's
+    2s poll rewrite config/<preset>.json (see _normalize_android_device); the
+    class already carries everything needed.
+    """
+    global _config_key_map_cache
+    if _config_key_map_cache is None:
+        from module.config.config import ConfigModel
+        mapping={}
+        for key in ConfigModel.model_fields:
+            try: name=ConfigModel.type(key)
+            except Exception: continue
+            # Plain scalars (config_name -> 'str') are not task groups.
+            if not name or name in ('str','int','float','bool','NoneType'): continue
+            if name not in mapping: mapping[name]=key
+        _config_key_map_cache=mapping
+    return _config_key_map_cache
+
+def _has_scheduler_field(key):
+    """Whether this config group is a task group (owns a Scheduler sub-model)."""
+    try:
+        from module.config.config import ConfigModel
+        field=ConfigModel.model_fields.get(key)
+        annotation=getattr(field,'annotation',None)
+        return bool(annotation is not None and 'scheduler' in getattr(annotation,'model_fields',{}))
+    except Exception:
+        return False
+
 def catalog(settings=None):
-    if settings is None:settings=config()
+    # `settings` kept for callers that still pass it; the mapping needs no instance.
     names=json.loads((_root/'runtime-manifest.json').read_text())['tasks']
     translations=json.loads(labels())
+    keys=_config_key_map()
     result=[]
     for name in names:
-        key=next((key for key in type(settings.model).model_fields if type(settings.model).type(key)==name),None)
+        key=keys.get(name)
         # Chess depends on the desktop minitouch / uiautomator2 stack that cannot load here.
         deferred=name in _DEFERRED_TASKS
         result.append(dict(id=name,label=translations.get(name,name)+('（暂缓）' if deferred else ''),configKey=key,runnable=not deferred,deferred=deferred))
     for name,key in (('GlobalGame','global_game'),('Script','script')):
         result.append(dict(id=name,label=translations.get(name,name),configKey=key,runnable=False))
     return json.dumps(result,ensure_ascii=False)
-
-def _entry(name):
-    allowed={item['id'] for item in json.loads(catalog()) if item['runnable']}
-    if name not in allowed:raise ValueError('未知任务：'+name)
-    if name=='Hyakkiyakou':
-        # The bundled hya_device imports module.device.handle (win32 handle tree) at module
-        # level, so the desktop-only import surface has to be stubbed before the task loads.
-        from android_oas.hyakkiyakou import load_entry
-        return load_entry()
-    entry=importlib.import_module('tasks.'+name+'.script_task').ScriptTask
-    if not callable(getattr(entry,'run',None)):raise TypeError('任务没有执行入口：'+name)
-    if name=='DraftDuel':
-        from tasks.DraftDuel.runtime import deployment
-        def drag_to_field(device,p1,p2,hold_duration=.2,point_random=(-2,-2,2,2),swipe_duration=.45,name='draft_battle_field'):
-            device.press_and_drag(p1,p2,hold_duration=hold_duration,swipe_duration=swipe_duration,name=name)
-            return True
-        deployment.drag_to_field=drag_to_field
-    if name=='AutoCheckinBigGod':
-        entry._check_adb_connection=lambda self:True
-        entry._adb_shell=lambda self,cmd,timeout=15:self.device.adb_shell(cmd)
-        from tasks.AutoCheckinBigGod.portrait_ui import PortraitUIMixin
-        def begin(self):
-            _host.setPortrait(True);self.device.orientation=0
-            self.device._screen_size_checked=True;self.device._screen_black_checked=True
-        def launch(self,package,timeout=30):
-            _host.launch(str(package));return self.device.app_is_alive(package)
-        def cleanup(self):
-            _host.setPortrait(False);_host.launch(str(_host.gamePackage()))
-        PortraitUIMixin._init_portrait=begin;PortraitUIMixin._launch_app_foreground=launch
-        PortraitUIMixin._cleanup_portrait=cleanup
-    return entry
 
 def task_config(name,preset=None):
     with _config_lock:return _task_config(name,config(preset))
@@ -670,17 +659,6 @@ def _task_config(name,settings):
         schema['properties']['entries']['items']={'oneOf':variants}
     return json.dumps(dict(value=value,schema=schema),ensure_ascii=False)
 
-def form_cases():
-    # tasks.CustomTask only exists in some OAS forks (the upstream custom-task
-    # builder). A source tree without it simply has no custom-task form.
-    try:
-        from tasks.CustomTask.config import CustomTask,TASK_TYPES
-    except Exception:
-        return json.dumps([],ensure_ascii=False)
-    model=CustomTask()
-    for task in TASK_TYPES:model.add(task)
-    definition=json.loads(task_config('CustomTask'));definition['value']=model.model_dump(mode='json')
-    return json.dumps([dict(task='CustomTask',label='CustomTask-six-entry-types',definition=definition)],ensure_ascii=False)
 
 def labels():
     from android_oas.task_titles import TITLES
@@ -692,15 +670,67 @@ def labels():
         if path.is_file():result.update(json.loads(path.read_text(encoding='utf-8-sig')))
     return json.dumps(result,ensure_ascii=False)
 
+_RUNNING_STATE_FILE='runner-state.json'
+
+def _write_runner_state(name='',preset=''):
+    """Cross-process: :script publishes the current task; the UI process reads it."""
+    try:
+        path=_root/'state'/_RUNNING_STATE_FILE
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(json.dumps(dict(task=name or '',preset=preset or '',
+            at=time.time()),ensure_ascii=False),encoding='utf-8')
+    except Exception:
+        pass
+
+def _read_runner_state():
+    try:
+        path=_root/'state'/_RUNNING_STATE_FILE
+        return json.loads(path.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+
 def _task_is_running(preset,name):
-    return preset==_config_name and _active and _running_task==name
+    if preset!=_config_name:
+        return False
+    if _active and _running_task==name:
+        return True
+    # The scheduler lives in :script now, so the in-process flags above are never
+    # set here. Fall back to the state file the scheduler publishes.
+    state=_read_runner_state()
+    try:
+        alive=bool(_host is not None and _host.isRunning())
+    except Exception:
+        alive=False
+    return alive and str(state.get('preset',''))==preset and str(state.get('task',''))==name
 
-def dashboard(preset=None):
-    with _config_lock:
-        name=_config_name if preset is None else _validate_preset_name(preset)
-        return json.dumps(_dashboard(name,config(name)),ensure_ascii=False)
 
-def _dashboard(preset,settings):
+def _config_raw(preset):
+    """Read config/<preset>.json as plain JSON.
+
+    Must never construct ConfigModel here: its __setattr__ calls save() on every
+    assignment, so building a model rewrites the config file, bumps its mtime and
+    makes the scheduler's wait_until() abort with "config changed" on every poll
+    (which re-ran GotoMain in a loop while idle).
+    """
+    try:
+        path=_root/'config'/f'{preset}.json'
+        return json.loads(path.read_text(encoding='utf-8-sig'))
+    except Exception:
+        return {}
+
+def _raw_scheduler(raw,key):
+    section=raw.get(key) if isinstance(raw,dict) else None
+    if not isinstance(section,dict):return None
+    scheduler=section.get('scheduler')
+    return scheduler if isinstance(scheduler,dict) else None
+
+def _dashboard(preset,settings=None):
+    # Reads the config JSON straight off disk. It must never build a ConfigModel:
+    # the scheduler in :script watches this file's mtime (ConfigWatcher), so any
+    # save triggered from here looks like "the user changed the config", aborts
+    # wait_until() and makes the idle strategy run GotoMain again in a loop.
+    # `settings` is accepted for backwards compatibility and deliberately unused.
+    raw_config=_config_raw(preset)
     from module.config.config_menu import ConfigMenu
     result=[];translations=json.loads(labels());locations={}
     # OASX gets this exact menu from /script_menu. Preserve both levels of order.
@@ -708,11 +738,14 @@ def _dashboard(preset,settings):
         for task_order,name in enumerate(names):
             locations.setdefault(name,dict(groupId=group,groupLabel=translations.get(group,group),
                 menuOrder=group_order*1000+task_order))
-    for entry in json.loads(catalog(settings)):
-        key=entry['configKey'];model=getattr(settings.model,key) if key else None
-        scheduler=getattr(model,'scheduler',None)
-        result.append(dict(entry,**locations.get(entry['id'],dict(groupId='',groupLabel='',menuOrder=1000000)),enabled=bool(scheduler and scheduler.enable),
-            hasScheduler=scheduler is not None,nextRun=str(scheduler.next_run) if scheduler else None,
+    for entry in json.loads(catalog()):
+        key=entry['configKey']
+        scheduler=_raw_scheduler(raw_config,key) if key else None
+        enabled=bool(scheduler.get('enable')) if scheduler else False
+        next_run=str(scheduler.get('next_run')) if scheduler and scheduler.get('next_run') else None
+        has_scheduler=_has_scheduler_field(key) if key else False
+        result.append(dict(entry,**locations.get(entry['id'],dict(groupId='',groupLabel='',menuOrder=1000000)),enabled=enabled,
+            hasScheduler=has_scheduler,nextRun=next_run,
             running=_task_is_running(preset,entry['id'])))
     return sorted(result,key=lambda entry:entry['menuOrder'])
 
@@ -790,56 +823,6 @@ def _save_task_config(name,data,settings):
     _wakeup_event.set();_notify_state()
     return _task_config(name,settings)
 
-def _save_error_snapshot(task_name,error_text,tb_text,device=None,settings=None):
-    try:
-        err_cfg=getattr(getattr(settings,'model',None),'script',None)
-        err_cfg=getattr(err_cfg,'error',None)
-        if err_cfg is not None and not getattr(err_cfg,'save_error',True):
-            return None
-        ts_ms=int(time.time()*1000)
-        err_root=_root/'log'/'error'
-        folder=err_root/str(ts_ms)
-        folder.mkdir(parents=True,exist_ok=True)
-        frames=[]
-        if device is not None:
-            q=getattr(device,'screenshot_deque',None)
-            if q:frames=list(q)
-            elif getattr(device,'image',None) is not None:frames=[(ts_ms,device.image)]
-        limit=max(1,min(20,int(getattr(err_cfg,'screenshot_length',1) or 1)))
-        frames=frames[-limit:]
-        saved_images=0
-        if frames:
-            import cv2
-            for idx,(_,img) in enumerate(frames,1):
-                try:
-                    ok,buf=cv2.imencode('.png',cv2.cvtColor(img,cv2.COLOR_RGB2BGR))
-                    if ok:
-                        (folder/f'{idx:03d}.png').write_bytes(buf.tobytes())
-                        saved_images+=1
-                except Exception:pass
-        translations=json.loads(labels())
-        meta=dict(
-            id=str(ts_ms),
-            timestampMs=ts_ms,
-            timeText=time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(ts_ms/1000.0)),
-            config=_config_name,
-            task=str(task_name),
-            taskLabel=translations.get(str(task_name),str(task_name)),
-            summary=str(error_text),
-            imageCount=saved_images,
-        )
-        (folder/'meta.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
-        log_body='\n'.join(list(_recent_logs))
-        full_log=f"{log_body}\n\n=== ERROR ({meta['timeText']} · {meta['taskLabel']}) ===\n{error_text}\n{tb_text}".strip()
-        (folder/'log.txt').write_text(full_log,encoding='utf-8')
-        # Keep at most 30 error folders to avoid filling phone storage.
-        import shutil
-        existing=sorted([p for p in err_root.iterdir() if p.is_dir()],key=lambda p:p.name,reverse=True)
-        for stale in existing[30:]:
-            shutil.rmtree(stale,ignore_errors=True)
-        return str(ts_ms)
-    except Exception:
-        return None
 
 def list_error_logs(limit=30):
     err_root=_root/'log'/'error'
@@ -857,11 +840,24 @@ def list_error_logs(limit=30):
             timeText=folder.name,config=_config_name,task='',taskLabel='异常记录',summary='查看详情',imageCount=len(pngs)))
     return json.dumps(items,ensure_ascii=False)
 
-def get_error_log(error_id):
+def _error_log_dir(error_id):
+    """Resolve an error-log folder id.
+
+    save_error_log() names folders `<preset>_<epochMs>` on Android (e.g.
+    oas2_1796993643943) and the desktop names them bare milliseconds, so both
+    shapes have to be accepted. The old isdigit() gate rejected every Android
+    id, which is why tapping an error record answered "无效的错误记录编号".
+    """
+    import re
     clean=str(error_id or '').strip()
-    if not clean.isdigit():raise ValueError('无效的错误记录编号')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',clean) or '..' in clean:
+        raise ValueError('无效的错误记录编号')
     folder=_root/'log'/'error'/clean
     if not folder.is_dir():raise ValueError('错误记录不存在')
+    return clean,folder
+
+def get_error_log(error_id):
+    clean,folder=_error_log_dir(error_id)
     meta_file=folder/'meta.json'
     meta=json.loads(meta_file.read_text(encoding='utf-8')) if meta_file.is_file() else dict(
         id=clean,timeText=clean,task='',taskLabel='异常记录',summary='',imageCount=0)
@@ -878,9 +874,9 @@ def delete_error_log(error_id=None):
     if error_id is None or not str(error_id).strip():
         shutil.rmtree(err_root,ignore_errors=True)
     else:
-        clean=str(error_id).strip()
-        if clean.isdigit():
-            shutil.rmtree(err_root/clean,ignore_errors=True)
+        # Same id rule as _error_log_dir: <preset>_<epochMs> or bare milliseconds.
+        clean,folder=_error_log_dir(error_id)
+        shutil.rmtree(folder,ignore_errors=True)
     return list_error_logs()
 
 def _stats_service():
@@ -978,477 +974,151 @@ def _wake_game(settings,device,host,name=''):
         raise GameNotRunningError(f'游戏已拉起，但登录未完成：{error}') from error
     logger.info('游戏已自动拉起并完成登录，继续执行当前任务')
 
-def _push_notification(settings,task,content):
-    """与桌面版 _handle_task_exception 一致：卡死/致命错误/未知异常时推送通知。"""
-    try:
-        from module.server.i18n import I18n
-        title=I18n.trans_zh_cn(task)+task
-    except Exception:
-        title=task
-    try:
-        source=settings if settings is not None else config()
-        source.notifier.push(title=title,content=f'<{_config_name}> {content}')
-    except Exception as error:
-        try:
-            from module.logger import logger
-            logger.warning(f'Push notification failed: {error}')
-        except Exception:
-            pass
 
-def run(name,host=None,preset=None,stats=True,cooperation=None):
-    """执行一个任务。
 
-    stats=True 时按桌面 OAS 调度器的日志约定输出统计锚点（`[Task] Name` +
-    横幅 + `Scheduler: End task`），`module/server/log_stats.py` 才会把这次
-    运行算成一条任务记录；桌面版由调度器直接调用的 GotoMain 没有这些锚点，
-    所以空闲前回庭院必须以 stats=False 调用，保证统计与 OAS 一致。
+
+
+
+
+
+
+
+"""
+Desktop-only modules that the phone must never load:
+  zerorpc / zmq      -> desktop GUI RPC image+OCR servers, in-process on Android.
+  ...and the three methods that use them (init_server / run_server / gui_mirror_image).
+"""
+_DESKTOP_RPC_IMPORTS={'zerorpc','zmq'}
+# module/image/rpc.py and module/ocr/rpc.py spawn zerorpc servers and import
+# zerorpc themselves. Android installs in-process clients in _install_image /
+# _install_ocr, so their `ensure_*_server_ready` entry points must not be loaded.
+_DESKTOP_RPC_SERVER_MODULES={'module.image.rpc','module.ocr.rpc'}
+_DESKTOP_RPC_METHODS={'init_server','run_server','gui_mirror_image'}
+
+
+def _strip_desktop_rpc(tree):
+    """Remove desktop RPC imports and methods from a parsed script.py AST.
+
+    Android runs image/OCR in-process, so script.py's zerorpc server is dead
+    weight that would otherwise fail to import (no zerorpc wheel) and abort the
+    whole scheduler. We delete those nodes instead of faking the modules.
     """
-    global _active,_running_task,_last_outcome,_host
-    from module.device.device import Device
-    from module.atom.image import roi_match_padding
-    from module.exception import (GameNotRunningError,GameStuckError,GameTooManyClickError,
-        GameBugError,GamePageUnknownError,ScriptError,RequestHumanTakeover,TaskEnd)
+    kept=[]
+    for node in tree.body:
+        if isinstance(node,ast.Import):
+            node.names=[n for n in node.names if n.name.split('.')[0] not in _DESKTOP_RPC_IMPORTS]
+            if node.names:kept.append(node)
+            continue
+        if isinstance(node,ast.ImportFrom):
+            module=node.module or ''
+            if module.split('.')[0] in _DESKTOP_RPC_IMPORTS:continue
+            if module in _DESKTOP_RPC_SERVER_MODULES:continue
+            kept.append(node);continue
+        if isinstance(node,ast.ClassDef) and node.name=='Script':
+            node.body=[item for item in node.body
+                       if not (isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef))
+                               and item.name in _DESKTOP_RPC_METHODS)]
+        kept.append(node)
+    tree.body=kept
+    return tree
+
+def start_scheduler(root,host,preset='android'):
+    """Run the ORIGINAL desktop OAS Script.loop() in this (script) process.
+
+    This is the counterpart of desktop `script_process.func()`. Everything
+    scheduler-related lives in upstream script.py / runtime_controller.py; this
+    function only wires the Android platform into them and blocks until the
+    scheduler exits. The Java ScriptService kills the process on return.
+    """
+    global _host,_config_name
+    initialize(str(root),host)
+    if preset:
+        with _config_lock:set_active_config(preset)
+    # The original Script.loop() builds Device(self.config) directly from the
+    # saved JSON, so the phone's real package name must be on disk BEFORE any
+    # Config is constructed. 1.0.9's run() did exactly this per task; the desktop
+    # loop has no equivalent because desktop already reads a correct package.
     with _config_lock:
-        if host is not None:_host=host
-        if preset is not None:_activate_preset_locked(preset)
-        if _host is not None and _host.isRunning():
-            _stop_event.clear()
-        _active=True;_running_task=name;_last_outcome=None
-    _notify_state()
-    own_cooperation=False
-    device=None
-    settings=None
-    trace_count=0
-    announced=False
-    def trace(frame,event,arg):
-        nonlocal trace_count
-        trace_count+=1
-        if trace_count%32==0:check()
-        return trace
-    try:
-        with _config_lock:
-            settings=config();settings.task=types.SimpleNamespace(command=name)
-            settings.model.script.device.package_name=str(_host.gamePackage())
-            settings.save()
-        from module.cooperation import Cooperation
-        if cooperation is None:
-            cooperation=Cooperation(settings.config_name);cooperation.start();own_cooperation=True
-        cooperation.publish(name)
-        settings.cooperation_runtime=cooperation
-        device=Device(settings)
-        if name!='Restart':
-            # 与桌面版 loop() 一致：每个任务开始前清掉上一次的卡死/点击记录，
-            # 否则上一个任务留下的记录会立刻把新任务判成 stuck。
-            try:device.stuck_record_clear();device.click_record_clear()
-            except Exception:pass
-        if name not in ('Restart','AutoCheckinBigGod') and not device.app_is_running():
-            # 与桌面版一致：任务不该因为"游戏没开"直接失败。
-            # 但这里只拉起、不重启（app_stop 只属于 Restart 任务），也绝不要求用户勾选 Restart。
-            _wake_game(settings,device,host,name)
-        if name!='Restart':
-            device.screenshot()
-        task=_entry(name)(config=settings,device=device)
-        # Preserve task_delay semantics but retain the actual scheduler success for the run report.
-        original=settings.task_delay
-        def record_delay(*args,**kwargs):
-            global _last_outcome
-            _last_outcome=kwargs.get('success')
-            with _config_lock:
-                ret=original(*args,**kwargs)
-            _notify_state()
-            return ret
-        settings.task_delay=record_delay
-        from module.logger import logger
-        if stats:
-            logger.info(f'[Task] {name} (android)')
-            logger.hr(name,level=0)
-            announced=True
-        sys.settrace(trace)
-        try:
-            # 手机虚拟屏渲染与模板截图存在约 1px 相位差，给零搜索空间的模板匹配
-            # 开启 pad=2；未下发 pad 的桌面/模拟器行为逐位不变。
-            with roi_match_padding(2):
-                result=task.run()
-        except TaskEnd:
-            result=None
-        finally:
-            settings.task_delay=original
-            logger.info(f'{name} task ended')
-        check()
-        # success=False 在 OAS 里表示"主动结束、按失败间隔排下次"（例如 Exploration
-        # 突破票达到阈值后主动退出），并不是任务失败。桌面版只按"是否抛 TaskEnd/异常"
-        # 判定，这里保持一致：正常结束一律 finished，只有 task.run() 显式返回 False
-        # 才算 failed。否则这类任务每次正常退出都会累加失败计数，三次就误停计划。
-        status='failed' if result is False else 'finished'
-        return json.dumps(dict(task=name,status=status,detail='任务流程已结束，真实效果请核对游戏',runtimeOutcome=getattr(settings,'task_runtime_outcome',None)),ensure_ascii=False,default=str)
-    except Cancelled as error:return json.dumps(dict(task=name,status='cancelled',detail=str(error)),ensure_ascii=False)
-    except GameNotRunningError as error:
-        return json.dumps(dict(task=name,status='game_not_running',detail=str(error)),ensure_ascii=False)
-    except (GameStuckError,GameTooManyClickError,GameBugError,GamePageUnknownError) as error:
-        # 画面卡死/未知页面这类异常不会自行恢复：必须重启游戏把状态清掉，
-        # 否则下一个任务会踩同一个坑、连锁失败。与桌面版 _handle_task_exception 一致。
-        tb=traceback.format_exc()
-        error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
-        _push_notification(settings,name,'GameStuckError or GameTooManyClickError')
-        return json.dumps(dict(task=name,status='game_stuck',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
-    except (ScriptError,RequestHumanTakeover) as error:
-        # 桌面版这两类直接 exit(1)。安卓 in-process 不能杀进程，改为让调度器终止整个计划。
-        tb=traceback.format_exc()
-        error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
-        _push_notification(settings,name,type(error).__name__)
-        return json.dumps(dict(task=name,status='fatal',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
-    except Exception as error:
-        tb=traceback.format_exc()
-        error_id=_save_error_snapshot(name,str(error),tb,device=device,settings=settings)
-        _push_notification(settings,name,'Exception occured')
-        return json.dumps(dict(task=name,status='failed',detail=str(error),traceback=tb,errorId=error_id),ensure_ascii=False)
-    finally:
-        sys.settrace(None)
-        if announced:
-            # 桌面 OAS 由调度器在任务收尾时打印这一行，统计解析器靠它精确闭合任务；
-            # 缺了它任务只能等下一个横幅才结束，两次任务之间的空闲等待会被整段
-            # 算进上一个任务（尤其是空闲前的返回庭院）。
+        boot=config()
+        boot.model.script.device.package_name=str(host.gamePackage())
+        boot.model.script.device.screenshot_method='ADB'
+        boot.model.script.device.control_method='adb'
+        boot.model.script.device.serial='android-shizuku'
+        boot.save()
+        _sanitize_device_json(_root/'config'/f'{boot.config_name}.json')
+    from module.logger import logger as _boot_logger
+    _boot_logger.info(f'[Android] package for scheduler: {host.gamePackage()}')
+    from android_oas import android_host
+    # Desktop/emulator modules (platform2 -> uiautomator2) do not exist on a
+    # phone. Install the no-emulator placeholder before script.py imports its
+    # runtime controller, otherwise the import aborts the scheduler.
+    android_host.prepare_platform()
+    # Load script.py from the runtime pack, minus its desktop-only RPC layer.
+    # We strip (not stub) zerorpc/zmq and their three methods so the phone never
+    # touches the desktop GUI RPC server at all.
+    script_path=Path(_root)/'script.py'
+    tree=ast.parse(script_path.read_text(encoding='utf-8-sig'))
+    tree=_strip_desktop_rpc(tree)
+    script_module=types.ModuleType('oas_script')
+    script_module.__file__=str(script_path)
+    sys.modules['oas_script']=script_module
+    exec(compile(tree,str(script_path),'exec'),script_module.__dict__)
+
+    install_state_channel=android_host.install(script_module,host)
+    script=script_module.Script(config_name=_config_name)
+
+    # Desktop sends scheduler state to the GUI over a multiprocessing Queue.
+    # Forward it to the main process instead; Script.loop() itself is untouched.
+    class _StateQueue:
+        def put(self,value):
             try:
-                from module.logger import logger as _logger
-                _logger.info(f"Scheduler: End task `{name}`")
-            except Exception:
-                pass
-        with _config_lock:_active=False;_running_task=None
-        _notify_state()
-        if cooperation is not None:
-            # 与桌面版 run() 的 finally 一致：清掉协同的“运行中”状态并收尾，
-            # 否则多开时别的实例会一直看到本实例还占着这个任务。
-            try:cooperation.publish('')
+                extra='';task=''
+                if isinstance(value,dict) and 'schedule' in value:
+                    schedule=value['schedule']
+                    extra=json.dumps(schedule,ensure_ascii=False,default=str)[:4000]
+                    running=schedule.get('running') if isinstance(schedule,dict) else None
+                    if isinstance(running,dict):
+                        task=str(running.get('name','') or '')
+                # Publish the current task for the UI process, which can no longer
+                # see this scheduler's in-memory state.
+                _write_runner_state(task,_config_name)
+                host.log('[SCHEDULE] '+extra)
+                # Hand the raw schedule frame to the UI, exactly like OASX consumes
+                # its {running,pending,waiting} schedule message.
+                publish=getattr(host,'publishSchedule',None)
+                if callable(publish) and isinstance(value,dict) and 'schedule' in value:
+                    try:publish(json.dumps(value['schedule'],ensure_ascii=False,default=str))
+                    except Exception:pass
+                host.notifyStateChanged()
             except Exception:pass
-            try:cooperation.finish(name)
-            except Exception:pass
-        try:
-            peers=getattr(settings,'_cooperation_peers',None)
-            if isinstance(peers,dict):peers.pop(name,None)
-        except Exception:pass
-        if own_cooperation and cooperation is not None:cooperation.close()
-
-def scheduled_plan():
-    with _config_lock:
-        settings=config()
-        # reload() re-validates from disk, so the file must be corrected first.
-        _sanitize_device_json(_root/'config'/f'{settings.config_name}.json')
-        settings.reload();settings.update_scheduler()
-        allowed={entry['id'] for entry in json.loads(catalog()) if entry['runnable']}
-        pending=[task for task in settings.pending_task if task.command in allowed]
-        # 排序完全交给 settings.update_scheduler()：它按 schedule_rule（FILTER/FIFO/PRIORITY）
-        # 排好序，这里再 sort 会把用户配置的优先级压回 next_run 顺序。
-        waiting=[task for task in settings.waiting_task if task.command in allowed]
-        return pending,waiting
-
-def schedule(host,preset=None):
-    global _host,_schedule_active
-    with _config_lock:
-        _host=host
-        _activate_preset_locked(preset)
-        _schedule_active=True
-    try:
-        return _schedule(host)
-    finally:
-        with _config_lock:_schedule_active=False
-
-def _schedule(host):
-    global _guard
-    from datetime import datetime,timedelta,date
-    import copy
+    script.state_queue=_StateQueue()
+    if callable(install_state_channel):install_state_channel(script)
     from module.logger import logger
-    from module.config.anti_ban import AntiBanGuard
-    from tasks.Restart.server_update import is_server_update_window,delay_pending_tasks_for_server_update
-    if _guard is None:_guard=AntiBanGuard()
-    history=[];failures={}
-    start_day=date.today()
-    first_task=True
-    def restart_enabled():
-        """只控制"自动拉起失败后是否允许完整重启游戏"，不影响任务唤醒游戏。
-
-        唤醒走 `_wake_game()`（只拉起、不杀进程），不需要用户勾选 Restart；
-        这里读的是 Restart 任务本身的启用状态，决定能否在唤醒失败后 app_stop+app_start。
-        """
-        try:return bool(config().model.restart.scheduler.enable)
-        except Exception:return True
-    def handle_error_enabled():
-        """桌面版 script.error.handle_error：任务失败后是否继续调度。"""
-        try:return bool(config().script.error.handle_error)
-        except Exception:return True
-    def stop_game_on_repeated(host):
-        """桌面版 script.error.error_repeated：连续失败后关闭游戏（手机用 stopPackage）。"""
-        try:
-            if not config().script.error.error_repeated:return
-        except Exception:
-            return
-        try:
-            logger.warning('连续失败且已开启 error_repeated，关闭游戏')
-            host.stopPackage(str(host.gamePackage()))
-        except Exception as error:
-            logger.warning(f'Stop game failed: {error}')
-    if host.isRunning():
-        _stop_event.clear();_wakeup_event.clear()
-        # 桌面 OAS 启动调度时日志以 START 横幅开场，统计靠它切分"本次运行时段的
-        # 累计时长"。缺了它，两次调度之间停跑/关 App 的空白会被算进总运行时长，
-        # 有效运行占比被稀释。
-        logger.hr('Start',level=0)
-    source=ast.parse((_root/'script.py').read_text(encoding='utf-8-sig'))
-    script=next(node for node in source.body if isinstance(node,ast.ClassDef) and node.name=='Script')
-    method=next(node for node in script.body if isinstance(node,ast.FunctionDef) and node.name=='_hoard_next_task')
-    namespace=dict(datetime=datetime,timedelta=timedelta,copy=copy,logger=logger)
-    exec(compile(ast.Module(body=[method],type_ignores=[]),'oas-task-hoarding','exec'),namespace)
-    hoarding=types.SimpleNamespace(config=config(),task_hoarding_until=None,task_hoarding_released=False,is_first_task=True)
-    from module.cooperation import Cooperation
-    cooperation=Cooperation(_config_name);cooperation.start()
-    idle_since=None;idle_prepared=False;game_closed=False;display_released=False;wait_message=None
+    # Desktop assumes the game is already running when the scheduler starts
+    # (the GUI opens it first). On a phone the virtual display is brand new and
+    # the game may be closed, so Script.run()'s first screenshot would fail with
+    # "虚拟屏没有有效新画面". Wake the game once before entering the loop.
     try:
-        while host.isRunning() and not _stop_event.is_set():
-            if date.today()>start_day:
-                try:
-                    with _config_lock:logger.set_file_logger(_config_name,do_cleanup=True)
-                except Exception as error:
-                    logger.warning(f'Switch daily log failed: {error}')
-                start_day=date.today()
-            try:cooperation.wake_next(config())
-            except Exception as error:logger.warning(f'Cooperation wake failed: {error}')
-            if is_server_update_window():
-                # 与桌面版 runtime_controller 的停服窗口一致：7:00-9:00 不派任务，
-                # 统一推迟到 9:15 再继续，避免在停服弹窗上反复失败。
-                target=delay_pending_tasks_for_server_update(config(),reason='scheduler observed server update window')
-                _notify_state()
-                message='服务器更新窗口，等待至 '+str(target)
-                if message!=wait_message:host.log(message);wait_message=message
-                _wait_idle(host,max(0.0,(target-datetime.now()).total_seconds()))
-                continue
-            pending,waiting=scheduled_plan()
-            if not pending and not waiting:return json.dumps(dict(status='finished',detail='没有启用的待运行任务',runs=history),ensure_ascii=False)
-            wake=_guard.wake_time(datetime.now(),config().script.anti_ban)
-            if wake is not None:
-                message='按作息配置休息至 '+str(wake)
-                if message!=wait_message:host.log(message);wait_message=message
-                _wait_idle(host,(wake-datetime.now()).total_seconds());continue
-            if not pending:
-                hoarding.task_hoarding_until=None;hoarding.task_hoarding_released=False
-                from datetime import datetime
-                delay=max(0.0,(waiting[0].next_run-datetime.now()).total_seconds())
-                if idle_since is None:idle_since=time.monotonic()
-                optimization=config().script.optimization
-                mode=str(getattr(optimization.when_task_queue_empty,'value',optimization.when_task_queue_empty))
-                limit=optimization.close_game_limit_time
-                threshold=limit.hour*3600+limit.minute*60+limit.second
-                # 与桌面版 handle_wait_during_idle 的 5 种策略对齐：
-                # close_game / goto_main / close_emulator_or_goto_main /
-                # close_emulator_or_close_game / stay_there。手机没有模拟器可关，
-                # close_emulator_* 用释放后台虚拟屏（releaseDisplay）等价替代。
-                def idle_goto_main():
-                    if not host.isGameForeground():return True
-                    # 空闲前回庭院只是待机准备，桌面 OAS 用 stats=False，统计里不出现。
-                    result=json.loads(run('GotoMain',host,stats=False,cooperation=cooperation));history.append(result)
-                    return result['status'] in ('finished','game_not_running')
-                if mode=='goto_main':
-                    if not idle_prepared and not idle_goto_main():
-                        return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
-                    idle_prepared=True
-                elif mode=='stay_there':
-                    # 保持现状：不动游戏、不动虚拟屏，直接等下一个任务。
-                    idle_prepared=True
-                elif mode in ('close_game','close_emulator_or_close_game'):
-                    should_close=threshold<=0 or delay>threshold
-                    if should_close and not game_closed:
-                        host.log('下一任务间隔超过阈值，自动关闭游戏省电')
-                        host.stopPackage(str(host.gamePackage()));game_closed=True;idle_prepared=True
-                        if mode=='close_emulator_or_close_game' and not display_released and hasattr(host,'releaseDisplay'):
-                            host.log('释放后台虚拟屏以进一步省电')
-                            host.releaseDisplay();display_released=True
-                    elif not idle_prepared:
-                        if not idle_goto_main():
-                            return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
-                        idle_prepared=True
-                elif mode=='close_emulator_or_goto_main':
-                    if not display_released and hasattr(host,'releaseDisplay'):
-                        host.log('释放后台虚拟屏以省电')
-                        host.releaseDisplay();display_released=True
-                    if not idle_prepared and not idle_goto_main():
-                        return json.dumps(dict(status='failed',detail='空闲前返回庭院失败',runs=history),ensure_ascii=False)
-                    idle_prepared=True
-                else:
-                    # 配置值无效时按桌面版回退到 stay_there。
-                    idle_prepared=True
-                message='等待计划任务：'+waiting[0].command
-                if message!=wait_message:host.log(message);wait_message=message
-                _wait_idle(host,delay);continue
-            candidate=namespace['_hoard_next_task'](hoarding,pending[0],datetime.now())
-            if first_task and candidate.command=='Restart':
-                # 与桌面版 loop() 一致：首次调度不跑 Restart，直接推迟。
-                logger.info('Skip task `Restart` at scheduler start')
-                with _config_lock:config().task_delay(task='Restart',success=True,server=True)
-                _notify_state()
-                continue
-            if candidate.next_run>datetime.now():_wait_idle(host,(candidate.next_run-datetime.now()).total_seconds());continue
-            if display_released and hasattr(host,'ensureDisplay'):
-                host.log('计划任务到点，自动重建后台虚拟屏')
-                host.ensureDisplay();display_released=False;_wait_schedule(0.8)
-            if game_closed:game_closed=False
-            if not host.isRunning() or _stop_event.is_set():break
-            idle_since=None;idle_prepared=False;wait_message=None;started=time.monotonic()
-            from module.device import account_lock
-            acquired,holder=account_lock.acquire(config(),f'脚本 {_config_name}')
-            if not acquired:
-                logger.warning(f'{account_lock.device_label(config())} 正在运行中（占用者：{holder}），本次 {candidate.command} 结束，10 分钟后重试')
-                with _config_lock:config().task_delay(task=candidate.command,success=True,target=datetime.now()+timedelta(minutes=10))
-                _notify_state()
-                continue
-            # 与桌面版 loop() 一致：运行期间标记 model.running_task，
-            # update_scheduler 靠它保证“正在运行的任务”不会被新到期的任务顶替。
-            with _config_lock:config().model.running_task=candidate.command
-            try:
-                result=json.loads(run(candidate.command,host,cooperation=cooperation))
-            finally:
-                account_lock.release(config())
-                with _config_lock:config().model.running_task=''
-            history.append(result)
-            hoarding.is_first_task=False;first_task=False
-            _guard.record_active(time.monotonic()-started)
-            if len(history)>100:history=history[-100:]
-            if result['status']=='cancelled':return json.dumps(dict(status='cancelled',detail='计划运行已停止',runs=history),ensure_ascii=False)
-            if result['status']=='fatal':
-                return json.dumps(dict(status='failed',detail=candidate.command+' 触发不可恢复错误，计划已停止：'+str(result.get('detail','')),runs=history),ensure_ascii=False)
-            if result['status']=='game_not_running':
-                # run() 里已经尝试过"只拉起不重启"，能走到这里说明拉起或登录失败了。
-                # 此时才退回完整的 Restart（会 app_stop + app_start），并尊重用户的开关：
-                # 关掉就说明用户不希望脚本擅自重启游戏，直接停计划并说明原因。
-                if not restart_enabled():
-                    return json.dumps(dict(status='failed',detail='游戏未运行，自动拉起失败，且 Restart 已被用户关闭，计划已停止',runs=history),ensure_ascii=False)
-                logger.warning('自动拉起失败，改用 Restart 完整重启游戏并登录')
-                with _config_lock:config().task_call('Restart',force_call=False)
-                _notify_state()
-                if not host.isRunning() or _stop_event.is_set():break
-                restart_res=json.loads(run('Restart',host,cooperation=cooperation));history.append(restart_res)
-                if restart_res['status']=='cancelled':
-                    return json.dumps(dict(status='cancelled',detail='计划运行已停止',runs=history),ensure_ascii=False)
-                if restart_res['status']=='failed':
-                    failures['Restart']=failures.get('Restart',0)+1
-                    if failures['Restart']>=3:
-                        stop_game_on_repeated(host)
-                        return json.dumps(dict(status='failed',detail='Restart 启动游戏连续失败三次，计划已停止',runs=history),ensure_ascii=False)
-                else:
-                    failures['Restart']=0
-                _notify_state()
-                _wait_schedule(0.2);continue
-            if result['status']=='game_stuck':
-                # 与桌面版 _handle_task_exception 一致：run() 已保存错误快照，
-                # task_call('Restart') 只写 next_run；Restart 未启用时会被调度过滤，不会重启。
-                # 桌面版失败后不更新 next_run，所以下一轮重试同一个任务，3 次后整体退出。
-                failures[candidate.command]=failures.get(candidate.command,0)+1
-                if failures[candidate.command]>=3:
-                    stop_game_on_repeated(host)
-                    return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
-                if not handle_error_enabled():
-                    return json.dumps(dict(status='failed',detail=candidate.command+' 卡死且 handle_error 已关闭，计划已停止',runs=history),ensure_ascii=False)
-                logger.warning(f'任务 {candidate.command} 卡死，与桌面版一致：不推迟该任务，约 10 秒后重试')
-                with _config_lock:config().task_call('Restart')
-                _notify_state()
-                _wait_schedule(10);continue
-            if result['status']=='failed':
-                # 与桌面版一致：失败后不推迟任务，下一轮重试同一个，避免一路切换跑完队列。
-                failures[candidate.command]=failures.get(candidate.command,0)+1
-                if failures[candidate.command]>=3:
-                    stop_game_on_repeated(host)
-                    return json.dumps(dict(status='failed',detail=candidate.command+' 连续失败三次，计划已停止',runs=history),ensure_ascii=False)
-                if not handle_error_enabled():
-                    return json.dumps(dict(status='failed',detail=candidate.command+' 运行失败且 handle_error 已关闭，计划已停止',runs=history),ensure_ascii=False)
-                logger.warning(f'任务 {candidate.command} 运行失败，与桌面版一致：不推迟，下一轮重试')
-                _notify_state()
-                _wait_schedule(0.1);continue
-            failures[candidate.command]=0
-            # Some immediate tools intentionally have no next-run update. Do not hot-loop them.
-            pending_after,_=scheduled_plan()
-            if any(task.command==candidate.command and task.next_run<=candidate.next_run for task in pending_after):
-                from datetime import datetime,timedelta
-                with _config_lock:config().task_delay(candidate.command,target=datetime.now()+timedelta(minutes=1),server=False)
-                _notify_state()
-            _wait_schedule(0.1)
-        return json.dumps(dict(status='cancelled',detail='计划运行已停止或达到时限',runs=history),ensure_ascii=False)
-    except Exception as error:return json.dumps(dict(status='failed',detail=str(error),traceback=traceback.format_exc(),runs=history),ensure_ascii=False)
+        settings=script.config
+        device=script.device
+        logger.warning(f'[Android] device.package={device.package!r} host.gamePackage={host.gamePackage()!r} '
+                       f'screenshot_method={getattr(device,"screenshot_method",None)!r}')
+        if str(device.package)!=str(host.gamePackage()):
+            logger.warning('[Android] package mismatch, overriding device.package to host package')
+            device.package=str(host.gamePackage())
+            settings.model.script.device.package_name=str(host.gamePackage())
+            settings.save()
+        if not device.app_is_running():
+            _wake_game(settings,device,host,'scheduler-start')
+    except Exception as error:
+        logger.warning(f'[Android] pre-loop game wake failed: {error}')
+    logger.info(f'[Android] Script.loop() started in script process, preset={_config_name}')
+    try:
+        script.loop()
+    except SystemExit as error:
+        logger.info(f'[Android] OAS requested exit: {error.code}')
     finally:
-        try:cooperation.close()
+        _write_runner_state('','')
+        try:script._cooperation.close()
         except Exception:pass
-
-def validate_task_config(name,data):
-    entry=next(item for item in json.loads(catalog()) if item['id']==name)
-    if entry['configKey'] is None:return '{}'
-    model=getattr(config().model,entry['configKey'])
-    return type(model).model_validate(json.loads(str(data))).model_dump_json()
-
-def _subset_equal(original,normalized):
-    """Every key of the original must survive unchanged; extra defaults are allowed.
-
-    OAS fills newly added pydantic fields (preset_enable, continuous_battle…) on
-    validation, so a strict equality would flag an untouched config as edited.
-    """
-    if isinstance(original,dict) and isinstance(normalized,dict):
-        return all(key in normalized and _subset_equal(value,normalized[key]) for key,value in original.items())
-    if isinstance(original,list) and isinstance(normalized,list):
-        return len(original)==len(normalized) and all(_subset_equal(a,b) for a,b in zip(original,normalized))
-    return original==normalized
-
-
-def _first_diff(original,normalized,path=''):
-    if isinstance(original,dict) and isinstance(normalized,dict):
-        for key,value in original.items():
-            if key not in normalized:return f'{path}.{key} (missing)'
-            found=_first_diff(value,normalized[key],f'{path}.{key}')
-            if found:return found
-        return ''
-    if isinstance(original,list) and isinstance(normalized,list):
-        if len(original)!=len(normalized):return f'{path} (len {len(original)}!={len(normalized)})'
-        for index,(a,b) in enumerate(zip(original,normalized)):
-            found=_first_diff(a,b,f'{path}[{index}]')
-            if found:return found
-        return ''
-    return '' if original==normalized else f'{path} ({original!r}!={normalized!r})'
-
-
-def equal_config(left,right):
-    try:
-        original=json.loads(str(left));normalized=json.loads(str(right))
-    except Exception:
-        try:
-            import ast as _ast
-            original=_ast.literal_eval(str(left));normalized=_ast.literal_eval(str(right))
-        except Exception:
-            return False
-    if _subset_equal(original,normalized):
-        return True
-    try:
-        from module.logger import logger
-        logger.warning('[OASA] config form diff at '+_first_diff(original,normalized))
-    except Exception:
-        pass
-    return False
-
-def audit():
-    import socket
-    saved_connect=socket.socket.connect;saved_connect_ex=socket.socket.connect_ex;saved_create=socket.create_connection
-    def offline(*args,**kwargs):raise OSError('Offline task audit does not open network connections')
-    socket.socket.connect=offline;socket.socket.connect_ex=offline;socket.create_connection=offline
-    try:return _audit_entries()
-    finally:
-        socket.socket.connect=saved_connect;socket.socket.connect_ex=saved_connect_ex;socket.create_connection=saved_create
-
-def _audit_entries():
-    report=[]
-    for entry in json.loads(catalog()):
-        if not entry['runnable']:continue
-        try:
-            factory=_entry(entry['id'])
-            description=json.loads(task_config(entry['id']))
-            # Validate all default nested options using the actual Pydantic 2 model, not a substitute.
-            key=entry['configKey']
-            if key is not None:
-                model=getattr(config().model,key);type(model).model_validate(description['value'])
-            from module.device.device import Device
-            task=factory(config=config(),device=Device(config()))
-            report.append(dict(task=entry['id'],status='ready',runMethod=task.run.__qualname__,constructed=True))
-        except Exception as error:report.append(dict(task=entry['id'],status='failed',detail=str(error),traceback=traceback.format_exc()))
-    return json.dumps(report,ensure_ascii=False)
+    return json.dumps(dict(status='finished',detail='Script.loop() returned'),ensure_ascii=False)

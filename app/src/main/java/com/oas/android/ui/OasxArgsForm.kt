@@ -687,6 +687,30 @@ private fun OasxSchemaField(
         val itemSchema = resolved.optJSONObject("items")
             ?: resolved.optJSONArray("prefixItems")?.optJSONObject(0)
             ?: JSONObject()
+        // 数组元素是枚举 → 后端 `List[Enum]`，桌面 OASX 渲染成多选面板（顺序即执行顺序）。
+        // 这里同样走多选控件，而不是给每个元素摆一个下拉 + 增删按钮。
+        val itemEnum = model.resolve(itemSchema).optJSONArray("enum")
+        if(itemEnum != null && itemEnum.length() > 0) {
+            val options = (0 until itemEnum.length()).map { itemEnum.get(it).toString() }
+            val picked = parseMultiSelectValue(liveValue)
+            OasxArgumentLayout(
+                title = if(name.isNotEmpty()) model.label(name) else "",
+                description = descriptionOf(model, resolved),
+                control = {
+                    OasxMultiEnumField(
+                        selected = picked,
+                        options = options,
+                        labelOf = { model.label(it) },
+                        onCommit = { values ->
+                            val next = JSONArray()
+                            values.forEach { next.put(it) }
+                            onUpdate(next)
+                        }
+                    )
+                }
+            )
+            return
+        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(name.isNotEmpty()) {
                 Text(model.label(name), style = MaterialTheme.typography.bodyMedium)

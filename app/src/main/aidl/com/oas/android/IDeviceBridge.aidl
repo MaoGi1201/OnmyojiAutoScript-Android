@@ -4,6 +4,8 @@ import android.view.Surface;
 import android.os.Bundle;
 interface IDeviceBridge {
     String status();
+    /** Device-wide resumed package (across every display), "" when unknown. */
+    String topPackage();
     int createDisplay(int densityDpi);
     void usePrimaryDisplay();
     void releaseDisplay();

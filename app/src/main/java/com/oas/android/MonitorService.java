@@ -14,8 +14,6 @@ import com.oas.android.tasks.TaskRuntime;
 import com.oas.android.tasks.DungeonConfig;
 import com.oas.android.tasks.DungeonTask;
 import com.oas.android.tasks.Navigator;
-import com.oas.android.engine.PythonHost;
-import com.oas.android.engine.TaskEngine;
 import com.oas.android.vision.TextDetector;
 import com.oas.android.vision.ScreenRecognizer;
 import java.util.Arrays;
@@ -31,14 +29,25 @@ public final class MonitorService extends Service {
     private final AtomicBoolean running = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DeviceSession session;
+    private com.oas.android.script.ScriptProcessController scriptProcess;
+    private final java.util.concurrent.CountDownLatch scriptDone = new java.util.concurrent.CountDownLatch(1);
     @Override public void onCreate() {
         super.onCreate(); session = ((OasApp) getApplication()).session;
+        scriptProcess = new com.oas.android.script.ScriptProcessController(this);
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("oas_tasks", "OASA 任务", NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         String action = intent == null ? "" : intent.getAction();
-        if ("stop".equals(action)) { running.set(false); TaskEngine.requestStop(); stopSelf(); return START_NOT_STICKY; }
+        if ("stop".equals(action)) {
+            running.set(false);
+            // Stopping the scheduler is now a process kill, not a GIL-cooperative
+            // signal. This is the desktop ScriptProcess.terminate() semantic.
+            if (scriptProcess != null) scriptProcess.stop();
+            scriptDone.countDown();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (running.get()) { session.update("已有任务运行，请先停止或等待结束"); return START_NOT_STICKY; }
         Intent stop = new Intent(this, MonitorService.class).setAction("stop");
         PendingIntent stopAction = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE);
@@ -96,22 +105,60 @@ public final class MonitorService extends Service {
                 case "dungeon": case "dungeon-check": detail=new DungeonTask(task,dungeon).run();break;
                 case "ocr-text": detail=readText(task);break;
                 case "engine":case "engine-schedule":
+                    // The OAS scheduler now runs in the dedicated :script process.
+                    // This worker only starts it, forwards its state, and waits.
+                    // Stopping kills that process; no Python runs in this process.
                     int dpi=getSharedPreferences("MainActivity",0).getInt("dpi",240);
-                    PythonHost host=new PythonHost(session,packageName,dpi) {
-                        @Override public boolean beginIdleWait(long millis) { return running.get() && power.beginIdleWait(millis); }
-                        @Override public void endIdleWait() { power.endIdleWait(); }
-                    };
-                    host.begin(running::get,timeout);
-                    org.json.JSONObject result;
-                    try{
-                        com.chaquo.python.PyObject engine=TaskEngine.initialize(this,host);
-                        result=new org.json.JSONObject((action.equals("engine-schedule")
-                            ? engine.callAttr("schedule",host,preset)
-                            : engine.callAttr("run",engineTask,host,preset)).toString());
+                    final String enginePreset = "engine-schedule".equals(action) ? preset : engineTask;
+                    final String[] lastState = new String[]{"{}"};
+                    // UI refreshes only when session.stateVersion changes. The scheduler
+                    // lives in another process now, so nothing bumped it and the home
+                    // page stayed frozen. Tick it on state pushes, throttled because
+                    // [SCHEDULE] is published often.
+                    final java.util.concurrent.atomic.AtomicLong lastTick =
+                        new java.util.concurrent.atomic.AtomicLong(0);
+                    scriptProcess.start(session.requireBridge(), preset, packageName, dpi, session.primaryMode,
+                        new com.oas.android.script.ScriptProcessController.Listener() {
+                            @Override public void onState(String json) {
+                                lastState[0] = json;
+                                try {
+                                    String message = new org.json.JSONObject(json).optString("message", "");
+                                    if (!message.isEmpty()) session.update(message);
+                                } catch (Exception ignored) { }
+                                long now = android.os.SystemClock.elapsedRealtime();
+                                if (now - lastTick.get() >= 2000 && lastTick.compareAndSet(lastTick.get(), now)) {
+                                    session.notifyStateChanged();
+                                }
+                            }
+                            @Override public void onSchedule(String json) {
+                                // Same payload OASX reads from its schedule frame; keep it
+                                // on the session so the UI can render real next_run values.
+                                session.scheduleSnapshot = json;
+                                session.notifyStateChanged();
+                            }
+                            @Override public void onLog(String line) { session.update(line); }
+                            @Override public void onError(String message, String traceback) {
+                                session.update("脚本进程错误：" + message);
+                                android.util.Log.e("OAS_SCRIPT", message + "\n" + traceback);
+                            }
+                            @Override public void onGone() { scriptDone.countDown(); }
+                        });
+                    // Block until the script process dies or the user stops. The
+                    // foreground service stays alive so the notification remains.
+                    // onGone() (binder death) counts scriptDone down; the timeout
+                    // also lets us notice a user stop promptly.
+                    while (running.get() && !scriptDone.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                        // Script process still running; notification stays live.
                     }
-                    finally{host.restoreOrientation();host.close();}
-                    task.report.put("engine",result).put("engineTouches",host.touches());
-                    detail=result.getString("detail");status=running.get()?result.getString("status"):"cancelled";break;
+                    scriptProcess.stop();
+                    boolean wasStopped = !running.get();
+                    org.json.JSONObject result = new org.json.JSONObject();
+                    try { result = new org.json.JSONObject(lastState[0]); } catch (Exception ignored) { }
+                    task.report.put("engine", result);
+                    detail = wasStopped ? "计划运行已停止"
+                            : result.optString("message", "脚本进程已结束");
+                    status = wasStopped ? "cancelled" : "finished";
+                    break;
                 default: detail = new DailyTasks(task, action.equals("inspect"), packageName).run(action); break;
             }
             task.finish(action, status, detail);
@@ -173,9 +220,12 @@ public final class MonitorService extends Service {
     }
     @Override public void onDestroy() {
         running.set(false);
-        TaskEngine.requestStop();
-        // A stop can arrive before the executor starts; do not leave an abandoned owner lock.
-        if (!worker.shutdownNow().isEmpty()) { session.taskActive.set(false); session.notifyStateChanged(); }
+        // Kill the script process; the scheduler no longer lives in this process.
+        if (scriptProcess != null) scriptProcess.stop();
+        scriptDone.countDown();
+        worker.shutdownNow();
+        session.taskActive.set(false);
+        session.notifyStateChanged();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

@@ -625,7 +625,6 @@ object FloatingOverlayController {
             stoppingLocal = true
             session.update("正在停止任务…")
             ctx.stopService(Intent(ctx, MonitorService::class.java))
-            Thread({ TaskEngine.requestStop() }, "oas-overlay-stop").start()
         } else {
             if (uiState.tasksLoading) {
                 session.update("请等待配置加载")

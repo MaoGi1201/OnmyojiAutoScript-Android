@@ -27,6 +27,10 @@
         <service android:name=".MonitorService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated Onmyoji screen recognition on a Shizuku virtual display" />
         </service>
+        <!-- OAS scheduler runs in its own process, mirroring the desktop ScriptProcess.
+             Stopping it is a process kill, so no GIL cooperation or shared lock is needed. -->
+        <service android:name=".script.ScriptService" android:exported="false"
+            android:process=":script" android:isolatedProcess="false" />
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku"
             android:enabled="true" android:exported="true" android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />

@@ -2,4 +2,7 @@
 <paths>
     <!-- 更新包只放在 cacheDir/updates，按 SHA-256 命名且落盘后不再改写。 -->
     <cache-path name="updates" path="updates/" />
+    <!-- 导出的日志：优先写公共下载目录，回退到应用外部目录。 -->
+    <external-path name="downloads" path="Download/" />
+    <external-files-path name="exports" path="." />
 </paths>

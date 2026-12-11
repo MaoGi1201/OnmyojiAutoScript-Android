@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "70cc05e",
+    "sourceCommit": "9815841",
     "branch": "fix-jp",
-    "committedAt": "2026-12-05",
-    "description": "Revert \"fix(image): 仅对零搜索空间维度外扩 roi_pad，并 clamp 裁剪\"",
+    "committedAt": "2026-12-10",
+    "description": "feat(ActivityShikigami): 合入上游多玩法版本并支持多选配置",
     "dirty": true
   },
-  "archiveSha256": "f662e3f068c75819610736531967ded8fce68caddb6f1d8b25de99c421c50969"
+  "archiveSha256": "abf330d17c31f7923cba5e8dea2a6e92573e3a3b09e8142443127c75df18bfc6"
 }

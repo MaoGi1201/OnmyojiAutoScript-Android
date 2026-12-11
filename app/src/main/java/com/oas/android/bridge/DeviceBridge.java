@@ -122,6 +122,28 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
         return task.get(10, TimeUnit.SECONDS);
     }
 
+    /**
+     * Device-wide resumed package. isForeground in status() is scoped to our display,
+     * so a share sheet opening on the phone's own screen looks like "game still on
+     * top" and the game-frozen state is never detected. This reads the real resumed
+     * activity across displays instead.
+     */
+    @Override public String topPackage() {
+        return call(() -> {
+            try {
+                String dump = command("dumpsys", "activity", "activities");
+                java.util.regex.Pattern pattern = java.util.regex.Pattern
+                    .compile("topResumedActivity.*?([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+)/");
+                for (String line : dump.split("\n")) {
+                    if (!line.contains("topResumedActivity")) continue;
+                    java.util.regex.Matcher matcher = pattern.matcher(line);
+                    if (matcher.find()) return matcher.group(1);
+                }
+            } catch (Exception ignored) { }
+            return "";
+        });
+    }
+
     @Override public String status() {
         return call(() -> new JSONObject().put("uid", android.os.Process.myUid())
             .put("sdk", Build.VERSION.SDK_INT).put("displayId", displayId)
@@ -422,7 +444,11 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     }
     @Override public void clearPreviewSurface(long owner) {
         call(() -> {
-            if(previewOwner==owner) {
+            // owner==0 forces the preview owner to be dropped. The owner token is a
+            // per-process System.nanoTime(), so after an app restart a stale owner can
+            // never clear itself; without this the new UI would see "taken by other"
+            // and show nothing. Callers use 0 only on connect/prepare.
+            if(previewOwner==owner || owner==0L) {
                 cancelManualTouch();
                 onFrames(() -> { if(renderer!=null) renderer.setPreview(null); return null; });
                 previewOwner=0;updateDisplayKeepAlive();

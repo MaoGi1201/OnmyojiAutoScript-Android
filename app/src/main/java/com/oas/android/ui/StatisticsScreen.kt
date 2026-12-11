@@ -198,8 +198,22 @@ fun StatisticsPanel(controller: OasController) {
     val day = controller.statsDay
     val compareDay = controller.statsCompareDay
 
-    fun labelOf(name: String): String =
-        controller.labels.optString(name, name).takeIf { it.isNotBlank() } ?: name
+    // Stats come from log banners, where the task title is upper-cased
+    // (REALMRAID / AREABOSS), while the label table is keyed by camel case
+    // (RealmRaid / AreaBoss). Match case-insensitively so stats are localized too.
+    fun labelOf(name: String): String {
+        val labels = controller.labels
+        labels.optString(name).takeIf { it.isNotBlank() }?.let { return it }
+        val wanted = name.replace(" ", "").lowercase()
+        val keys = labels.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key.replace(" ", "").lowercase() == wanted) {
+                labels.optString(key).takeIf { it.isNotBlank() }?.let { return it }
+            }
+        }
+        return name
+    }
 
     val sortedTasks = remember(day, metric, sortField, descending, selectedHour) {
         val raw = day?.tasks.orEmpty()

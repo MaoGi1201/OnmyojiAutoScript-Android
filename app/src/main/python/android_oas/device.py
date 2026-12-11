@@ -114,7 +114,11 @@ def install(root,host,check):
             self.reset_image_batch_cache(self.image_frame_id)
             try:
                 snapshot = self.image.copy() if self.image.flags.writeable else self.image
-                self.screenshot_deque.append((int(time.time()*1000),snapshot))
+                # Must match the desktop shape: script.save_error_log() reads
+                # frame['time'] / frame['image'], so a (ms, image) tuple raises
+                # "tuple indices must be integers" and loses the error screenshots.
+                from datetime import datetime as _dt
+                self.screenshot_deque.append({'time':_dt.now(),'image':snapshot})
             except Exception:pass
             return self.image
         def screenshot_adb(self):return self.screenshot()
@@ -144,6 +148,12 @@ def install(root,host,check):
         def app_stop(self,package_name=None):check();host.stopPackage(str(package_name or self.package))
         def app_is_alive(self,package_name=None,**kwargs):return bool(self.adb_shell(['pidof',str(package_name or self.package)]).strip())
         def app_is_running(self):return bool(host.isGameForeground())
+        # Device-wide (all displays) resumed package. A share sheet opens on the
+        # phone's own screen, so the display-scoped foreground check above still
+        # reports the game; tasks use this to detect that they lost the screen.
+        def top_package(self):
+            try:return str(host.topPackage() or '')
+            except Exception:return ''
         def app_current_adb(self):return str(host.currentPackage())
         app_current_uiautomator2=app_current_adb
         def wait_app_start_ready(self,timeout=15,interval=.5):

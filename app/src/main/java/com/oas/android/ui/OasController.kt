@@ -178,18 +178,27 @@ class OasController(private val activity: Activity) {
     private fun displayTasks(preset: String, values: List<TaskItem>) {
         if (selectedPreset() == preset) {
             activePreset = preset
+            // parseTasks already dropped run flags when no run is active.
             tasks = values
         }
     }
     private fun parsePresets(raw: String): List<PresetItem> {
         val values = JSONArray(raw)
+        // Python answers running from its own _active/_schedule_active flags, which
+        // are always false in the UI process now that the scheduler lives in :script.
+        // The real answer is the main process's taskActive, applied to the preset the
+        // run belongs to. Without this the list read "0 running" during a run and the
+        // power key offered "start" instead of "stop".
+        val runActive = session.taskActive.get()
+        val current = activePreset
         return (0 until values.length()).map { index ->
             val item = values.getJSONObject(index)
             val preview = item.optJSONObject("preview") ?: JSONObject()
+            val name = item.getString("name")
             PresetItem(
-                name = item.getString("name"),
+                name = name,
                 active = item.optBoolean("active"),
-                running = item.optBoolean("running"),
+                running = item.optBoolean("running") || (runActive && name == current),
                 previewType = preview.optString("type", "none"),
                 previewId = preview.optString("id", ""),
                 previewTitle = preview.optString("title", ""),
@@ -199,12 +208,60 @@ class OasController(private val activity: Activity) {
     }
     private fun parseTasks(raw: String, preset: String): List<TaskItem> {
         val values = JSONArray(raw)
+        // "running" is run-owned state published by :script. A stopped - or killed -
+        // scheduler publishes nothing, so a flag left in the cached dashboard JSON
+        // stays true forever and reappears on any preset switch. taskActive in the
+        // main process is the only authority; every list goes through here
+        // (refresh, cached switch, import), so the gate belongs here too.
+        val runActive = session.taskActive.get()
         return (0 until values.length()).map { index ->
             val item = values.getJSONObject(index)
             TaskItem(item.getString("id"), item.getString("label"), item.optBoolean("enabled"),
                 item.optBoolean("runnable"), item.optBoolean("deferred"), item.optBoolean("hasScheduler"), item.optString("nextRun", ""),
-                item.getString("groupId"), item.getString("groupLabel"), item.optBoolean("running", false), preset)
+                item.getString("groupId"), item.getString("groupLabel"), item.optBoolean("running", false) && runActive, preset)
         }
+    }
+    /**
+     * Overlay the live scheduler frame pushed from :script onto the DB-backed list.
+     * Frame shape (identical to OASX's schedule message):
+     * {"running":{"name","next_run"},"pending":[{"name","next_run"}],"waiting":[...]}
+     * Only nextRun/running are taken; labels/enabled stay DB-authoritative.
+     */
+    private fun applyScheduleSnapshot(tasks: List<TaskItem>, preset: String): List<TaskItem> {
+        val frame = session.scheduleSnapshot
+        // A frame is only meaningful while our own run owns the scheduler; once it
+        // is stopped the last frame stays in memory and would keep marking a task
+        // as running (and overwrite nextRun) on presets that never ran it.
+        if(!session.taskActive.get() || frame.isBlank() || preset != activePreset) return tasks
+        return try {
+            val root = JSONObject(frame)
+            val times = HashMap<String, String>()
+            val running = HashSet<String>()
+            root.optJSONObject("running")?.let { run ->
+                val name = run.optString("name")
+                if(name.isNotBlank()) {
+                    running.add(name)
+                    run.optString("next_run").takeIf { it.isNotBlank() }?.let { times[name] = it }
+                }
+            }
+            listOf("pending", "waiting").forEach { key ->
+                val arr = root.optJSONArray(key) ?: return@forEach
+                for(i in 0 until arr.length()) {
+                    val it = arr.optJSONObject(i) ?: continue
+                    val name = it.optString("name")
+                    if(name.isBlank()) continue
+                    it.optString("next_run").takeIf { v -> v.isNotBlank() }?.let { v -> times[name] = v }
+                }
+            }
+            if(times.isEmpty() && running.isEmpty()) tasks
+            else tasks.map { task ->
+                // Frame names and task ids share the same camel-case spelling.
+                val nextRun = times[task.id] ?: task.nextRun
+                val isRunning = running.contains(task.id) || task.running
+                if(nextRun == task.nextRun && isRunning == task.running) task
+                else task.copy(nextRun = nextRun, running = isRunning)
+            }
+        } catch(_: Throwable) { tasks }
     }
     fun sync() {
         val wasActive = active
@@ -242,7 +299,10 @@ class OasController(private val activity: Activity) {
                 val owner = bundle.getString("active")
                 val raw = bundle.getJSONArray("dashboard").toString()
                 val presetsRaw = bundle.getJSONArray("presets").toString()
-                val values = parseTasks(raw, owner)
+                // The scheduler runs in :script, so the DB next_run can lag behind.
+                // Overlay the live schedule frame (same shape OASX consumes) before
+                // rendering, so the home list matches what is actually queued.
+                val values = applyScheduleSnapshot(parseTasks(raw, owner), owner)
                 val presetList = parsePresets(presetsRaw)
                 val translations = JSONObject(module.callAttr("labels").toString())
                 ui {
@@ -400,8 +460,18 @@ class OasController(private val activity: Activity) {
         }
     }
     private fun syncWithoutRefresh() { message = session.message; active = session.taskActive.get() && !busy; if(!active) stopping = false; connected = session.bridge != null
+        // Drop the last schedule frame as soon as no run owns the scheduler: it is
+        // a snapshot from a dead (or stopped) script process, and reusing it would
+        // resurrect "运行中" the next time the list is drawn.
+        if(!session.taskActive.get() && session.scheduleSnapshot.isNotEmpty()) session.scheduleSnapshot = ""
         shizukuStage = detectShizukuStage(); shizukuBinding = session.binding
-        val binder = session.bridge?.asBinder(); if(binder != knownBridge) { knownBridge = binder; deviceEpoch++; refreshDeviceStatus() } }
+        val binder = session.bridge?.asBinder(); if(binder != knownBridge) {
+            knownBridge = binder; deviceEpoch++; refreshDeviceStatus()
+            // A new bridge (or reconnection) invalidates any preview owner left by
+            // an earlier UI session; drop it so the preview can attach again.
+            val live = binder
+            if(live != null) executor.submit { try { session.bridge?.clearPreviewSurface(0L) } catch(_: Throwable) { } }
+        } }
     private fun refreshDeviceStatus() {
         if(session.bridge == null) { environmentReady = false; screenLabel = "等待连接"; return }
         executor.submit {
@@ -457,6 +527,7 @@ class OasController(private val activity: Activity) {
         }
     }
     fun clearLogs() { logLines = emptyList() }
+
     private fun parseErrorLogs(raw: String): List<ErrorLogItem> {
         val arr = JSONArray(raw)
         return (0 until arr.length()).map { idx ->
@@ -717,8 +788,17 @@ class OasController(private val activity: Activity) {
         if(stopping) return
         stopping = true
         message = "正在停止任务…"
+        // Stopping MonitorService kills the :script process in onDestroy, which
+        // is the whole scheduler. No in-process Python stop signal is needed.
         activity.stopService(Intent(activity, MonitorService::class.java))
-        Thread({ TaskEngine.requestStop() }, "oas-stop").start()
+        // Clear the run-owned state right away instead of waiting for the process
+        // to die: the schedule frame and the per-task "running" flags are copies
+        // of what :script last published, so they would stay on screen - and leak
+        // onto every other preset - after the stop.
+        session.scheduleSnapshot = ""
+        tasks = tasks.map { if(it.running) it.copy(running = false) else it }
+        session.taskActive.set(false)
+        session.notifyStateChanged()
     }
     fun connect() { session.connect(); sync() }
     /** 单一入口：Shizuku 服务优先，内置 ADB 仅作回退。 */
@@ -826,6 +906,10 @@ class OasController(private val activity: Activity) {
         val bridge = session.requireBridge()
         if(mode) bridge.usePrimaryDisplay() else bridge.createDisplay(dpi)
         session.primaryMode = mode
+        // The preview owner token is a per-process System.nanoTime(); a previous
+        // UI session can leave a stale owner in the bridge, which makes the new
+        // preview show "taken by another window" forever. Reset it here.
+        try { bridge.clearPreviewSurface(0L) } catch(_: Throwable) { }
         if(mode) "前台兼容环境已就绪" else "虚拟屏幕已创建"
     }
     fun release() = deviceOperation { try { session.restoreAudio() } finally { session.requireBridge().releaseDisplay() }; "运行屏幕已释放" }
