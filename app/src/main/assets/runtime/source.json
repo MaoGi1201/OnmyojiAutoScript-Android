@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "9815841",
+    "sourceCommit": "845c8fe",
     "branch": "fix-jp",
-    "committedAt": "2026-12-10",
-    "description": "feat(ActivityShikigami): 合入上游多玩法版本并支持多选配置",
+    "committedAt": "2026-12-12",
+    "description": "fix(ActivityShikigami): 跳过改用 OCR 并修中转页浮层与提示",
     "dirty": true
   },
-  "archiveSha256": "abf330d17c31f7923cba5e8dea2a6e92573e3a3b09e8142443127c75df18bfc6"
+  "archiveSha256": "076133501262906afff07932d7722c1a7dd966f9ab5b2a9d7918207650b6145d"
 }

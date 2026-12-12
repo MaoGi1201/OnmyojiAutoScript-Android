@@ -62,20 +62,20 @@
     "WeeklyTrifles"
   ],
   "taskCount": 60,
-  "fileCount": 3718,
-  "unpackedBytes": 68790110,
+  "fileCount": 3719,
+  "unpackedBytes": 68792726,
   "source": {
-    "sourceCommit": "9815841",
+    "sourceCommit": "845c8fe",
     "branch": "fix-jp",
-    "committedAt": "2026-12-10",
-    "description": "feat(ActivityShikigami): 合入上游多玩法版本并支持多选配置",
+    "committedAt": "2026-12-12",
+    "description": "fix(ActivityShikigami): 跳过改用 OCR 并修中转页浮层与提示",
     "dirty": true
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "abf330d17c31f7923cba5e8dea2a6e92573e3a3b09e8142443127c75df18bfc6",
+  "archiveSha256": "076133501262906afff07932d7722c1a7dd966f9ab5b2a9d7918207650b6145d",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -1209,8 +1209,8 @@
     },
     {
       "path": "tasks/ActivityShikigami/activities/normal.py",
-      "size": 26500,
-      "sha256": "d9b1bb30a5ed98b7a9c4933ae9de668cf1a0eea728c8ae580599a0b19cf0637c"
+      "size": 26784,
+      "sha256": "77ba4fcecacb0220cb7c59dc7c7011cc48519872addd951fa0e7cc6fed46ae5b"
     },
     {
       "path": "tasks/ActivityShikigami/activities/rich_man.py",
@@ -1669,13 +1669,18 @@
     },
     {
       "path": "tasks/ActivityShikigami/as/page/as_skip_button.png",
-      "size": 2144,
-      "sha256": "0699641ec83395ca0c05c8b20410b41d2750ebc1b79aa821d8a567d4848f0751"
+      "size": 3750,
+      "sha256": "8113079ec6e5bc4cf31e10c520229cf622346a54735befcc823fecd4995600b6"
     },
     {
       "path": "tasks/ActivityShikigami/as/page/image.json",
       "size": 1314,
-      "sha256": "491c4754bfa366dedfef531ee3e1153d39718d0acb46b934eae06b00c81928f1"
+      "sha256": "3078dfd6fc2dc5215e9a796840847c6007d8c5b8e7920d709e4b38c392c11e07"
+    },
+    {
+      "path": "tasks/ActivityShikigami/as/page/ocr.json",
+      "size": 224,
+      "sha256": "ca47b6b551b4f30cab0b69f29abc5f1c0fd541df95923e331ff49811f0f74b54"
     },
     {
       "path": "tasks/ActivityShikigami/as/richman/as_lock.png",
@@ -1799,8 +1804,8 @@
     },
     {
       "path": "tasks/ActivityShikigami/assets.py",
-      "size": 25089,
-      "sha256": "6f7a28e0211d912f106f3091a1f7356d54b628fce6a7f723c37a66cca97a3ce1"
+      "size": 25275,
+      "sha256": "9a8b807eadf03ed8b0ec8c079c1b2c387ff20da2513c7f9a388511bd7670f04a"
     },
     {
       "path": "tasks/ActivityShikigami/base_act.py",
@@ -1814,8 +1819,8 @@
     },
     {
       "path": "tasks/ActivityShikigami/page.py",
-      "size": 8513,
-      "sha256": "84b820d8e464d88142ceafce5ea2fa7318973770190e449e05a6fe1a340dc0b9"
+      "size": 8829,
+      "sha256": "0c699af439c9ef53d7a821f224f3192cdac4760ae45f7f216432e370f562ca91"
     },
     {
       "path": "tasks/ActivityShikigami/script_task.py",
