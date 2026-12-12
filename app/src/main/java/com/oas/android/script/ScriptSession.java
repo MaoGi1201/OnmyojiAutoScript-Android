@@ -50,19 +50,32 @@ public final class ScriptSession implements com.oas.android.engine.PythonHostCon
         notifyStateChanged();
     }
 
+    /**
+     * One state channel, one complete snapshot. Every publisher merges its fields
+     * into the same object and sends the whole thing once - the desktop
+     * ScriptProcess.state_queue / broadcast_state contract.
+     */
+    private volatile String snapshot = "{}";
+
     public void notifyStateChanged() {
-        try {
-            if (callback != null) {
-                callback.onState("{\"message\":" + quote(message) + ",\"package\":" + quote(gamePackage) + "}");
-            }
-        } catch (RemoteException ignored) { }
+        mergeAndPush("{\"state\":\"running\",\"message\":" + quote(message)
+            + ",\"package\":" + quote(gamePackage) + "}");
     }
 
-    /** Push a raw scheduler snapshot; the main process hands it straight to the UI. */
-    @Override public void publishSchedule(String json) {
+    @Override public void publishState(String json) { mergeAndPush(json); }
+
+    private void mergeAndPush(String patch) {
         try {
-            if (callback != null) callback.onSchedule(json);
-        } catch (RemoteException ignored) { }
+            org.json.JSONObject merged = new org.json.JSONObject(snapshot);
+            org.json.JSONObject fields = new org.json.JSONObject(patch);
+            java.util.Iterator<String> keys = fields.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                merged.put(key, fields.get(key));
+            }
+            snapshot = merged.toString();
+            if (callback != null) callback.onState(snapshot);
+        } catch (Exception ignored) { }
     }
 
     public void reportError(String message, String traceback) {

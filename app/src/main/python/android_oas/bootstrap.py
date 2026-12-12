@@ -17,7 +17,6 @@ from typing import Any
 
 _root=None
 _host=None
-_config=None
 _config_name='android'
 _active=False
 _schedule_active=False
@@ -330,9 +329,15 @@ def _normalize_android_device(settings,create=False):
         if getattr(device,field)!=value:
             setattr(device,field,value);reasons.append(field)
     # 手机端永远走 adb 这一路：桌面版模式会让 device 组按 Win32 分支初始化，安卓上必炸。
-    if str(getattr(device,'emulator_control',''))!='emulator':
+    # emulator_control 是 Enum：str(EmulatorControl.EMULATOR) 是 'EmulatorControl.EMULATOR'
+    # 而不是 'emulator'，用 str() 比较会永远判定"不一致"，于是每次读配置都存盘——
+    # 存盘顶掉 mtime，:script 的 wait_until 被打断，空闲时反复回庭院。必须比较 value。
+    current_mode=getattr(device,'emulator_control','')
+    if getattr(current_mode,'value',current_mode)!='emulator':
         try:
-            device.emulator_control='emulator';reasons.append('emulator_control')
+            mode_type=type(current_mode) if hasattr(current_mode,'value') else None
+            device.emulator_control=mode_type('emulator') if mode_type is not None else 'emulator'
+            reasons.append('emulator_control')
         except Exception:
             pass
     if not checkin.manual_claim:
@@ -353,46 +358,22 @@ def _load_config(name):
     return _normalize_android_device(Config(name),create=not exists)
 
 def config(preset=None):
-    global _config
-    with _config_lock:
-        if preset is not None:
-            name=_validate_preset_name(preset)
-            if name!=_config_name:
-                if not (_root/'config'/f'{name}.json').is_file():
-                    raise ValueError('预设不存在：'+name)
-                return _load_config(name)
-        if _config is None:_config=_load_config(_config_name)
-        return _config
+    """Desktop MainManager.config_cache(name) == Config(name): always read from disk.
 
-
-def _config_on_disk(name):
-    """Fresh Config for a write path.
-
-    The process-wide cache (`_config`) only ever holds the ACTIVE preset, and it
-    can be minutes old: the scheduler in :script keeps advancing
-    `scheduler.next_run` on disk while this process sits on its snapshot. Saving
-    that snapshot writes every other task's next_run back to the values it saw
-    at load time - which is exactly how "所有任务时间被重置回去" happens after the
-    UI touches a single field. Write paths therefore always start from the file.
+    No process-wide snapshot. The :script scheduler advances next_run on disk
+    while this process is idle, so every read and every write starts from the file;
+    that is the whole reason the desktop version dropped its config cache.
     """
-    from module.config.config import Config
-    path=_root/'config'/f'{name}.json'
-    if not path.is_file():raise ValueError('预设不存在：'+name)
-    _sanitize_device_json(path)
-    return _normalize_android_device(Config(name))
+    with _config_lock:
+        name=_config_name if preset is None else _validate_preset_name(preset)
+        if not (_root/'config'/f'{name}.json').is_file():
+            raise ValueError('预设不存在：'+name)
+        return _load_config(name)
 
 
 def _save_config(settings,reason):
-    """Persist once, drop the cached snapshot and leave a one-line trace.
-
-    One line per real edit is cheap and makes a future "times went back" report
-    traceable instead of guesswork.
-    """
-    global _config
     settings.save()
-    _config=None
-    try:print(f'[OASA] config save {settings.config_name} ({reason})',flush=True)
-    except Exception:pass
+    _notify_state()
 
 
 def set_active_config(name):
@@ -402,11 +383,10 @@ def set_active_config(name):
         return preset_bundle()
 
 def _activate_preset_locked(preset):
-    global _config,_config_name
-    settings=config(preset)
+    global _config_name
     if preset is not None:
         _config_name=_validate_preset_name(preset)
-        _config=settings
+        config(preset)
 
 def preset_bundle(preset=None):
     # The UI polls this every couple of seconds. Nothing on this path may load a
@@ -469,7 +449,7 @@ def _list_presets(selected,settings=None):
 
 
 def create_preset(name,source=None,import_json=None):
-    global _config,_config_name
+    global _config_name
     with _config_lock:
         if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再新建预设')
         clean=_validate_preset_name(name)
@@ -497,11 +477,11 @@ def create_preset(name,source=None,import_json=None):
         except Exception:
             if target.exists():target.unlink()
             raise
-        _config_name=clean;_config=settings
+        _config_name=clean
         return preset_bundle()
 
 def rename_preset(old_name,new_name,selected=None):
-    global _config,_config_name
+    global _config_name
     with _config_lock:
         if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再重命名')
         old_clean=_validate_preset_name(old_name)
@@ -516,11 +496,11 @@ def rename_preset(old_name,new_name,selected=None):
         raw['config_name']=new_clean
         dst.write_text(json.dumps(raw,ensure_ascii=False,indent=2),encoding='utf-8')
         src.unlink()
-        if _config_name==old_clean:_config_name=new_clean;_config=None
+        if _config_name==old_clean:_config_name=new_clean
         return preset_bundle(new_clean if selected==old_clean else selected)
 
 def delete_preset(name,selected=None):
-    global _config,_config_name
+    global _config_name
     with _config_lock:
         if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再删除预设')
         clean=_validate_preset_name(name)
@@ -530,7 +510,7 @@ def delete_preset(name,selected=None):
         if not remaining:raise ValueError('至少保留一个脚本预设')
         target=_root/'config'/f'{clean}.json'
         if target.is_file():target.unlink()
-        if _config_name==clean:_config_name=remaining[0];_config=None
+        if _config_name==clean:_config_name=remaining[0]
         return preset_bundle(remaining[0] if selected==clean else selected)
 
 def export_preset(name=None):
@@ -546,7 +526,7 @@ def import_task_json(name,json_text,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，请稍后再导入')
-        settings=_config_on_disk(preset)
+        settings=config(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         key=entry['configKey']
         if key is None:raise ValueError('该任务没有独立配置')
@@ -784,13 +764,13 @@ def set_task_enabled(name,enabled,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
-        settings=_config_on_disk(preset)
+        settings=config(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
         model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
         if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务只能单独运行')
         model.scheduler.enable=bool(enabled);_save_config(settings,'enable '+name)
-        _wakeup_event.set();_notify_state()
+        _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def set_task_next_run(name,next_run,enable=None,preset=None):
@@ -798,7 +778,7 @@ def set_task_next_run(name,next_run,enable=None,preset=None):
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
         if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可调整调度时间')
-        settings=_config_on_disk(preset)
+        settings=config(preset)
         entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
         if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
         model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
@@ -806,7 +786,7 @@ def set_task_next_run(name,next_run,enable=None,preset=None):
         model.scheduler.next_run=datetime.fromisoformat(str(next_run).strip().replace(' ','T'))
         if enable is not None:model.scheduler.enable=bool(enable)
         _save_config(settings,'next_run '+name)
-        _wakeup_event.set();_notify_state()
+        _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def quick_run_task(name,preset=None):
@@ -824,7 +804,7 @@ def bulk_quick_schedule(run_now,preset=None):
     target=datetime.now().replace(microsecond=0)+(timedelta(days=-1) if run_now else timedelta(days=1))
     with _config_lock:
         preset=_config_name if preset is None else _validate_preset_name(preset)
-        settings=_config_on_disk(preset);changed=False
+        settings=config(preset);changed=False
         for entry in json.loads(catalog(settings)):
             if not entry['runnable'] or not entry['configKey']:continue
             if _task_is_running(preset,entry['id']):continue
@@ -834,12 +814,12 @@ def bulk_quick_schedule(run_now,preset=None):
                 scheduler.next_run=target;changed=True
         if changed:
             _save_config(settings,'bulk '+('run-now' if run_now else 'tomorrow'))
-            _wakeup_event.set();_notify_state()
+            _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def save_task_config(name,data,preset=None):
     with _config_lock:
-        return _save_task_config(name,data,_config_on_disk(_config_name if preset is None else _validate_preset_name(preset)))
+        return _save_task_config(name,data,config(_config_name if preset is None else _validate_preset_name(preset)))
 
 def _save_task_config(name,data,settings):
     entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
@@ -848,10 +828,19 @@ def _save_task_config(name,data,settings):
         return _task_config(name,settings)
     old=getattr(settings.model,entry['configKey'])
     replacement=type(old).model_validate(json.loads(str(data)))
+    # 表单 payload 里带着"打开页面那一刻"的 scheduler.next_run/enable。整段覆盖会把
+    # 这期间调度器推进过的时间写回旧值（表现为某个任务时间被重置）。调度只由
+    # set_task_enabled / set_task_next_run 改，保存参数时一律沿用磁盘上的调度块。
+    disk_scheduler=getattr(old,'scheduler',None)
+    if disk_scheduler is not None and hasattr(replacement,'scheduler'):
+        try:
+            replacement.scheduler=disk_scheduler
+        except Exception:
+            pass
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
         raise ValueError('手机版大神签到使用无需 Root 的界面领取模式，请保持“手动领取”开启')
     setattr(settings.model,entry['configKey'],replacement);_save_config(settings,'task '+name)
-    _wakeup_event.set();_notify_state()
+    _wakeup_event.set()
     return _task_config(name,settings)
 
 
@@ -1102,25 +1091,17 @@ def start_scheduler(root,host,preset='android'):
     # Forward it to the main process instead; Script.loop() itself is untouched.
     class _StateQueue:
         def put(self,value):
+            # Desktop ScriptProcess: script.loop() puts {"schedule": ...} onto the
+            # state_queue once per loop and the main process broadcasts that single
+            # snapshot over the websocket. Do the same here - one channel, one frame.
             try:
-                extra='';task=''
-                if isinstance(value,dict) and 'schedule' in value:
-                    schedule=value['schedule']
-                    extra=json.dumps(schedule,ensure_ascii=False,default=str)[:4000]
-                    running=schedule.get('running') if isinstance(schedule,dict) else None
-                    if isinstance(running,dict):
-                        task=str(running.get('name','') or '')
-                # Publish the current task for the UI process, which can no longer
-                # see this scheduler's in-memory state.
+                if not isinstance(value,dict) or 'schedule' not in value:return
+                schedule=value['schedule']
+                running=schedule.get('running') if isinstance(schedule,dict) else None
+                task=str(running.get('name','') or '') if isinstance(running,dict) else ''
                 _write_runner_state(task,_config_name)
-                host.log('[SCHEDULE] '+extra)
-                # Hand the raw schedule frame to the UI, exactly like OASX consumes
-                # its {running,pending,waiting} schedule message.
-                publish=getattr(host,'publishSchedule',None)
-                if callable(publish) and isinstance(value,dict) and 'schedule' in value:
-                    try:publish(json.dumps(value['schedule'],ensure_ascii=False,default=str))
-                    except Exception:pass
-                host.notifyStateChanged()
+                host.publishState(json.dumps(dict(state='running',schedule=schedule),
+                                            ensure_ascii=False,default=str))
             except Exception:pass
     script.state_queue=_StateQueue()
     if callable(install_state_channel):install_state_channel(script)

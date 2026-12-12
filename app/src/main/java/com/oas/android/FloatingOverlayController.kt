@@ -520,20 +520,37 @@ object FloatingOverlayController {
         loadTasksAsync(name, current)
     }
 
-    private fun parseOverlayTasks(raw: String): List<OverlayTask> {
+    /** Chinese label for a live running task, so the subtitle matches "待运行 · 中文名". */
+    private fun overlayTaskLabel(ctx: Context, preset: String, id: String): String {
+        if (id.isBlank()) return ""
+        val raw = ctx.getSharedPreferences("MainActivity", 0).getTaskSummary(preset) ?: return id
+        return try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (obj.optString("id") == id) return obj.optString("label").ifBlank { id }
+            }
+            id
+        } catch (_: Throwable) { id }
+    }
+
+    private fun parseOverlayTasks(raw: String, runActive: Boolean, frame: String): List<OverlayTask> {
         val arr = JSONArray(raw)
         val nowStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val snapshot = com.oas.android.engine.ScriptSnapshot.parse(frame)
         val result = mutableListOf<OverlayTask>()
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
             if (!obj.optBoolean("enabled") || !obj.optBoolean("hasScheduler")) continue
-            val nextRun = obj.optString("nextRun", "").trim()
-            val running = obj.optBoolean("running")
-            val due = !running && (nextRun.isEmpty() || nextRun <= nowStr)
+            val id = obj.optString("id")
+            val nextRun = com.oas.android.engine.ScriptSnapshot.time(snapshot.times[id] ?: obj.optString("nextRun", ""))
+            // ScriptState (taskActive) plus the live frame are the only authorities.
+            val running = runActive && id == snapshot.runningTask
+            val due = runActive && !running && (nextRun.isEmpty() || nextRun <= nowStr)
             result.add(
                 OverlayTask(
-                    id = obj.optString("id"),
-                    label = obj.optString("label").ifBlank { obj.optString("id") },
+                    id = id,
+                    label = obj.optString("label").ifBlank { id },
                     nextRun = nextRun,
                     running = running,
                     due = due
@@ -560,7 +577,7 @@ object FloatingOverlayController {
                 val owner = bundle.getString("active")
                 val raw = bundle.getJSONArray("dashboard").toString()
                 val presetsRaw = bundle.getJSONArray("presets").toString()
-                val parsed = parseOverlayTasks(raw)
+                val parsed = parseOverlayTasks(raw, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     if (loadId == taskLoadId) {
                         val current = prefs.getString("activePreset", "android") ?: "android"
@@ -600,7 +617,7 @@ object FloatingOverlayController {
                 val engine = TaskEngine.initialize(ctx, PythonHost(session, pkg))
                 val method = if (runNow) "quick_run_task" else "quick_wait_task"
                 val raw = engine.callAttr(method, taskId, presetName).toString()
-                val parsed = parseOverlayTasks(raw)
+                val parsed = parseOverlayTasks(raw, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     prefs.edit().putTaskSummary(presetName, raw).apply()
                     if (prefs.getString("activePreset", "android") == presetName && uiState.preset == presetName) {
@@ -650,10 +667,14 @@ object FloatingOverlayController {
         refreshState()
     }
 
-    private fun loadPresets(ctx: Context, activeName: String): List<OverlayPreset> {
+    private fun loadPresets(ctx: Context, activeName: String, runActive: Boolean, frame: String): List<OverlayPreset> {
         val byName = linkedMapOf<String, OverlayPreset>()
         val prefs = ctx.getSharedPreferences("MainActivity", 0)
         val cached = prefs.getString("presetSummary", null)
+        // ScriptState (taskActive) plus the live frame are the only authorities;
+        // presetSummary's disk-time based preview is informational only.
+        val liveRunning = com.oas.android.engine.ScriptSnapshot.parse(frame).runningTask
+        val runningTitle = if (runActive && liveRunning.isNotBlank()) overlayTaskLabel(ctx, activeName, liveRunning) else ""
         if (!cached.isNullOrBlank()) {
             try {
                 val arr = JSONArray(cached)
@@ -665,7 +686,7 @@ object FloatingOverlayController {
                     val title = preview?.optString("title").orEmpty()
                     val type = preview?.optString("type").orEmpty()
                     val sub = when {
-                        obj.optBoolean("running") -> "运行中"
+                        runActive && name == activeName -> if (runningTitle.isNotBlank()) "运行中 · $runningTitle" else "运行中"
                         type == "pending" && title.isNotBlank() -> "待运行 · $title"
                         type == "waiting" && title.isNotBlank() -> "等待中 · $title"
                         else -> ""
@@ -716,7 +737,7 @@ object FloatingOverlayController {
         val cachedTasks = prefs.getTaskSummary(activePreset)
         val (parsedTasks, resolvedTasksPreset) = when {
             !cachedTasks.isNullOrBlank() -> try {
-                parseOverlayTasks(cachedTasks) to activePreset
+                parseOverlayTasks(cachedTasks, active, session.scheduleSnapshot) to activePreset
             } catch (_: Throwable) {
                 if (uiState.tasksPreset == activePreset) uiState.tasks to activePreset else emptyList<OverlayTask>() to ""
             }
@@ -726,7 +747,7 @@ object FloatingOverlayController {
         uiState = uiState.copy(
             appearance = appearance,
             preset = activePreset,
-            presets = if (selectedTab == OverlayTab.CONFIG || forceFull) loadPresets(ctx, activePreset) else uiState.presets,
+            presets = if (selectedTab == OverlayTab.CONFIG || forceFull) loadPresets(ctx, activePreset, active, session.scheduleSnapshot) else uiState.presets,
             tasks = parsedTasks,
             tasksPreset = resolvedTasksPreset,
             isPrimary = prefs.getBoolean("primaryMode", session.primaryMode),

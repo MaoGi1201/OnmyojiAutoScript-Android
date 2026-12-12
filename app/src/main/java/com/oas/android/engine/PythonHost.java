@@ -87,6 +87,6 @@ public class PythonHost implements AutoCloseable {
     public void log(String text){session.update(text);android.util.Log.i("OAS_ENGINE",text);}
     public void notifyStateChanged(){session.notifyStateChanged();}
     /** Called from Python with the raw {"running":..,"pending":[..]} scheduler frame. */
-    public void publishSchedule(String json){try{session.publishSchedule(json);}catch(Exception ignored){}}
+    public void publishState(String json){try{session.publishState(json);}catch(Exception ignored){}}
     public int touches(){return touches;}
 }

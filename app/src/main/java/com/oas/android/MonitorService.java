@@ -164,10 +164,9 @@ public final class MonitorService extends Service {
         }
     };
 
-    /** "[OAS_RESULT] {status,task,error,message}" comes from android_host's exception funnel. */
-    private void handleResultFrame(String line) {
+    /** "result" field of the state frame, from android_host's exception funnel. */
+    private void handleResult(org.json.JSONObject json) {
         try {
-            org.json.JSONObject json = new org.json.JSONObject(line.substring("[OAS_RESULT] ".length()).trim());
             String status = json.optString("status", "");
             String task = json.optString("task", "");
             String message = optText(json, "message");
@@ -192,7 +191,7 @@ public final class MonitorService extends Service {
             }
             notifyResult(title, label + "：" + detail);
         } catch (Exception error) {
-            android.util.Log.w("OAS", "bad result frame: " + line, error);
+            android.util.Log.w("OAS", "bad result frame: " + json, error);
         }
     }
 
@@ -254,34 +253,35 @@ public final class MonitorService extends Service {
                     // UI refreshes only when session.stateVersion changes. The scheduler
                     // lives in another process now, so nothing bumped it and the home
                     // page stayed frozen. Tick it on state pushes, throttled because
-                    // [SCHEDULE] is published often.
+                    // state frames are published often.
                     final java.util.concurrent.atomic.AtomicLong lastTick =
                         new java.util.concurrent.atomic.AtomicLong(0);
                     scriptProcess.start(session.requireBridge(), preset, packageName, dpi, session.primaryMode,
                         new com.oas.android.script.ScriptProcessController.Listener() {
                             @Override public void onState(String json) {
+                                // Single state channel (desktop state_queue): schedule
+                                // snapshots, results and messages all arrive in one frame.
                                 lastState[0] = json;
                                 try {
-                                    String message = new org.json.JSONObject(json).optString("message", "");
+                                    org.json.JSONObject frame = new org.json.JSONObject(json);
+                                    String message = frame.optString("message", "");
                                     if (!message.isEmpty()) session.update(message);
+                                    org.json.JSONObject schedule = frame.optJSONObject("schedule");
+                                    if (schedule != null) {
+                                        session.scheduleSnapshot = schedule.toString();
+                                        // Schedule frames are the scheduler's heartbeat too.
+                                        session.lastActivityAt = android.os.SystemClock.elapsedRealtime();
+                                    }
+                                    org.json.JSONObject result = frame.optJSONObject("result");
+                                    if (result != null) handleResult(result);
                                 } catch (Exception ignored) { }
                                 long now = android.os.SystemClock.elapsedRealtime();
                                 if (now - lastTick.get() >= 2000 && lastTick.compareAndSet(lastTick.get(), now)) {
                                     session.notifyStateChanged();
                                 }
                             }
-                            @Override public void onSchedule(String json) {
-                                // Same payload OASX reads from its schedule frame; keep it
-                                // on the session so the UI can render real next_run values.
-                                session.scheduleSnapshot = json;
-                                // Schedule frames are the scheduler's heartbeat too: a hung
-                                // task stops publishing them while still being "running".
-                                session.lastActivityAt = android.os.SystemClock.elapsedRealtime();
-                                session.notifyStateChanged();
-                            }
                             @Override public void onLog(String line) {
-                                if (line != null && line.startsWith("[OAS_RESULT] ")) { handleResultFrame(line); return; }
-                                session.update(line);
+                                if (line != null) session.update(line);
                             }
                             @Override public void onError(String message, String traceback) {
                                 session.update("脚本进程错误：" + message);

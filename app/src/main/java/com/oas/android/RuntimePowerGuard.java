@@ -47,13 +47,7 @@ public final class RuntimePowerGuard implements AutoCloseable {
                 acquireCpu();
             }
             session.requireBridge().configureRuntime(true,awake,options.getBoolean("fpsEnabled",true));
-            int rawCapture=options.getInt("captureFps",30);
-            int rawPreview=options.getInt("previewFps",30);
-            if(DeviceSession.safeCaptureFps(rawCapture)!=rawCapture||DeviceSession.safePreviewFps(rawPreview)!=rawPreview)
-                session.update("帧率设置 "+rawCapture+"/"+rawPreview+" 超出支持范围，启动时已回退");
-            session.requireBridge().configureFrameRates(
-                    DeviceSession.safeCaptureFps(rawCapture),
-                    DeviceSession.safePreviewFps(rawPreview));
+            session.requireBridge().configureFrameRates(options.getInt("captureFps",30),options.getInt("previewFps",30));
             if(options.getBoolean("autoMute",false)&&!session.isGameMuted(pkg)) {muted=true;session.setGameMuted(pkg,true);}
             if(options.getBoolean("autoPanelOff",false)&&!session.primaryMode)session.requireBridge().setDisplayPower(false);
         }catch(Exception failure){close();throw failure;}

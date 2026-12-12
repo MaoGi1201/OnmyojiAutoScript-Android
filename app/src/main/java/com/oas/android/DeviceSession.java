@@ -776,29 +776,11 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
                 restoreAudio(connected);
                 android.content.SharedPreferences options=appContext.getSharedPreferences("MainActivity",0);
                 connected.configureRuntime(taskActive.get(),options.getBoolean("keepAwake",true),options.getBoolean("fpsEnabled",true));
-                int rawCapture=options.getInt("captureFps",30);
-                int rawPreview=options.getInt("previewFps",30);
-                int capture=safeCaptureFps(rawCapture);
-                int preview=safePreviewFps(rawPreview);
-                // A stale preference (an older build, a restored backup) used to fail the whole
-                // recovery with "不支持的帧率" and stop the rest of the restore. Print the RAW
-                // values, otherwise the clamp itself hides what was actually stored.
-                if(capture!=rawCapture||preview!=rawPreview)
-                    update("帧率设置 "+rawCapture+"/"+rawPreview+" 超出支持范围，已回退到 "+capture+"/"+preview);
-                connected.configureFrameRates(capture,preview);
+                connected.configureFrameRates(options.getInt("captureFps",30),options.getInt("previewFps",30));
             }catch(Exception error){update("设备已连接，系统状态恢复待重试："+error.getMessage());}
         },"oas-device-recovery").start();
     }
 
-    /** Bridge accepts capture 15/30/60 and preview 30/60; snap anything else to the nearest legal value. */
-    static int safeCaptureFps(int value) {
-        if (value == 15 || value == 60) return value;
-        return 30;
-    }
-
-    static int safePreviewFps(int value) {
-        return value == 60 ? 60 : 30;
-    }
     public boolean isGameMuted(String pkg) {
         return appContext.getSharedPreferences("device_recovery",0).contains("audio:"+pkg);
     }

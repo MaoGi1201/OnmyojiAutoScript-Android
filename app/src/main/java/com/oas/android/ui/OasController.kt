@@ -89,10 +89,8 @@ class OasController(private val activity: Activity) {
     var overlayGranted by mutableStateOf(com.oas.android.FloatingOverlayController.canDrawOverlays(activity)); private set
     private var autoShownOverlayOnce = false
     private val overlayListener = Runnable { ui { floatingBallVisible = com.oas.android.FloatingOverlayController.isShowing() } }
-    // 读盘时就钳到桥接支持的取值（取图 15/30/60、预览 30/60）：旧版本或恢复的备份
-    // 里可能存着 24/120 这类值，直接透传会被 configureFrameRates 判成"不支持的帧率"。
-    var captureFps by mutableIntStateOf(safeCaptureFps(preferences.getInt("captureFps",30))); private set
-    var previewFps by mutableIntStateOf(safePreviewFps(preferences.getInt("previewFps",30))); private set
+    var captureFps by mutableIntStateOf(preferences.getInt("captureFps",30)); private set
+    var previewFps by mutableIntStateOf(preferences.getInt("previewFps",30)); private set
     var gameMuted by mutableStateOf(false); private set
     private var refreshingSystem=false
     var pending by mutableStateOf(setOf<String>()); private set
@@ -152,9 +150,7 @@ class OasController(private val activity: Activity) {
         tasks = cachedTasks(activePreset)
         val cachedPresets = preferences.getString("presetSummary", null)
         presets = try {
-            if(cachedPresets != null) parsePresets(cachedPresets).map {
-                if(!session.taskActive.get()) it.copy(running = false) else it
-            }.ifEmpty {
+            if(cachedPresets != null) parsePresets(cachedPresets).ifEmpty {
                 listOf(PresetItem(activePreset, active = true, running = false, previewType = "none", previewId = "", previewTitle = "", previewTime = ""))
             } else {
                 listOf(PresetItem(activePreset, active = true, running = false, previewType = "none", previewId = "", previewTitle = "", previewTime = ""))
@@ -186,11 +182,7 @@ class OasController(private val activity: Activity) {
     }
     private fun parsePresets(raw: String): List<PresetItem> {
         val values = JSONArray(raw)
-        // Python answers running from its own _active/_schedule_active flags, which
-        // are always false in the UI process now that the scheduler lives in :script.
-        // The real answer is the main process's taskActive, applied to the preset the
-        // run belongs to. Without this the list read "0 running" during a run and the
-        // power key offered "start" instead of "stop".
+        // ScriptState is owned by the main process (desktop ScriptProcess.start/stop).
         val runActive = session.taskActive.get()
         val current = activePreset
         return (0 until values.length()).map { index ->
@@ -200,7 +192,7 @@ class OasController(private val activity: Activity) {
             PresetItem(
                 name = name,
                 active = item.optBoolean("active"),
-                running = item.optBoolean("running") || (runActive && name == current),
+                running = runActive && name == current,
                 previewType = preview.optString("type", "none"),
                 previewId = preview.optString("id", ""),
                 previewTitle = preview.optString("title", ""),
@@ -210,17 +202,12 @@ class OasController(private val activity: Activity) {
     }
     private fun parseTasks(raw: String, preset: String): List<TaskItem> {
         val values = JSONArray(raw)
-        // "running" is run-owned state published by :script. A stopped - or killed -
-        // scheduler publishes nothing, so a flag left in the cached dashboard JSON
-        // stays true forever and reappears on any preset switch. taskActive in the
-        // main process is the only authority; every list goes through here
-        // (refresh, cached switch, import), so the gate belongs here too.
-        val runActive = session.taskActive.get()
+        // The dashboard is a disk read; running state comes only from the live frame.
         return (0 until values.length()).map { index ->
             val item = values.getJSONObject(index)
             TaskItem(item.getString("id"), item.getString("label"), item.optBoolean("enabled"),
                 item.optBoolean("runnable"), item.optBoolean("deferred"), item.optBoolean("hasScheduler"), item.optString("nextRun", ""),
-                item.getString("groupId"), item.getString("groupLabel"), item.optBoolean("running", false) && runActive, preset)
+                item.getString("groupId"), item.getString("groupLabel"), false, preset)
         }
     }
     /**
@@ -230,40 +217,16 @@ class OasController(private val activity: Activity) {
      * Only nextRun/running are taken; labels/enabled stay DB-authoritative.
      */
     private fun applyScheduleSnapshot(tasks: List<TaskItem>, preset: String): List<TaskItem> {
-        val frame = session.scheduleSnapshot
-        // A frame is only meaningful while our own run owns the scheduler; once it
-        // is stopped the last frame stays in memory and would keep marking a task
-        // as running (and overwrite nextRun) on presets that never ran it.
-        if(!session.taskActive.get() || frame.isBlank() || preset != activePreset) return tasks
-        return try {
-            val root = JSONObject(frame)
-            val times = HashMap<String, String>()
-            val running = HashSet<String>()
-            root.optJSONObject("running")?.let { run ->
-                val name = run.optString("name")
-                if(name.isNotBlank()) {
-                    running.add(name)
-                    run.optString("next_run").takeIf { it.isNotBlank() }?.let { times[name] = it }
-                }
-            }
-            listOf("pending", "waiting").forEach { key ->
-                val arr = root.optJSONArray(key) ?: return@forEach
-                for(i in 0 until arr.length()) {
-                    val it = arr.optJSONObject(i) ?: continue
-                    val name = it.optString("name")
-                    if(name.isBlank()) continue
-                    it.optString("next_run").takeIf { v -> v.isNotBlank() }?.let { v -> times[name] = v }
-                }
-            }
-            if(times.isEmpty() && running.isEmpty()) tasks
-            else tasks.map { task ->
-                // Frame names and task ids share the same camel-case spelling.
-                val nextRun = times[task.id] ?: task.nextRun
-                val isRunning = running.contains(task.id) || task.running
-                if(nextRun == task.nextRun && isRunning == task.running) task
-                else task.copy(nextRun = nextRun, running = isRunning)
-            }
-        } catch(_: Throwable) { tasks }
+        // Only the live state channel may say a task is running or when it runs next.
+        if(!session.taskActive.get() || preset != activePreset) return tasks
+        val frame = com.oas.android.engine.ScriptSnapshot.parse(session.scheduleSnapshot)
+        if(frame.times.isEmpty() && frame.runningTask.isBlank()) return tasks
+        return tasks.map { task ->
+            val nextRun = frame.times[task.id] ?: task.nextRun
+            val isRunning = task.id == frame.runningTask
+            if(nextRun == task.nextRun && isRunning == task.running) task
+            else task.copy(nextRun = nextRun, running = isRunning)
+        }
     }
     fun sync() {
         val wasActive = active
@@ -966,22 +929,9 @@ class OasController(private val activity: Activity) {
         }
     }
     fun frameRate(capture: Int=captureFps,preview: Int=previewFps) {
-        applyFrameRates(capture, preview)
-    }
-
-    /**
-     * Bridge accepts capture 15/30/60 and preview 30/60. Older builds and restored
-     * backups can hold other numbers, which used to surface as "不支持的帧率" on start.
-     */
-    private fun safeCaptureFps(value: Int) = if(value == 15 || value == 60) value else 30
-    private fun safePreviewFps(value: Int) = if(value == 60) 60 else 30
-
-    private fun applyFrameRates(capture: Int, preview: Int) {
-        val safeCapture = safeCaptureFps(capture)
-        val safePreview = safePreviewFps(preview)
-        captureFps=safeCapture;previewFps=safePreview
-        preferences.edit().putInt("captureFps",safeCapture).putInt("previewFps",safePreview).apply()
-        if(connected) systemOperation {session.requireBridge().configureFrameRates(safeCapture,safePreview)}
+        captureFps=capture;previewFps=preview
+        preferences.edit().putInt("captureFps",capture).putInt("previewFps",preview).apply()
+        if(connected) systemOperation {session.requireBridge().configureFrameRates(capture,preview)}
     }
     fun panelPower(on: Boolean) = systemOperation {session.requireBridge().setDisplayPower(on)}
     fun toggleGameAudio() = systemOperation {session.setGameMuted(gamePackage,!session.isGameMuted(gamePackage))}

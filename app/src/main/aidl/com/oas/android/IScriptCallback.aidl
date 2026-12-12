@@ -8,11 +8,11 @@ package com.oas.android;
  * share no in-memory objects.
  */
 interface IScriptCallback {
-    /** State snapshot: running_task, message, statistics, current preset. */
+    /**
+     * Single state channel, matching the desktop ScriptProcess state_queue:
+     * one complete {"state","message","schedule","result"} snapshot per loop.
+     */
     void onState(String json);
-
-    /** Live scheduler snapshot: {"running":{..},"pending":[..],"waiting":[..]}. */
-    void onSchedule(String json);
 
     /** Log line from the OAS logger, forwarded to logcat and the UI log panel. */
     void onLog(String line);

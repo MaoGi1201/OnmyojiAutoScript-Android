@@ -14,6 +14,6 @@ public interface PythonHostContext {
     void update(String text);
     void notifyStateChanged();
     boolean isPrimaryMode();
-    /** Forward a scheduler snapshot to the UI process; no-op outside :script. */
-    default void publishSchedule(String json) { }
+    /** Publish one complete state snapshot (desktop state_queue equivalent); no-op outside :script. */
+    default void publishState(String json) { }
 }

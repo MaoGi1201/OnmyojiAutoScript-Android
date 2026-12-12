@@ -28,7 +28,6 @@ public final class ScriptProcessController {
     /** Callback the script process uses to report state back to the main process. */
     public interface Listener {
         void onState(String json);
-        void onSchedule(String json);
         void onLog(String line);
         void onError(String message, String traceback);
         void onGone();
@@ -39,7 +38,6 @@ public final class ScriptProcessController {
         stop();
         final IScriptCallback.Stub cb = new IScriptCallback.Stub() {
             @Override public void onState(String json) { safe(() -> listener.onState(json)); }
-            @Override public void onSchedule(String json) { safe(() -> listener.onSchedule(json)); }
             @Override public void onLog(String line) { safe(() -> listener.onLog(line)); }
             @Override public void onError(String message, String traceback) { safe(() -> listener.onError(message, traceback)); }
         };

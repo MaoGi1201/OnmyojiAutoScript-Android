@@ -184,13 +184,12 @@ def install(script_module, host):
 
 
     # 6. Error snapshots + result frames.
-    #    The scheduler lives in :script now, so nothing tells the phone UI that a task
-    #    ended, failed or got stuck. Emit a machine-readable line that MonitorService
-    #    turns into a notification + a persisted result.
+    #    Results travel on the same state channel as scheduler snapshots (desktop
+    #    ScriptProcess.state_queue), never as a log line.
     def _emit_result(host, payload):
         try:
             import json as _json
-            host.log('[OAS_RESULT] ' + _json.dumps(payload, ensure_ascii=False, default=str))
+            host.publishState(_json.dumps(dict(result=payload), ensure_ascii=False, default=str))
         except Exception:
             pass
 
