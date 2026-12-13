@@ -31,14 +31,14 @@ import java.util.concurrent.TimeUnit;
 public final class VisionEngineClient {
     private static final long CONNECT_TIMEOUT_SECONDS = 60;
     /**
-     * How long Python plus the models stay loaded after the last call ends.
-     *
-     * Five minutes: reloading the three ONNX models costs several seconds of full-core
-     * CPU, so a short window here is what makes "recognise this screen" feel slow and
-     * the phone warm. The countdown starts only once no call is in flight, so a slow
-     * first model load can never be mistaken for an idle process.
+     * Fallback only. The normal path is {@link #release()}, called by the caller as soon
+     * as a recognition finishes: this process exists for two diagnostic buttons, and its
+     * interpreter plus ONNX models (about 390 MB) only go back to the system when the
+     * process dies. The window is short so a missed release still frees memory quickly,
+     * but not so short that a second recognition right after the first pays the 2.4 s
+     * model load again.
      */
-    private static final long IDLE_MILLIS = 5 * 60 * 1000L;
+    private static final long IDLE_MILLIS = 60 * 1000L;
 
     private final Context context;
     private final Object lock = new Object();
@@ -79,8 +79,8 @@ public final class VisionEngineClient {
         }
     }
 
-    /** Runs one OCR call with the image as PNG bytes; returns the JSON text. */
-    String call(String method, byte[] png) throws Exception {
+    /** Runs one OCR call with tightly packed RGB pixels; returns the JSON text. */
+    String call(String method, byte[] pixels, int width, int height) throws Exception {
         synchronized (callLock) {
             synchronized (lock) { active++; }
             try {
@@ -88,10 +88,12 @@ public final class VisionEngineClient {
                 // A pipe buffers only 64 KB, so the image has to be written while the
                 // service reads it, from another thread: writing first would block.
                 ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-                uploads.execute(() -> write(pipe[1], png));
+                uploads.execute(() -> write(pipe[1], pixels));
                 String reply;
                 try {
-                    reply = "line".equals(method) ? engine.line(pipe[0]) : engine.boxes(pipe[0]);
+                    reply = "line".equals(method)
+                        ? engine.line(pipe[0], width, height)
+                        : engine.boxes(pipe[0], width, height);
                 } catch (android.os.RemoteException error) {
                     synchronized (lock) { remote = null; pending = null; unbindLocked(); }
                     throw new IllegalStateException("视觉进程已断开，请重试：" + error.getMessage(), error);
@@ -113,10 +115,10 @@ public final class VisionEngineClient {
     }
 
     /** Feeds one image into the pipe and closes the write end, whatever happens. */
-    private static void write(ParcelFileDescriptor target, byte[] png) {
+    private static void write(ParcelFileDescriptor target, byte[] pixels) {
         try (ParcelFileDescriptor.AutoCloseOutputStream output =
                  new ParcelFileDescriptor.AutoCloseOutputStream(target)) {
-            output.write(png);
+            output.write(pixels);
         } catch (IOException ignored) {
             // The service returned before reading everything: the call itself reports
             // the failure, so there is nothing to add here.
@@ -189,6 +191,22 @@ public final class VisionEngineClient {
             unbindLocked();
         }
         uploads.shutdownNow();
+    }
+
+    /**
+     * Drops the binding as soon as the caller is finished, instead of waiting for the
+     * idle window. The service then kills its process and the interpreter plus ONNX
+     * models go back to the system. Safe to call when nothing is bound.
+     *
+     * Unlike {@link #close()} this leaves the client reusable: the next call binds again.
+     */
+    public void release() {
+        handler.removeCallbacks(idleClose);
+        synchronized (lock) {
+            if (active > 0) return;
+            remote = null;
+            unbindLocked();
+        }
     }
 
     private void unbindLocked() {

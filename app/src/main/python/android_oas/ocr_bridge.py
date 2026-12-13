@@ -42,12 +42,22 @@ def _engine():
     return _system
 
 
-def _decode(png):
-    """PNG from the :vision process: bytes by default, base64 only for old callers."""
-    raw = base64.b64decode(png) if isinstance(png, str) else bytes(png)
-    image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+def _decode(raw, width=0, height=0):
+    """Image from the :vision process.
+
+    Raw RGB (width * height * 3 bytes) whenever a size is given: that is the normal
+    path and it skips PNG in both directions. PNG bytes, or a base64 string from an
+    older caller, still work when no size is passed.
+    """
+    if isinstance(raw, str):
+        raw = base64.b64decode(raw)
+    data = bytes(raw)
+    if width > 0 and height > 0 and len(data) >= width * height * 3:
+        rgb = np.frombuffer(data, dtype=np.uint8)[:width * height * 3].reshape(height, width, 3)
+        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
-        raise ValueError('PNG 解码失败')
+        raise ValueError('图像解码失败')
     return image
 
 
@@ -65,9 +75,9 @@ def _det_scale(image):
     return 1.0 if short_side >= DET_MIN_SHORT_SIDE else DET_MIN_SHORT_SIDE / short_side
 
 
-def boxes(png):
+def boxes(raw, width=0, height=0):
     """Detect + recognise every text line, ordered top-to-bottom / left-to-right."""
-    image = _decode(png)
+    image = _decode(raw, width, height)
     scale = _det_scale(image)
     scaled = image
     if scale > 1.0:
@@ -90,9 +100,9 @@ def boxes(png):
     return json.dumps(payload, ensure_ascii=False)
 
 
-def line(png):
+def line(raw, width=0, height=0):
     """Recognise a single already-cropped line (no detection)."""
-    image = _decode(png)
+    image = _decode(raw, width, height)
     # 同理显式关掉检测/方向分类，避免污染后续 boxes() 的调用。
     result = _engine()(image, use_det=False, use_cls=False, use_rec=True)
     texts = getattr(result, 'txts', None) or []

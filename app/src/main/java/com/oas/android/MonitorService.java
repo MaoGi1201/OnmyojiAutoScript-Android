@@ -333,6 +333,12 @@ public final class MonitorService extends Service {
                     notifyResult(title, detail);
                 }
             }
+            if ("recognize".equals(action) || "ocr-text".equals(action)) {
+                // One-shot diagnostics: let the OCR process go now that the answer is in.
+                // It holds about 390 MB of interpreter and ONNX models, and only a process
+                // death returns that memory; no task needs it after this moment.
+                com.oas.android.vision.RapidOcr.release();
+            }
             stopSelf();
         }
     }

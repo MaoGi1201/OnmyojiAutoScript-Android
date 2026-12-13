@@ -18,9 +18,14 @@ import org.json.JSONObject;
  * Runs the OAS OCR (RapidOCR + PP-OCRv6) in the dedicated :vision process.
  *
  * The main process used to start a Chaquopy interpreter just to read text off a frame,
- * which made the UI process carry Python and the ONNX models. Now it only sends a PNG
- * descriptor and receives text. Calls are serialized: one RapidOCR instance, one
- * interpreter, one call at a time.
+ * which made the UI process carry Python and the ONNX models. Now it only sends raw
+ * RGB pixels and receives text.
+ *
+ * This process exists only for the two diagnostic buttons in the tools page. Whatever
+ * automated task runs already has its own OCR inside :script, so nothing here should
+ * stay warm: the client releases the binding as soon as a recognition finishes and this
+ * service kills its process on unbind. That is the only way the roughly 390 MB of
+ * interpreter and ONNX models go back to the system.
  */
 public final class VisionService extends Service {
     private static final int MAX_IMAGE_BYTES = 16 * 1024 * 1024;
@@ -32,12 +37,12 @@ public final class VisionService extends Service {
     private volatile String failure = "";
 
     private final IVisionEngine.Stub binder = new IVisionEngine.Stub() {
-        @Override public String boxes(ParcelFileDescriptor png) {
-            return run("boxes", png);
+        @Override public String boxes(ParcelFileDescriptor pixels, int width, int height) {
+            return run("boxes", pixels, width, height);
         }
 
-        @Override public String line(ParcelFileDescriptor png) {
-            return run("line", png);
+        @Override public String line(ParcelFileDescriptor pixels, int width, int height) {
+            return run("line", pixels, width, height);
         }
 
         @Override public String lastError(String method) {
@@ -49,15 +54,21 @@ public final class VisionService extends Service {
         }
     };
 
-    private String run(String method, ParcelFileDescriptor image) {
+    private String run(String method, ParcelFileDescriptor image, int width, int height) {
         synchronized (pythonLock) {
+            long started = System.nanoTime();
             try {
-                byte[] png = read(image);
+                byte[] pixels = read(image);
                 PyObject target = ensure();
                 // Chaquopy maps byte[] straight onto Python bytes: no Base64 hop, so the
                 // image is not copied again and does not grow by a third in memory.
-                String reply = target.callAttr(method, png).toString();
+                String reply = target.callAttr(method, pixels, width, height).toString();
                 if (failedMethod.equals(method)) { failedMethod = ""; failure = ""; }
+                // One line per call: the only way to tell whether a slow recognition is
+                // the image path or the model, and to compare against the PNG version.
+                long elapsed = (System.nanoTime() - started) / 1000000L;
+                android.util.Log.i("OAS_VISION", method + " " + width + "x" + height
+                    + " " + (pixels.length / 1024) + "KB in " + elapsed + " ms");
                 return reply;
             } catch (Exception error) {
                 failedMethod = method;
@@ -125,6 +136,9 @@ public final class VisionService extends Service {
     @Override public void onDestroy() {
         synchronized (pythonLock) { module = null; }
         super.onDestroy();
+        // Own process: killing it is what actually returns the interpreter and the
+        // ONNX models (about 390 MB) to the system. Python never unloads modules, so
+        // an idle-but-alive service would keep all of it.
         Process.killProcess(Process.myPid());
     }
 }
