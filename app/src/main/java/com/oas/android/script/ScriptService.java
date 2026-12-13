@@ -85,7 +85,11 @@ public final class ScriptService extends Service {
     @Override public IBinder onBind(Intent intent) { return controller; }
 
     @Override public void onDestroy() {
-        active.set(false);
+        // The binding was dropped while the scheduler still ran, e.g. the main
+        // process died. Kill this process too: an interpreter with a half-live
+        // scheduler must never keep touching the device without a UI.
+        boolean running = active.getAndSet(false);
         super.onDestroy();
+        if (running) Process.killProcess(Process.myPid());
     }
 }

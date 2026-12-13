@@ -668,6 +668,12 @@ def _task_config(name,settings):
                 'type':dict(type='string',const=task,default=task),
                 'settings':child}))
         schema['properties']['entries']['items']={'oneOf':variants}
+    try:
+        sched=(value or {}).get('scheduler') if isinstance(value,dict) else None
+        if isinstance(sched,dict):
+            _served_scheduler[(str(getattr(settings,'config_name',_config_name)),name)]=\
+                dict(next_run=sched.get('next_run'),enable=sched.get('enable'))
+    except Exception:pass
     return json.dumps(dict(value=value,schema=schema),ensure_ascii=False)
 
 
@@ -680,6 +686,11 @@ def labels():
         path=_root/filename
         if path.is_file():result.update(json.loads(path.read_text(encoding='utf-8-sig')))
     return json.dumps(result,ensure_ascii=False)
+
+# Scheduler block last served to the editor, per (preset, task). Saving the form sends
+# that block back unchanged; the scheduler may have advanced it in the meantime, so
+# only a block that differs from what was served counts as a user edit.
+_served_scheduler={}
 
 _RUNNING_STATE_FILE='runner-state.json'
 
@@ -817,6 +828,36 @@ def bulk_quick_schedule(run_now,preset=None):
             _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
+def schedule_view(preset=None):
+    """The same queue the scheduler would build, without running the script.
+
+    Used only while no run is active: Android kills :script when it stops, so there
+    is no process left to broadcast a queue. Same rule as Config.update_scheduler:
+    due tasks by SCHEDULER_PRIORITY, waiting tasks by time. No extra fields.
+    """
+    with _config_lock:
+        preset=_config_name if preset is None else _validate_preset_name(preset)
+        settings=config(preset)
+        # :config never runs the script, but the cached Config may still hold the task
+        # of an earlier run. get_schedule_data would then report a running slot with
+        # an old time. Clear it: with no run there is no running task.
+        settings.task=None
+        settings.update_scheduler()
+        return json.dumps(settings.get_schedule_data(),ensure_ascii=False,default=str)
+
+def _same_moment(left,right):
+    """Compare a datetime field across JSON (T-separated) and datetime repr."""
+    if left is None or right is None:
+        return left==right
+    from datetime import datetime
+    def parse(value):
+        if isinstance(value,datetime):return value.replace(tzinfo=None)
+        try:return datetime.fromisoformat(str(value).strip().replace('T',' ')[:19])
+        except Exception:return None
+    a,b=parse(left),parse(right)
+    if a is not None and b is not None:return a==b
+    return str(left)==str(right)
+
 def save_task_config(name,data,preset=None):
     with _config_lock:
         return _save_task_config(name,data,config(_config_name if preset is None else _validate_preset_name(preset)))
@@ -834,7 +875,17 @@ def _save_task_config(name,data,settings):
     disk_scheduler=getattr(old,'scheduler',None)
     if disk_scheduler is not None and hasattr(replacement,'scheduler'):
         try:
-            replacement.scheduler=disk_scheduler
+            # Keep the disk block only when the form did not touch it. A time the user
+            # changed in the editor must win, otherwise "保存" silently does nothing.
+            served=_served_scheduler.get((str(getattr(settings,'config_name',_config_name)),name))
+            edited=False
+            if served is not None:
+                if not _same_moment(getattr(replacement.scheduler,'next_run',None),served.get('next_run')):
+                    edited=True
+                if str(getattr(replacement.scheduler,'enable',None))!=str(served.get('enable')):
+                    edited=True
+            if not edited:
+                replacement.scheduler=disk_scheduler
         except Exception:
             pass
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
@@ -1097,9 +1148,14 @@ def start_scheduler(root,host,preset='android'):
             try:
                 if not isinstance(value,dict) or 'schedule' not in value:return
                 schedule=value['schedule']
-                running=schedule.get('running') if isinstance(schedule,dict) else None
-                task=str(running.get('name','') or '') if isinstance(running,dict) else ''
-                _write_runner_state(task,_config_name)
+                if not isinstance(schedule,dict):return
+                # Desktop contract, unchanged: the frame is running/pending/waiting and
+                # nothing else. The UI renders it verbatim; it never guesses.
+                try:
+                    _write_runner_state(str(getattr(script,'_android_executing','') or ''),
+                                        _config_name)
+                except Exception:
+                    pass
                 host.publishState(json.dumps(dict(state='running',schedule=schedule),
                                             ensure_ascii=False,default=str))
             except Exception:pass

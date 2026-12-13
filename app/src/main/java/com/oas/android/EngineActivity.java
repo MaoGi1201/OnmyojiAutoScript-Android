@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.*;
-import com.chaquo.python.PyObject;
 import com.oas.android.engine.*;
 import org.json.*;
 import java.util.concurrent.*;
@@ -12,13 +11,14 @@ import java.util.concurrent.*;
 /** Complete original task catalog and settings, rendered as native Android controls. */
 public final class EngineActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private DeviceSession session;private PyObject engine;private JSONArray catalog;private JSONObject labels;
+    private DeviceSession session;private ConfigEngineClient engine;private JSONArray catalog;private JSONObject labels;
     private Spinner tasks;private LinearLayout fields;private TextView status;private ConfigForm form;private String selected,gamePackage,preset;
     private final Runnable refresh=()->{if(status!=null)status.setText(session.message);};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);session=((OasApp)getApplication()).session;gamePackage=getIntent().getStringExtra("package");
         if(gamePackage==null||gamePackage.isEmpty())gamePackage="com.netease.onmyoji";
         preset=getSharedPreferences("MainActivity",0).getString("activePreset","android");
+        engine=new ConfigEngineClient(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(20,24,20,20);setContentView(root);
         root.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(20,insets.getSystemWindowInsetTop()+16,20,insets.getSystemWindowInsetBottom()+12);return insets;});
         TextView title=new TextView(this);title.setText("全部 OAS 任务");title.setTextSize(24);root.addView(title);
@@ -32,7 +32,7 @@ public final class EngineActivity extends Activity {
         if(session.taskActive.get()){status.setText("任务仍在运行，请先停止后再编辑配置");return;}
         worker.submit(()->{
             try{
-                engine=TaskEngine.initialize(this,new PythonHost(session,gamePackage));catalog=new JSONArray(engine.callAttr("catalog").toString());labels=new JSONObject(engine.callAttr("labels").toString());
+                catalog=new JSONArray(engine.call("catalog"));labels=new JSONObject(engine.call("labels"));
                 String[] names=new String[catalog.length()];for(int i=0;i<names.length;i++)names[i]=catalog.getJSONObject(i).getString("label");
                 runOnUiThread(()->{
                     tasks.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
@@ -52,7 +52,7 @@ public final class EngineActivity extends Activity {
         try{selected=catalog.getJSONObject(index).getString("id");}catch(Exception error){message(error.toString());return;}
         String task=selected;
         worker.submit(()->{
-            try{JSONObject data=new JSONObject(engine.callAttr("task_config",task,preset).toString());
+            try{JSONObject data=new JSONObject(engine.call("task_config",task,preset));
                 runOnUiThread(()->{if(!task.equals(selected))return;try{form=new ConfigForm(this,fields,data.getJSONObject("schema"),data.getJSONObject("value"),labels);}catch(Exception error){status.setText(error.toString());}});
             }catch(Throwable error){message("配置加载失败："+error);}
         });
@@ -64,7 +64,7 @@ public final class EngineActivity extends Activity {
             String data=form.read().toString(),task=selected;
             worker.submit(()->{
                 try{
-                    engine.callAttr("save_task_config",task,data,preset);
+                    engine.call("save_task_config",task,data,preset);
                     if(run){
                         boolean runnable=false;for(int i=0;i<catalog.length();i++)if(catalog.getJSONObject(i).getString("id").equals(task))runnable=catalog.getJSONObject(i).getBoolean("runnable");
                         if(!runnable){message("全局设置已保存");return;}
@@ -75,5 +75,5 @@ public final class EngineActivity extends Activity {
             });
         }catch(Exception error){status.setText("配置输入无效："+error.getMessage());}
     }
-    @Override protected void onDestroy(){session.removeListener(refresh);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){session.removeListener(refresh);engine.close();worker.shutdownNow();super.onDestroy();}
 }

@@ -13,15 +13,30 @@ import com.oas.android.IScriptController;
 /**
  * Main-process facade for the :script process.
  *
- * Owns the bind connection, passes the live IDeviceBridge binder into the
- * script process, and turns "stop" into a process kill. This class is the only
- * place the main process knows the scheduler runs elsewhere.
+ * The scheduler process exists only while this binding does. One binding per
+ * run, dropped on every exit path:
+ *
+ * - stop() asks the service to kill its own process, then unbinds;
+ * - if the process dies on its own (finished, crashed, kill), the death
+ *   recipient drops the binding, so the system does not recreate an idle
+ *   :script process;
+ * - if the main process dies first, Android drops the binding, the service is
+ *   destroyed and its onDestroy kills the process. No orphan scheduler keeps
+ *   touching the device.
+ *
+ * A generation counter makes late callbacks from a previous binding harmless.
  */
 public final class ScriptProcessController {
     private final Context context;
-    private volatile IScriptController controller;
-    private volatile IScriptCallback callback;
     private final Object lock = new Object();
+    private IScriptController controller;
+    private IBinder remoteBinder;
+    private IBinder.DeathRecipient deathRecipient;
+    private ServiceConnection connection;
+    private Listener listener;
+    private int generation;
+    /** True once this generation already reported onGone. */
+    private boolean gone;
 
     public ScriptProcessController(Context context) { this.context = context.getApplicationContext(); }
 
@@ -36,48 +51,100 @@ public final class ScriptProcessController {
     public void start(IDeviceBridge bridge, String preset, String gamePackage, int dpi,
                       boolean primaryMode, Listener listener) {
         stop();
+        final Listener events = listener;
+        final IBinder bridgeBinder = bridge == null ? null : bridge.asBinder();
+        final int run;
+        synchronized (lock) {
+            run = ++generation;
+            gone = false;
+            this.listener = events;
+        }
         final IScriptCallback.Stub cb = new IScriptCallback.Stub() {
-            @Override public void onState(String json) { safe(() -> listener.onState(json)); }
-            @Override public void onLog(String line) { safe(() -> listener.onLog(line)); }
-            @Override public void onError(String message, String traceback) { safe(() -> listener.onError(message, traceback)); }
+            @Override public void onState(String json) { safe(() -> events.onState(json)); }
+            @Override public void onLog(String line) { safe(() -> events.onLog(line)); }
+            @Override public void onError(String message, String traceback) { safe(() -> events.onError(message, traceback)); }
         };
-        callback = cb;
-        Intent intent = new Intent(context, ScriptService.class);
-        ServiceConnection connection = new ServiceConnection() {
+        ServiceConnection conn = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                 IScriptController remote = IScriptController.Stub.asInterface(binder);
-                synchronized (lock) { controller = remote; }
+                IBinder.DeathRecipient death = () -> gone(run, events);
                 try {
-                    if (bridge == null || !bridge.asBinder().isBinderAlive()) {
+                    binder.linkToDeath(death, 0);
+                } catch (RemoteException error) {
+                    gone(run, events);
+                    return;
+                }
+                synchronized (lock) {
+                    if (run != generation) {
+                        try { binder.unlinkToDeath(death, 0); } catch (RuntimeException ignored) { }
+                        return;
+                    }
+                    controller = remote;
+                    remoteBinder = binder;
+                    deathRecipient = death;
+                }
+                try {
+                    if (bridgeBinder == null || !bridgeBinder.isBinderAlive()) {
                         throw new IllegalStateException("设备桥不可用，无法启动脚本进程");
                     }
-                    boolean ok = remote.start(preset, gamePackage, dpi, primaryMode, cb, bridge.asBinder());
-                    if (!ok) safe(listener::onGone);
+                    if (!remote.start(preset, gamePackage, dpi, primaryMode, cb, bridgeBinder)) {
+                        gone(run, events);
+                    }
                 } catch (RemoteException | IllegalStateException error) {
-                    safe(() -> listener.onError("启动脚本进程失败: " + error.getMessage(),
+                    safe(() -> events.onError("启动脚本进程失败: " + error.getMessage(),
                             android.util.Log.getStackTraceString(error)));
+                    gone(run, events);
                 }
             }
+
             @Override public void onServiceDisconnected(ComponentName name) {
-                synchronized (lock) { controller = null; }
-                safe(listener::onGone);
+                gone(run, events);
             }
         };
-        context.bindService(intent, connection, Context.BIND_AUTO_CREATE);
+        synchronized (lock) { if (run == generation) connection = conn; }
+        if (!context.bindService(new Intent(context, ScriptService.class), conn, Context.BIND_AUTO_CREATE)) {
+            gone(run, events);
+        }
     }
 
+    /** The run ended or the process died: drop the binding so nothing restarts it. */
+    private void gone(int run, Listener events) {
+        synchronized (lock) {
+            if (run != generation || gone) return;
+            gone = true;
+            releaseLocked();
+            listener = null;
+        }
+        safe(events::onGone);
+    }
+
+    /** Kills the scheduler process and releases the binding. */
     public void stop() {
         IScriptController remote;
+        IBinder binder;
+        IBinder.DeathRecipient death;
+        ServiceConnection conn;
         synchronized (lock) {
+            generation++;
+            gone = true;
             remote = controller;
+            binder = remoteBinder;
+            death = deathRecipient;
+            conn = connection;
             controller = null;
+            remoteBinder = null;
+            deathRecipient = null;
+            connection = null;
+            listener = null;
+        }
+        if (binder != null && death != null) {
+            try { binder.unlinkToDeath(death, 0); } catch (RuntimeException ignored) { }
         }
         if (remote != null) {
             try { remote.stop(); } catch (RemoteException ignored) { }
-        } else {
-            // Service may be bound but not yet delivered its binder; stop the
-            // process by explicit start/stopService as a fallback.
-            context.stopService(new Intent(context, ScriptService.class));
+        }
+        if (conn != null) {
+            try { context.unbindService(conn); } catch (IllegalArgumentException ignored) { }
         }
     }
 
@@ -86,6 +153,19 @@ public final class ScriptProcessController {
         synchronized (lock) { remote = controller; }
         if (remote == null) return false;
         try { return remote.isAlive(); } catch (RemoteException e) { return false; }
+    }
+
+    private void releaseLocked() {
+        if (remoteBinder != null && deathRecipient != null) {
+            try { remoteBinder.unlinkToDeath(deathRecipient, 0); } catch (RuntimeException ignored) { }
+        }
+        if (connection != null) {
+            try { context.unbindService(connection); } catch (IllegalArgumentException ignored) { }
+        }
+        controller = null;
+        remoteBinder = null;
+        deathRecipient = null;
+        connection = null;
     }
 
     private static void safe(Runnable action) {

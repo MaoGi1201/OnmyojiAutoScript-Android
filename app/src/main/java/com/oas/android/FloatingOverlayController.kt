@@ -186,6 +186,12 @@ object FloatingOverlayController {
     private var idleHalfHidden by mutableStateOf(false)
     private var stoppingLocal = false
     private val taskExecutor = Executors.newSingleThreadExecutor()
+    private var configClient: com.oas.android.engine.ConfigEngineClient? = null
+    /** Settings live in :config; this controller never loads an interpreter itself. */
+    private fun configEngine(ctx: Context): com.oas.android.engine.ConfigEngineClient {
+        configClient?.let { return it }
+        return com.oas.android.engine.ConfigEngineClient(ctx).also { configClient = it }
+    }
     private var taskLoadId = 0L
 
     private var ballX = 0
@@ -545,6 +551,7 @@ object FloatingOverlayController {
             val id = obj.optString("id")
             val nextRun = com.oas.android.engine.ScriptSnapshot.time(snapshot.times[id] ?: obj.optString("nextRun", ""))
             // ScriptState (taskActive) plus the live frame are the only authorities.
+            // Same field OASX uses: the frame's `running` slot.
             val running = runActive && id == snapshot.runningTask
             val due = runActive && !running && (nextRun.isEmpty() || nextRun <= nowStr)
             result.add(
@@ -571,9 +578,7 @@ object FloatingOverlayController {
         taskExecutor.submit {
             try {
                 val prefs = ctx.getSharedPreferences("MainActivity", 0)
-                val pkg = prefs.getString("package", "com.netease.onmyoji") ?: "com.netease.onmyoji"
-                val engine = TaskEngine.initialize(ctx, PythonHost(session, pkg))
-                val bundle = JSONObject(engine.callAttr("preset_bundle", presetName).toString())
+                val bundle = JSONObject(configEngine(ctx).call("preset_bundle", presetName))
                 val owner = bundle.getString("active")
                 val raw = bundle.getJSONArray("dashboard").toString()
                 val presetsRaw = bundle.getJSONArray("presets").toString()
@@ -613,10 +618,8 @@ object FloatingOverlayController {
         uiState = uiState.copy(busyTaskId = taskId)
         taskExecutor.submit {
             try {
-                val pkg = prefs.getString("package", "com.netease.onmyoji") ?: "com.netease.onmyoji"
-                val engine = TaskEngine.initialize(ctx, PythonHost(session, pkg))
                 val method = if (runNow) "quick_run_task" else "quick_wait_task"
-                val raw = engine.callAttr(method, taskId, presetName).toString()
+                val raw = configEngine(ctx).call(method, taskId, presetName)
                 val parsed = parseOverlayTasks(raw, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     prefs.edit().putTaskSummary(presetName, raw).apply()

@@ -1,4 +1,4 @@
-"""RapidOCR bridge for the Java vision stack (``识别画面文字`` tool, DailyTasks, DungeonTask).
+"""RapidOCR bridge for the Java side (``识别画面文字`` tool and TextDetector).
 
 The Java side used to ship its own PaddleOCR copies (v3 det / v2 rec + 6623-char Chinese
 dict). Those models are gone now: everything goes through the same RapidOCR + PP-OCRv6
@@ -42,8 +42,9 @@ def _engine():
     return _system
 
 
-def _decode(png_base64):
-    raw = base64.b64decode(png_base64)
+def _decode(png):
+    """PNG from the :vision process: bytes by default, base64 only for old callers."""
+    raw = base64.b64decode(png) if isinstance(png, str) else bytes(png)
     image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError('PNG 解码失败')
@@ -64,9 +65,9 @@ def _det_scale(image):
     return 1.0 if short_side >= DET_MIN_SHORT_SIDE else DET_MIN_SHORT_SIDE / short_side
 
 
-def boxes(png_base64):
+def boxes(png):
     """Detect + recognise every text line, ordered top-to-bottom / left-to-right."""
-    image = _decode(png_base64)
+    image = _decode(png)
     scale = _det_scale(image)
     scaled = image
     if scale > 1.0:
@@ -89,9 +90,9 @@ def boxes(png_base64):
     return json.dumps(payload, ensure_ascii=False)
 
 
-def line(png_base64):
+def line(png):
     """Recognise a single already-cropped line (no detection)."""
-    image = _decode(png_base64)
+    image = _decode(png)
     # 同理显式关掉检测/方向分类，避免污染后续 boxes() 的调用。
     result = _engine()(image, use_det=False, use_cls=False, use_rec=True)
     texts = getattr(result, 'txts', None) or []

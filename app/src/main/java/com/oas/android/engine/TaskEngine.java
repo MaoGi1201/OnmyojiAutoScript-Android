@@ -10,19 +10,43 @@ import java.util.zip.*;
 
 /** Installs only the audited source pack in app-private storage, never a user's desktop config. */
 public final class TaskEngine {
-    private static PyObject module;
     private TaskEngine(){}
     public static synchronized PyObject initialize(Context context,PythonHost host)throws Exception{
         File root=ensureRuntime(context);
         if(!Python.isStarted())Python.start(new AndroidPlatform(context.getApplicationContext()));
-        if(module==null)module=Python.getInstance().getModule("android_oas.bootstrap");
+        PyObject module=Python.getInstance().getModule("android_oas.bootstrap");
         module.callAttr("initialize",root.getAbsolutePath(),host);return module;
     }
     /**
      * Extracts/refreshes the audited source pack without touching the engine.
      * The Java vision stack uses this to reach the RapidOCR models before any script runs.
      */
-    public static synchronized File ensureRuntime(Context context)throws Exception{
+    /**
+     * Extracts the runtime once for the whole app, not once per process.
+     *
+     * :config, :script and :vision all call this, and a fresh install makes all
+     * three want to unpack the same zip at the same time. The synchronized method
+     * only orders threads inside one process, so the unpack itself is guarded by a
+     * file lock every process shares.
+     */
+    public static File ensureRuntime(Context context)throws Exception{
+        File lockFile=new File(context.getFilesDir(),"oas-engine.lock");
+        try(java.io.RandomAccessFile handle=new java.io.RandomAccessFile(lockFile,"rw");
+            java.nio.channels.FileChannel channel=handle.getChannel();
+            java.nio.channels.FileLock lock=acquire(channel)){
+            return ensureLocked(context);
+        }
+    }
+    private static java.nio.channels.FileLock acquire(java.nio.channels.FileChannel channel)throws Exception{
+        long deadline=System.currentTimeMillis()+180000L;
+        while(true){
+            java.nio.channels.FileLock lock=channel.tryLock();
+            if(lock!=null)return lock;
+            if(System.currentTimeMillis()>deadline)throw new IllegalStateException("等待运行时解包超时");
+            Thread.sleep(200);
+        }
+    }
+    private static File ensureLocked(Context context)throws Exception{
         File root=new File(context.getFilesDir(),"oas-engine");
         JSONObject manifest;
         try(InputStream input=context.getAssets().open("runtime/manifest.json")){manifest=new JSONObject(read(input));}
@@ -107,11 +131,6 @@ public final class TaskEngine {
         File[] children=target.listFiles();
         if(children!=null)for(File child:children)deleteTree(child);
         target.delete();
-    }
-    /** Wakes the scheduler loop after a schedule edit (upstream 1.0.3). */
-    public static void wakeSchedule() {
-        PyObject current = module;
-        if (current != null) current.callAttr("wake_schedule");
     }
     private static String read(InputStream input)throws IOException{ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] bytes=new byte[16384];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);return output.toString("UTF-8");}
 }

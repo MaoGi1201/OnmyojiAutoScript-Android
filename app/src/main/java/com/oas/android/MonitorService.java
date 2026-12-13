@@ -8,12 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.IBinder;
-import com.oas.android.tasks.BattleTask;
-import com.oas.android.tasks.DailyTasks;
 import com.oas.android.tasks.TaskRuntime;
-import com.oas.android.tasks.DungeonConfig;
-import com.oas.android.tasks.DungeonTask;
-import com.oas.android.tasks.Navigator;
 import com.oas.android.vision.TextDetector;
 import com.oas.android.vision.ScreenRecognizer;
 import java.util.Arrays;
@@ -24,8 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** One foreground worker, one task owner, bounded runtime and persisted results. */
 public final class MonitorService extends Service {
     public static final java.util.List<String> ACTIONS = java.util.Collections.unmodifiableList(Arrays.asList(
-        "recognize", "navigate", "wait", "daily", "inspect", "mail", "affairs", "store", "income", "battle", "stop",
-        "goto-main", "ocr-text", "dungeon", "dungeon-check", "engine", "engine-schedule"));
+        "recognize", "ocr-text", "engine", "engine-schedule", "stop"));
     private final AtomicBoolean running = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DeviceSession session;
@@ -39,6 +33,8 @@ public final class MonitorService extends Service {
     private volatile boolean stuckNotified;
     /** True once the scheduler reported a result frame for this run (avoids double notices). */
     private volatile boolean resultFrameSeen;
+    /** Last schedule frame written to logcat; only changes are logged. */
+    private volatile String lastScheduleLogged = "";
     @Override public void onCreate() {
         super.onCreate(); session = ((OasApp) getApplication()).session;
         scriptProcess = new com.oas.android.script.ScriptProcessController(this);
@@ -70,13 +66,11 @@ public final class MonitorService extends Service {
         }
         running.set(true);
         String packageName = intent.getStringExtra("package");
-        int rounds = getSharedPreferences("tasks", 0).getInt("rounds", 1);
-        boolean prepare = getSharedPreferences("tasks", 0).getBoolean("prepare", false);
         String engineTask=intent.getStringExtra("engineTask");
         String requestedPreset = intent.getStringExtra("preset");
         String preset = requestedPreset != null ? requestedPreset
             : getSharedPreferences("MainActivity", 0).getString("activePreset", "android");
-        worker.submit(() -> execute(action, packageName, rounds, prepare, engineTask, preset));
+        worker.submit(() -> execute(action, packageName, engineTask, preset));
         return START_NOT_STICKY;
     }
     /** True while the scheduler frame says a task is executing (not merely waiting for the next run). */
@@ -201,7 +195,7 @@ public final class MonitorService extends Service {
         return value.length() > 300 ? value.substring(0, 300) : value;
     }
 
-    private void execute(String action, String packageName, int rounds, boolean prepare, String engineTask, String preset) {
+    private void execute(String action, String packageName, String engineTask, String preset) {
         TaskRuntime task = null;
         long powerTimeout=action.equals("engine-schedule")?0L:7800000L;
         // Outcome is captured here and reported in finally: the run notice has to be
@@ -213,14 +207,7 @@ public final class MonitorService extends Service {
         watchdogHandler.postDelayed(stuckProbe, 60000);
         try (RuntimePowerGuard power=new RuntimePowerGuard(this,session,packageName,powerTimeout);
              ScreenRecognizer recognizer = action.startsWith("engine") ? null : new ScreenRecognizer(this)) {
-            DungeonConfig dungeon=null;
-            if(action.equals("dungeon")||action.equals("dungeon-check")){
-                android.content.SharedPreferences options=getSharedPreferences("tasks",0);
-                dungeon=new DungeonConfig(options.getString("dungeon_kind","orochi"),options.getInt("dungeon_variant",0),
-                    options.getInt("dungeon_layer",10),options.getInt("dungeon_rounds",1),options.getInt("dungeon_minutes",10),
-                    options.getBoolean("dungeon_lock",true),options.getBoolean("dungeon_stop_loss",true),action.equals("dungeon-check"));
-            }
-            long timeout=action.equals("engine-schedule")?0L:action.equals("engine")?7200000L:dungeon!=null&&!dungeon.inspect?dungeon.minutes*60000L+600000:action.equals("battle")||action.equals("wait")?600000:180000;
+            long timeout="engine-schedule".equals(action)?0L:"engine".equals(action)?7200000L:180000L;
             task = new TaskRuntime(this, session, recognizer, running::get, timeout<=0?Long.MAX_VALUE/2:timeout);
             task.report.put("package", packageName);
             task.check();
@@ -235,13 +222,6 @@ public final class MonitorService extends Service {
             String detail,status="finished";
             switch (action) {
                 case "recognize": detail = recognize(recognizer); break;
-                case "navigate":
-                    detail = com.oas.android.tasks.CourtyardRoundTrip.run(this, session, recognizer, running::get);
-                    write("last-navigation.txt", detail); break;
-                case "wait": detail = waitResult(task); break;
-                case "battle": detail = BattleTask.run(task, rounds, prepare); break;
-                case "goto-main": new Navigator(task).go("main");detail="已通过已知页面路径返回庭院";break;
-                case "dungeon": case "dungeon-check": detail=new DungeonTask(task,dungeon).run();break;
                 case "ocr-text": detail=readText(task);break;
                 case "engine":case "engine-schedule":
                     // The OAS scheduler now runs in the dedicated :script process.
@@ -269,6 +249,12 @@ public final class MonitorService extends Service {
                                     org.json.JSONObject schedule = frame.optJSONObject("schedule");
                                     if (schedule != null) {
                                         session.scheduleSnapshot = schedule.toString();
+                                        // Only changes are logged: enough to see whether the
+                                        // scheduler retires a running task and when.
+                                        if (!session.scheduleSnapshot.equals(lastScheduleLogged)) {
+                                            lastScheduleLogged = session.scheduleSnapshot;
+                                            android.util.Log.i("OAS_FRAME", lastScheduleLogged);
+                                        }
                                         // Schedule frames are the scheduler's heartbeat too.
                                         session.lastActivityAt = android.os.SystemClock.elapsedRealtime();
                                     }
@@ -305,7 +291,7 @@ public final class MonitorService extends Service {
                             : result.optString("message", "脚本进程已结束");
                     status = wasStopped ? "cancelled" : "finished";
                     break;
-                default: detail = new DailyTasks(task, action.equals("inspect"), packageName).run(action); break;
+                default: throw new IllegalArgumentException("未知任务：" + action);
             }
             task.finish(action, status, detail);
             outcome[0] = status; outcome[1] = detail;
@@ -313,7 +299,9 @@ public final class MonitorService extends Service {
             boolean cancelled = error instanceof InterruptedException || !running.get();
             String detail = cancelled ? "任务已停止" : "任务停止：" + error.getMessage();
             outcome[0] = cancelled ? "cancelled" : "failed"; outcome[1] = detail;
-            android.util.Log.e("OAS", detail, error);
+            // A user stop is not an error: the wait thread is interrupted on purpose.
+            if (cancelled) android.util.Log.i("OAS", detail);
+            else android.util.Log.e("OAS", detail, error);
             boolean interrupted = Thread.interrupted();
             try {
                 if (task != null) task.finish(action, cancelled ? "cancelled" : "failed", detail);
@@ -366,18 +354,6 @@ public final class MonitorService extends Service {
             }
         }finally{frame.recycle();}
         task.report.put("text",results);return "画面文字识别完成，共 "+results.length()+" 处，详见任务结果";
-    }
-    private String waitResult(TaskRuntime task) throws Exception {
-        String previous = ""; int confirmations = 0;
-        task.log("只观察结算：不点击，最长等待 10 分钟");
-        while (true) {
-            java.util.Map<String, ScreenRecognizer.Match> hits = task.scan("I_FALSE", "I_WIN", "I_REWARD");
-            String current = hits.containsKey("I_FALSE") ? "I_FALSE" : hits.containsKey("I_WIN") ? "I_WIN" : hits.containsKey("I_REWARD") ? "I_REWARD" : "";
-            confirmations = !current.isEmpty() && current.equals(previous) ? confirmations + 1 : current.isEmpty() ? 0 : 1;
-            previous = current;
-            if (confirmations >= 2) return "结算观察完成：" + hits.get(current).label + "（连续两帧，不代表已完成收尾）";
-            task.pause(800);
-        }
     }
     private void write(String filename, String value) throws Exception {
         try (java.io.FileOutputStream output = openFileOutput(filename, 0)) { output.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }

@@ -37,16 +37,7 @@ for($taskAttempt=0;$taskAttempt -lt 40;$taskAttempt++){
 }
 Write-Host $taskOcrReport
 if($taskOcrReport -notmatch 'ALL PASS' -or $taskOcrReport -match 'FAIL'){throw 'Android 原生 OCR 与桌面参考回放不一致'}
-Invoke-Device shell run-as com.oas.android rm -f files/task-replay.txt
-Invoke-Device shell am start -n com.oas.android/.TaskReplayActivity
-$taskFlowReport=''
-for($taskAttempt=0;$taskAttempt -lt 800;$taskAttempt++){
-    Start-Sleep -Milliseconds 500
-    $taskFlowReport=(& $Adb -s $Serial shell run-as com.oas.android cat files/task-replay.txt 2>$null) -join "`n"
-    if($taskFlowReport -match 'ALL PASS|FAIL'){break}
-}
-Write-Host $taskFlowReport
-if($taskFlowReport -notmatch 'ALL PASS' -or $taskFlowReport -match 'FAIL'){throw '原生副本任务 AIDL 离线流程回放未通过'}
+# 旧 Java 副本/日常任务链已删除（改由引擎 Python 任务运行），原 TaskReplayActivity 回放步骤一并移除。
 Invoke-Device shell am start -n com.oas.android/.MainActivity
 if($AttachDebugBridge){
     # Debug-only provider requires android.permission.DUMP and independently checks caller UID.

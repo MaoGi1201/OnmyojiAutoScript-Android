@@ -134,13 +134,28 @@ def install(script_module, host):
         if script_class is not None and not getattr(script_class, '_android_task_anchor', False):
             original_run = script_class.run
 
+            def _mark_executing(script, name):
+                """Name the task that runs right now for :config's write guard.
+
+                The schedule frame stays untouched: desktop sends running/pending/
+                waiting only, and the UI must not receive a second source of truth.
+                """
+                try:
+                    script._android_executing = str(name or '')
+                except Exception:
+                    pass
+
             def run(self, command, *args, **kwargs):
                 try:
                     from module.logger import logger as _lg
                     _lg.info(f'[Task] {command} (android)')
                 except Exception:
                     pass
-                return original_run(self, command, *args, **kwargs)
+                _mark_executing(self, command)
+                try:
+                    return original_run(self, command, *args, **kwargs)
+                finally:
+                    _mark_executing(self, '')
 
             script_class.run = run
             script_class._android_task_anchor = True

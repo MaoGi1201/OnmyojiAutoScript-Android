@@ -31,6 +31,17 @@
              Stopping it is a process kill, so no GIL cooperation or shared lock is needed. -->
         <service android:name=".script.ScriptService" android:exported="false"
             android:process=":script" android:isolatedProcess="false" />
+        <!-- OAS settings model, catalogs and statistics run here, mirroring OASX's
+             separation of the Flutter UI from the Python backend. No device access. -->
+        <service android:name=".engine.ConfigEngineService" android:exported="false"
+            android:process=":config" />
+        <!-- OCR (RapidOCR + PP-OCRv6) runs here so the UI process carries no Python.
+             Raw RGB pixels in, text JSON out; no device access.
+             Own process on purpose: only the two diagnostic buttons need it, and the
+             interpreter plus ONNX models (about 390 MB) can only be returned to the
+             system by killing a process — Python never unloads imported modules. -->
+        <service android:name=".vision.VisionService" android:exported="false"
+            android:process=":vision" />
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku"
             android:enabled="true" android:exported="true" android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />

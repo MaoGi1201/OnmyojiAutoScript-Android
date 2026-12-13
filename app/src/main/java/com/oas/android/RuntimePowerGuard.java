@@ -11,7 +11,6 @@ import android.app.PendingIntent;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import com.oas.android.engine.TaskEngine;
 
 /** Bounded CPU wake lock plus reversible shell power/audio changes for one foreground run. */
 public final class RuntimePowerGuard implements AutoCloseable {
@@ -31,8 +30,8 @@ public final class RuntimePowerGuard implements AutoCloseable {
                 if (!idle) return;
                 acquireCpu();
             }
-            // Don't enter Python on the main thread while a Python task is stopping.
-            new Thread(TaskEngine::wakeSchedule, "oasa-alarm-wake").start();
+            // The scheduler lives in :script, so this process has no Python to wake.
+            // The alarm only restores the wake lock here.
         }
     };
     RuntimePowerGuard(Context context,DeviceSession session,String pkg,long timeout) throws Exception {
