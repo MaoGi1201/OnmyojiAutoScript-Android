@@ -38,6 +38,7 @@ public final class MonitorService extends Service {
     @Override public void onCreate() {
         super.onCreate(); session = ((OasApp) getApplication()).session;
         scriptProcess = new com.oas.android.script.ScriptProcessController(this);
+        com.oas.android.script.SchedulerBridge.attach(scriptProcess);
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("oas_tasks", "OASA 任务", NotificationManager.IMPORTANCE_LOW));
         getSystemService(NotificationManager.class).createNotificationChannel(
@@ -372,6 +373,7 @@ public final class MonitorService extends Service {
         running.set(false);
         // Kill the script process; the scheduler no longer lives in this process.
         if (scriptProcess != null) scriptProcess.stop();
+        com.oas.android.script.SchedulerBridge.detach(scriptProcess);
         scriptDone.countDown();
         worker.shutdownNow();
         session.taskActive.set(false);

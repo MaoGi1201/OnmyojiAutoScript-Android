@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ScriptService extends Service {
     private final AtomicBoolean active = new AtomicBoolean();
     private volatile ScriptSession session;
+    /** Bootstrap module of this process; refreshSchedule() calls into it. */
+    private volatile PyObject bootstrap;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -45,6 +47,7 @@ public final class ScriptService extends Service {
                     PythonHost host = new PythonHost(session, gamePackage, dpi);
                     host.begin(() -> active.get(), 0L);
                     PyObject engine = TaskEngine.initialize(ScriptService.this, host);
+                    bootstrap = engine;
                     File root = new File(ScriptService.this.getFilesDir(), "oas-engine");
                     engine.callAttr("start_scheduler", root.getAbsolutePath(), host, preset == null ? "android" : preset);
                 } catch (Throwable error) {
@@ -79,6 +82,29 @@ public final class ScriptService extends Service {
             // The original Script.loop() reloads config on should_reload(); the main
             // process writes the config file, so preset switching needs no IPC call.
             android.util.Log.i("OAS_SCRIPT", "selectPreset (config file is shared): " + preset);
+        }
+
+        /**
+         * Rebuild the queue and push one frame after :config wrote a schedule change.
+         *
+         * Deliberately not guarded by a lock: the scheduler thread is inside loop() for
+         * the whole run, so a lock here would never be acquired. Safe without one because
+         * the Python side builds a throwaway Config (never touches script.config), takes
+         * _config_lock around the read, and publishState is an ordinary binder call.
+         */
+        @Override public boolean refreshSchedule() {
+            PyObject api = bootstrap;
+            if (api == null) {
+                android.util.Log.w("OAS_SCRIPT", "refreshSchedule: scheduler not started");
+                return false;
+            }
+            try {
+                Object result = api.callAttr("refresh_schedule").toJava(Object.class);
+                return Boolean.TRUE.equals(result);
+            } catch (Throwable error) {
+                android.util.Log.e("OAS_SCRIPT", "refreshSchedule failed", error);
+                return false;
+            }
         }
     };
 

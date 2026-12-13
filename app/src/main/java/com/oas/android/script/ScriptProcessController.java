@@ -155,6 +155,24 @@ public final class ScriptProcessController {
         try { return remote.isAlive(); } catch (RemoteException e) { return false; }
     }
 
+    /**
+     * Ask the running scheduler to rebuild its queue from disk and push one frame.
+     *
+     * Mirrors the desktop server's sync_next_run(): update_scheduler() then
+     * broadcast_state(). Returns false when no run is active, which is the normal
+     * case for a settings-only edit and needs no fallback.
+     */
+    public boolean refresh() {
+        IScriptController remote;
+        synchronized (lock) { remote = controller; }
+        if (remote == null) return false;
+        try {
+            return remote.refreshSchedule();
+        } catch (RemoteException error) {
+            return false;
+        }
+    }
+
     private void releaseLocked() {
         if (remoteBinder != null && deathRecipient != null) {
             try { remoteBinder.unlinkToDeath(deathRecipient, 0); } catch (RuntimeException ignored) { }

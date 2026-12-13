@@ -27,7 +27,10 @@ _sleep=time.sleep
 _guard=None
 _config_lock=threading.RLock()
 _stop_event=threading.Event()
-_wakeup_event=threading.Event()
+# The live Script object, assigned by start_scheduler. Needed because the config
+# writer (:config) and the queue owner (this process) are not the same process;
+# see refresh_schedule().
+_current_script=None
 _recent_logs=deque(maxlen=200)
 _RESERVED_PRESETS={'template','android-audit','Home','home'}
 # Tasks that cannot run in this shell: Chess needs the desktop minitouch/uiautomator2 stack.
@@ -37,8 +40,51 @@ class Cancelled(BaseException):
     pass
 
 
-def wake_schedule():
-    _wakeup_event.set()
+def refresh_schedule():
+    """Rebuild the queue from the config on disk and push one schedule frame.
+
+    Equivalent to what the desktop server does inside script_router.sync_next_run():
+    update_scheduler() and then broadcast_state(). Desktop can do both inline because
+    the writer and the frame channel live in the same process; on Android the writer is
+    :config and the frame channel is here, so the main process relays this call after a
+    schedule change. Without it the UI keeps rendering the previous queue and every edit
+    looks like it did nothing.
+
+    A throwaway Config is used instead of script.config on purpose: swapping the running
+    scheduler's instance would drop its in-memory state (running_task, task progress).
+    The scheduler itself still picks the change up through ConfigWatcher (file mtime) the
+    next time it idles, which is the desktop behaviour too.
+    """
+    script=_current_script
+    if script is None:
+        return False
+    with _config_lock:
+        try:
+            fresh=config(_config_name)
+            # update_scheduler() reads running_task to keep the running entry out of
+            # pending; without it the frame would claim nothing is executing.
+            try:fresh.model.running_task=str(getattr(script,'_android_executing','') or '')
+            except Exception:pass
+            try:
+                # An all-disabled config makes this raise RequestHumanTakeover, which
+                # only means "nothing to run". The queue is already empty by then.
+                fresh.update_scheduler()
+            except Exception:
+                pass
+            data=fresh.get_schedule_data()
+        except Exception as error:
+            try:
+                from module.logger import logger
+                logger.warning(f'[Android] refresh_schedule failed: {error}')
+            except Exception:pass
+            return False
+    try:
+        _host.publishState(json.dumps(dict(state='running',schedule=data),
+                                      ensure_ascii=False,default=str))
+    except Exception:
+        return False
+    return True
+
 
 def _notify_state():
     fn=getattr(_host,'notifyStateChanged',None)
@@ -781,7 +827,6 @@ def set_task_enabled(name,enabled,preset=None):
         model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
         if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务只能单独运行')
         model.scheduler.enable=bool(enabled);_save_config(settings,'enable '+name)
-        _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def set_task_next_run(name,next_run,enable=None,preset=None):
@@ -797,7 +842,6 @@ def set_task_next_run(name,next_run,enable=None,preset=None):
         model.scheduler.next_run=datetime.fromisoformat(str(next_run).strip().replace(' ','T'))
         if enable is not None:model.scheduler.enable=bool(enable)
         _save_config(settings,'next_run '+name)
-        _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def quick_run_task(name,preset=None):
@@ -825,7 +869,6 @@ def bulk_quick_schedule(run_now,preset=None):
                 scheduler.next_run=target;changed=True
         if changed:
             _save_config(settings,'bulk '+('run-now' if run_now else 'tomorrow'))
-            _wakeup_event.set()
         return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
 
 def schedule_view(preset=None):
@@ -891,7 +934,6 @@ def _save_task_config(name,data,settings):
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
         raise ValueError('手机版大神签到使用无需 Root 的界面领取模式，请保持“手动领取”开启')
     setattr(settings.model,entry['configKey'],replacement);_save_config(settings,'task '+name)
-    _wakeup_event.set()
     return _task_config(name,settings)
 
 
@@ -1101,7 +1143,7 @@ def start_scheduler(root,host,preset='android'):
     function only wires the Android platform into them and blocks until the
     scheduler exits. The Java ScriptService kills the process on return.
     """
-    global _host,_config_name
+    global _host,_config_name,_current_script
     initialize(str(root),host)
     if preset:
         with _config_lock:set_active_config(preset)
@@ -1137,6 +1179,9 @@ def start_scheduler(root,host,preset='android'):
 
     install_state_channel=android_host.install(script_module,host)
     script=script_module.Script(config_name=_config_name)
+    # Published for refresh_schedule(): the main process relays a call here after
+    # :config writes a schedule change, and that path needs the live Script object.
+    _current_script=script
 
     # Desktop sends scheduler state to the GUI over a multiprocessing Queue.
     # Forward it to the main process instead; Script.loop() itself is untouched.

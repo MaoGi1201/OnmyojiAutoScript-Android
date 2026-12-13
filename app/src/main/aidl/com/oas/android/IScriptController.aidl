@@ -25,4 +25,17 @@ interface IScriptController {
 
     /** Push an updated preset/config selection to the running scheduler. */
     void selectPreset(String preset);
+
+    /**
+     * Re-read the config from disk, rebuild the queue and push one schedule frame.
+     *
+     * The desktop server does this inside sync_next_run() right after writing a
+     * schedule change: update_scheduler() then broadcast_state(). Without it the
+     * next frame still carries the previous queue and the UI looks like the edit
+     * never happened. Android has no such path - the writer is :config, the frame
+     * source is :script - so the main process relays a call here after a save.
+     *
+     * Returns false when no scheduler is running or the recompute failed.
+     */
+    boolean refreshSchedule();
 }

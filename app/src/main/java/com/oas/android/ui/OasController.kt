@@ -8,10 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.*
-import com.chaquo.python.PyObject
 import com.oas.android.*
-import com.oas.android.engine.PythonHost
-import com.oas.android.engine.TaskEngine
 import com.oas.android.engine.getTaskSummary
 import com.oas.android.engine.putTaskSummary
 import com.oas.android.engine.removeTaskSummary
@@ -55,6 +52,12 @@ class OasController(private val activity: Activity) {
     var error by mutableStateOf(""); private set
     var message by mutableStateOf(session.message); private set
     var logLines by mutableStateOf<List<String>>(emptyList()); private set
+    /**
+     * Last quick action per task id ("run" / "wait"), used only to tint the row icons.
+     * Mirrors OASX's _appliedActions: a UI marker that says "you just did this", cleared
+     * when the run stops or when the same task gets a different edit.
+     */
+    var appliedActions by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var active by mutableStateOf(session.taskActive.get()); private set
     var stopping by mutableStateOf(false); private set
     var connected by mutableStateOf(session.bridge != null); private set
@@ -161,7 +164,12 @@ class OasController(private val activity: Activity) {
     }
 
     private fun ui(action: () -> Unit) { activity.runOnUiThread { if(!disposed) action() } }
-    private fun engine(): PyObject = TaskEngine.initialize(activity, PythonHost(session, gamePackage))
+    // Config I/O must go through :config. Calling TaskEngine.initialize() here started a
+    // second interpreter in the UI process: every schedule edit wrote the file from a
+    // different process than the one that computes the queue, so the running scheduler
+    // never learned about it.
+    private val configEngine by lazy { com.oas.android.engine.ConfigEngineClient(activity) }
+    private fun engine(): com.oas.android.engine.ConfigEngineClient = configEngine
     private fun selectedPreset() = preferences.getString("activePreset", "android") ?: "android"
     private fun cachedTasks(preset: String) =
         runCatching { preferences.getTaskSummary(preset)?.let { parseTasks(it, preset) } }.getOrNull().orEmpty()
@@ -249,7 +257,12 @@ class OasController(private val activity: Activity) {
             knownStateVersion = ver
             refresh()
         }
-        if(wasActive && !active) { refresh(); refreshDeviceStatus() }
+        if(wasActive && !active) {
+            refresh(); refreshDeviceStatus()
+            // Same rule as OASX: once a run ends (or is cancelled) the "you just did this"
+            // marks no longer describe anything.
+            appliedActions = emptyMap()
+        }
     }
     fun refresh() {
         syncWithoutRefresh()
@@ -260,7 +273,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 val module = engine()
-                val bundle = JSONObject(module.callAttr("preset_bundle", preset).toString())
+                val bundle = JSONObject(module.call("preset_bundle", preset).toString())
                 val owner = bundle.getString("active")
                 val raw = bundle.getJSONArray("dashboard").toString()
                 val presetsRaw = bundle.getJSONArray("presets").toString()
@@ -269,7 +282,7 @@ class OasController(private val activity: Activity) {
                 // rendering, so the home list matches what is actually queued.
                 val values = applyScheduleSnapshot(parseTasks(raw, owner), owner)
                 val presetList = parsePresets(presetsRaw)
-                val translations = JSONObject(module.callAttr("labels").toString())
+                val translations = JSONObject(module.call("labels").toString())
                 ui {
                     if (owner == selectedPreset()) {
                         preferences.edit().putTaskSummary(owner, raw).putString("presetSummary", presetsRaw).apply()
@@ -302,7 +315,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再切换预设")
-                val res = JSONObject(engine().callAttr("preset_bundle", name).toString())
+                val res = JSONObject(engine().call("preset_bundle", name).toString())
                 applyPresetBundle(res, previous) { selected -> if(selected) onDone() }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "切换预设失败") } }
         }
@@ -320,7 +333,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再新建预设")
-                val res = JSONObject(engine().callAttr("create_preset", name, source, importJson).toString())
+                val res = JSONObject(engine().call("create_preset", name, source, importJson).toString())
                 applyPresetBundle(res, previous) { selected ->
                     notify("已创建预设：$name")
                     if(selected) onCreated(name)
@@ -335,7 +348,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再重命名")
-                val res = JSONObject(engine().callAttr("rename_preset", oldName, newName, previous).toString())
+                val res = JSONObject(engine().call("rename_preset", oldName, newName, previous).toString())
                 applyPresetBundle(res, previous, oldName) { notify("已重命名为 $newName"); onDone() }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "重命名失败") } }
         }
@@ -347,7 +360,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再删除")
-                val res = JSONObject(engine().callAttr("delete_preset", name, previous).toString())
+                val res = JSONObject(engine().call("delete_preset", name, previous).toString())
                 applyPresetBundle(res, previous, name) { notify("已删除预设：$name") }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "删除失败") } }
         }
@@ -355,7 +368,7 @@ class OasController(private val activity: Activity) {
     fun exportPreset(name: String) {
         executor.submit {
             try {
-                val jsonText = engine().callAttr("export_preset", name).toString()
+                val jsonText = engine().call("export_preset", name).toString()
                 val bytes = jsonText.toByteArray(Charsets.UTF_8)
                 ui {
                     val saver = onSaveJsonFile
@@ -370,11 +383,11 @@ class OasController(private val activity: Activity) {
         editorBusy = true; editorError = ""
         executor.submit {
             try {
-                val res = JSONObject(engine().callAttr("import_task_json", taskId, jsonText, preset).toString())
+                val res = JSONObject(engine().call("import_task_json", taskId, jsonText, preset).toString())
                 val defObj = res.getJSONObject("config")
                 val dashRaw = res.getJSONArray("dashboard").toString()
                 val values = parseTasks(dashRaw, preset)
-                val translations = JSONObject(engine().callAttr("labels").toString())
+                val translations = JSONObject(engine().call("labels").toString())
                 ui {
                     preferences.edit().putTaskSummary(preset, dashRaw).apply()
                     if(editing == taskId && editorPreset == preset) definition = defObj
@@ -388,7 +401,7 @@ class OasController(private val activity: Activity) {
         val preset = editorPreset
         executor.submit {
             try {
-                val jsonText = engine().callAttr("export_task_json", taskId, preset).toString()
+                val jsonText = engine().call("export_task_json", taskId, preset).toString()
                 ui {
                     if(copyOnly) {
                         val cm = activity.getSystemService(android.content.ClipboardManager::class.java)
@@ -447,16 +460,16 @@ class OasController(private val activity: Activity) {
         }
     }
     fun setEnabled(task: TaskItem, enabled: Boolean) = mutateSchedule(task) {
-        engine().callAttr("set_task_enabled", task.id, enabled, task.preset).toString()
+        engine().call("set_task_enabled", task.id, enabled, task.preset).toString()
     }
-    fun quickRun(task: TaskItem) = mutateSchedule(task, "已设为立即运行") {
-        engine().callAttr("quick_run_task", task.id, task.preset).toString()
+    fun quickRun(task: TaskItem) = mutateSchedule(task, "已设为立即运行", "run") {
+        engine().call("quick_run_task", task.id, task.preset).toString()
     }
-    fun quickWait(task: TaskItem) = mutateSchedule(task, "已设为等待中") {
-        engine().callAttr("quick_wait_task", task.id, task.preset).toString()
+    fun quickWait(task: TaskItem) = mutateSchedule(task, "已设为等待中", "wait") {
+        engine().call("quick_wait_task", task.id, task.preset).toString()
     }
     fun setNextRun(task: TaskItem, nextRun: String) = mutateSchedule(task, "执行时间已更新") {
-        engine().callAttr("set_task_next_run", task.id, nextRun, null, task.preset).toString()
+        engine().call("set_task_next_run", task.id, nextRun, null, task.preset).toString()
     }
     fun bulkQuickSchedule(runNow: Boolean) {
         if(bulkMode != "none") return
@@ -464,7 +477,7 @@ class OasController(private val activity: Activity) {
         bulkMode = if(runNow) "runNow" else "waitNow"
         executor.submit {
             try {
-                val raw = engine().callAttr("bulk_quick_schedule", runNow, preset).toString()
+                val raw = engine().call("bulk_quick_schedule", runNow, preset).toString()
                 val values = parseTasks(raw, preset)
                 ui {
                     preferences.edit().putTaskSummary(preset, raw).apply()
@@ -474,9 +487,12 @@ class OasController(private val activity: Activity) {
             } catch(problem: Throwable) { ui { bulkMode = "none"; notify(problem.message ?: "批量调度失败") } }
         }
     }
-    private fun mutateSchedule(task: TaskItem, doneText: String? = null, call: () -> String) {
+    private fun mutateSchedule(task: TaskItem, doneText: String? = null, action: String? = null, call: () -> String) {
         val id = task.id
-        if(task.running || id in pending || bulkMode != "none") return
+        // Was a silent return: the button just looked dead. Say why instead.
+        if(task.running) { notify("「${task.title}」正在运行中，结束后才能调整"); return }
+        if(id in pending) { notify("上一项调度还在提交，请稍候"); return }
+        if(bulkMode != "none") { notify("批量调度进行中，请稍候"); return }
         pending = pending + id
         executor.submit {
             try {
@@ -486,13 +502,17 @@ class OasController(private val activity: Activity) {
                     preferences.edit().putTaskSummary(task.preset, raw).apply()
                     displayTasks(task.preset, values)
                     pending = pending - id
-                    if(doneText != null) notify(doneText)
+                    // Another edit on the same task replaces its marker; no action means
+                    // the row no longer represents a quick run/wait.
+                    appliedActions = if(action != null) appliedActions + (id to action) else appliedActions - id
+                    if(doneText != null) notify(if(session.taskActive.get()) "$doneText（当前任务结束后生效）" else doneText)
                 }
             } catch(problem: Throwable) { ui { pending = pending - id; notify(problem.message ?: "调度更新失败") } }
         }
     }
     fun clearLogs() { logLines = emptyList() }
 
+    // ---- history log (the daily file on disk; OASX reads it through /logs/{name}) ----
     private fun parseErrorLogs(raw: String): List<ErrorLogItem> {
         val arr = JSONArray(raw)
         return (0 until arr.length()).map { idx ->
@@ -513,7 +533,7 @@ class OasController(private val activity: Activity) {
         errorLogsLoading = true
         executor.submit {
             try {
-                val list = parseErrorLogs(engine().callAttr("list_error_logs", 30).toString())
+                val list = parseErrorLogs(engine().call("list_error_logs", 30).toString())
                 ui { errorLogs = list; errorLogsLoading = false }
             } catch(_: Throwable) { ui { errorLogsLoading = false } }
         }
@@ -522,7 +542,7 @@ class OasController(private val activity: Activity) {
         errorLogsLoading = true
         executor.submit {
             try {
-                val res = JSONObject(engine().callAttr("get_error_log", id).toString())
+                val res = JSONObject(engine().call("get_error_log", id).toString())
                 val m = res.getJSONObject("meta")
                 val item = ErrorLogItem(
                     id = m.optString("id", id),
@@ -544,7 +564,7 @@ class OasController(private val activity: Activity) {
     fun deleteErrorLog(id: String? = null) {
         executor.submit {
             try {
-                val list = parseErrorLogs(engine().callAttr("delete_error_log", id).toString())
+                val list = parseErrorLogs(engine().call("delete_error_log", id).toString())
                 ui {
                     errorLogs = list
                     if(id == null || selectedError?.item?.id == id) selectedError = null
@@ -560,7 +580,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 val mod = engine()
-                val datesObj = JSONObject(mod.callAttr("stats_dates", scriptName).toString())
+                val datesObj = JSONObject(mod.call("stats_dates", scriptName).toString())
                 val datesArr = datesObj.optJSONArray("dates") ?: JSONArray()
                 val dates = (0 until datesArr.length()).map { datesArr.getString(it) }
                 val today = java.time.LocalDate.now().toString()
@@ -595,8 +615,8 @@ class OasController(private val activity: Activity) {
     }
 
     /** Reads one `/stats` day snapshot; shared by the selected day and its comparison day. */
-    private fun readStatsDay(mod: com.chaquo.python.PyObject, date: String, scriptName: String): StatsDayData {
-        val snap = JSONObject(mod.callAttr("stats_day", date, scriptName).toString())
+    private fun readStatsDay(mod: com.oas.android.engine.ConfigEngineClient, date: String, scriptName: String): StatsDayData {
+        val snap = JSONObject(mod.call("stats_day", date, scriptName).toString())
         val tasksObj = snap.optJSONObject("tasks") ?: JSONObject()
         val taskList = mutableListOf<StatsTaskSummary>()
         val keys = tasksObj.keys()
@@ -643,7 +663,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 val mod = engine()
-                val datesObj = JSONObject(mod.callAttr("income_dates", scriptName).toString())
+                val datesObj = JSONObject(mod.call("income_dates", scriptName).toString())
                 val datesArr = datesObj.optJSONArray("dates") ?: JSONArray()
                 val dates = (0 until datesArr.length()).map { datesArr.getString(it) }
                 val chosen = when {
@@ -653,7 +673,7 @@ class OasController(private val activity: Activity) {
                     else -> ""
                 }
                 val dayData = if(chosen.isNotBlank()) {
-                    val obj = JSONObject(mod.callAttr("income_day", chosen, scriptName).toString())
+                    val obj = JSONObject(mod.call("income_day", chosen, scriptName).toString())
                     val arr = obj.optJSONArray("items") ?: JSONArray()
                     val items = (0 until arr.length()).map { i ->
                         val item = arr.getJSONObject(i)
@@ -668,7 +688,7 @@ class OasController(private val activity: Activity) {
                         items = items
                     )
                 } else null
-                val histObj = JSONObject(mod.callAttr("income_history", days, scriptName).toString())
+                val histObj = JSONObject(mod.call("income_history", days, scriptName).toString())
                 val recArr = histObj.optJSONArray("records") ?: JSONArray()
                 val recs = (0 until recArr.length()).map { i ->
                     val r = recArr.getJSONObject(i)
@@ -703,7 +723,7 @@ class OasController(private val activity: Activity) {
         val scriptName = activePreset
         executor.submit {
             try {
-                val res = JSONObject(engine().callAttr("income_delete", targetDate, scriptName).toString())
+                val res = JSONObject(engine().call("income_delete", targetDate, scriptName).toString())
                 val count = res.optJSONArray("deleted")?.length() ?: 0
                 ui { incomeLoading = false; incomeSelectedDate = ""; notify("已删除 $count 条收益记录"); loadIncome(null, incomeHistoryDays) }
             } catch(problem: Throwable) {
@@ -717,8 +737,8 @@ class OasController(private val activity: Activity) {
         editing = id; definition = null; editorError = ""
         executor.submit {
             try {
-                val module = engine(); val value = JSONObject(module.callAttr("task_config", id, preset).toString())
-                val translations = JSONObject(module.callAttr("labels").toString())
+                val module = engine(); val value = JSONObject(module.call("task_config", id, preset).toString())
+                val translations = JSONObject(module.call("labels").toString())
                 ui { if(editing == id && editorPreset == preset) { definition = value; labels = translations } }
             } catch(problem: Throwable) { ui { if(editing == id && editorPreset == preset) editorError = problem.message ?: "配置加载失败" } }
         }
@@ -729,7 +749,7 @@ class OasController(private val activity: Activity) {
         editorBusy = true; editorError = ""
         executor.submit {
             try {
-                engine().callAttr("save_task_config", id, value, preset)
+                engine().call("save_task_config", id, value, preset)
                 ui { editorBusy = false; notify("配置已保存"); refresh(); onSaved(); if(run && !active) start(id, preset) }
             } catch(problem: Throwable) { ui { editorBusy = false; editorError = problem.message ?: "配置校验失败" } }
         }

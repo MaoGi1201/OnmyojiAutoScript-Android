@@ -473,26 +473,48 @@ private fun CatalogTaskChip(
                 modifier = Modifier.weight(1f)
             )
             if(!task.deferred) {
-                ChipIcon(R.drawable.ic_oasx_flash_on, canQuick, if(canQuick) "立即运行" else "任务未启用") { controller.quickRun(task) }
-                ChipIcon(R.drawable.ic_oasx_schedule, canQuick, if(canQuick) "置为等待" else "任务未启用") { controller.quickWait(task) }
+                ChipIcon(
+                    R.drawable.ic_oasx_flash_on, canQuick,
+                    if(canQuick) "立即运行" else "任务未启用",
+                    controller.appliedActions[task.id] == "run", oasxTeal()
+                ) { controller.quickRun(task) }
+                ChipIcon(
+                    R.drawable.ic_oasx_schedule, canQuick,
+                    if(canQuick) "置为等待" else "任务未启用",
+                    controller.appliedActions[task.id] == "wait", oasxBlue()
+                ) { controller.quickWait(task) }
             }
         }
     }
 }
 
 @Composable
-private fun ChipIcon(iconRes: Int, enabled: Boolean, label: String, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(26.dp).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
+private fun ChipIcon(iconRes: Int, enabled: Boolean, label: String,
+                     active: Boolean = false, activeTint: Color = Color.Unspecified,
+                     onClick: () -> Unit) {
+    // Filled 26dp square with a real ripple, same as OASX's _RowIconButton(filled: true):
+    // the shortcut has to read as a button, and the tint has to show which quick action
+    // was just applied to this row.
+    val tint = when {
+        !enabled -> oasxText3().copy(alpha = 0.30f)
+        active -> activeTint
+        else -> oasxText3()
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(26.dp),
+        shape = RoundedCornerShape(OasDesignTokens.Radius.button),
+        color = oasxSurface2()
     ) {
-        Icon(
-            painterResource(iconRes),
-            label,
-            modifier = Modifier.size(13.dp),
-            tint = if(enabled) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.30f)
-        )
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(iconRes),
+                label,
+                modifier = Modifier.size(13.dp),
+                tint = tint
+            )
+        }
     }
 }
 

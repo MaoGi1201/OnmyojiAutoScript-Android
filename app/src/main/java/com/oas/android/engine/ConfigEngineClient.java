@@ -31,6 +31,20 @@ public final class ConfigEngineClient {
      */
     private static final long IDLE_MILLIS = 5 * 60 * 1000L;
 
+    /**
+     * Calls that change the schedule. After any of them the running scheduler has to
+     * rebuild its queue and push a frame, otherwise the next frame still carries the
+     * previous queue and the UI looks like the edit did nothing. The desktop server
+     * does this inline in script_router.sync_next_run(); here the writer and the frame
+     * channel are different processes, so it is relayed through {@link SchedulerBridge}.
+     */
+    private static final java.util.Set<String> SCHEDULE_METHODS = new java.util.HashSet<>(java.util.Arrays.asList(
+        "set_task_next_run", "quick_run_task", "quick_wait_task", "bulk_quick_schedule", "set_task_enabled",
+        // The task settings page edits "下一次运行时间" in the same form as the rest of the
+        // task config, so a time change arrives as save_task_config. Without it here the
+        // queue is never rebuilt and the edit looks ignored.
+        "save_task_config"));
+
     private final Context context;
     private final Object lock = new Object();
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -77,7 +91,14 @@ public final class ConfigEngineClient {
                 synchronized (lock) { remote = null; pending = null; unbindLocked(); }
                 throw new IllegalStateException("配置进程已断开，请重试：" + error.getMessage(), error);
             }
-            if (reply != null) return reply;
+            if (reply != null) {
+                if (SCHEDULE_METHODS.contains(method)) {
+                    // The file is written; make the running scheduler re-read it and
+                    // publish a fresh queue before the caller renders anything.
+                    com.oas.android.script.SchedulerBridge.refresh();
+                }
+                return reply;
+            }
             // The service reports failures this way: Binder cannot copy a Python
             // exception back, so the message has to be fetched separately.
             String reason = null;

@@ -613,8 +613,12 @@ object FloatingOverlayController {
         val ctx = appContext ?: return
         val session = (ctx as? OasApp)?.session ?: return
         val prefs = ctx.getSharedPreferences("MainActivity", 0)
-        if (uiState.busyTaskId != null || uiState.tasksLoading || uiState.tasksPreset != presetName ||
-            prefs.getString("activePreset", "android") != presetName) return
+        // Was one silent return for all three: the chip just looked dead.
+        if (uiState.busyTaskId != null) { session.update("上一项调度还在提交，请稍候"); return }
+        if (uiState.tasksLoading) { session.update("任务列表还在加载，请稍候"); return }
+        if (uiState.tasksPreset != presetName || prefs.getString("activePreset", "android") != presetName) {
+            session.update("预设已切换，请重新打开任务列表"); return
+        }
         uiState = uiState.copy(busyTaskId = taskId)
         taskExecutor.submit {
             try {
@@ -628,6 +632,10 @@ object FloatingOverlayController {
                     } else {
                         uiState = uiState.copy(busyTaskId = null)
                     }
+                    // A running scheduler only re-reads the file when it idles, so the
+                    // new time takes effect after the current task, exactly like desktop.
+                    val done = if (runNow) "已设为立即运行" else "已设为等待中"
+                    session.update(if (session.taskActive.get()) "$done（当前任务结束后生效）" else done)
                     session.notifyStateChanged()
                 }
             } catch (e: Throwable) {
