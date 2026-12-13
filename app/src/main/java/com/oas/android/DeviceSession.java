@@ -22,7 +22,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
     private final com.oas.android.bridge.RawFrameReader rawReader=new com.oas.android.bridge.RawFrameReader();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Runnable> listeners = new CopyOnWriteArraySet<>();
-    private final java.util.ArrayDeque<String> recentLogs = new java.util.ArrayDeque<>(120);
+    private final java.util.ArrayDeque<String> recentLogs = new java.util.ArrayDeque<>(500);
     private final Shizuku.UserServiceArgs args;
     public volatile IDeviceBridge bridge;
     private volatile IDeviceBridge rootBridge;
@@ -211,6 +211,11 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
     public java.util.List<String> recentLogsSnapshot() {
         synchronized (recentLogs) { return new java.util.ArrayList<>(recentLogs); }
     }
+
+    /** Drops the buffered lines; the log page calls this when the user clears it. */
+    public void clearRecentLogs() {
+        synchronized (recentLogs) { recentLogs.clear(); }
+    }
     @Override public boolean isPrimaryMode() { return primaryMode; }
     public void update(String text) {
         message = text;
@@ -219,7 +224,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
             String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
             String line = text.matches("^\\d{2}:\\d{2}:\\d{2}.*") ? text : (time + " | " + text);
             synchronized (recentLogs) {
-                if (recentLogs.size() >= 120) recentLogs.removeFirst();
+                if (recentLogs.size() >= 500) recentLogs.removeFirst();
                 recentLogs.addLast(line);
             }
         }

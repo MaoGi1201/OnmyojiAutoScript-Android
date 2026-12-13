@@ -955,11 +955,14 @@ private fun LogCenterPanel(controller: OasController) {
         }
     }
     LaunchedEffect(logTab) {
-        if(logTab == 1) controller.refreshErrorLogs()
+        // Tab 1 reads the daily log file on disk (OASX: GET /logs/{script_name}), tab 2 the
+        // error records. Both only load when opened, never in the background.
+        if(logTab == 1) controller.openHistory()
+        if(logTab == 2) controller.refreshErrorLogs()
     }
 
     val selectedError = controller.selectedError
-    val showTextActions = logTab == 0 || selectedError != null
+    val showTextActions = logTab != 2 || selectedError != null
 
     OasxPanel(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -967,7 +970,7 @@ private fun LogCenterPanel(controller: OasController) {
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("信息", "错误").forEachIndexed { index, label ->
+            listOf("信息", "历史", "错误").forEachIndexed { index, label ->
                 LogTabChip(label = label, selected = logTab == index, onClick = { logTab = index })
                 Spacer(Modifier.width(6.dp))
             }
@@ -987,7 +990,7 @@ private fun LogCenterPanel(controller: OasController) {
                     active = autoScroll,
                     onClick = { autoScroll = !autoScroll }
                 )
-            } else if(selectedError == null) {
+            } else if(logTab == 2 && selectedError == null) {
                 LogIconButton(
                     iconRes = R.drawable.ic_oasx_upload,
                     tooltip = "刷新错误日志",
@@ -1001,7 +1004,11 @@ private fun LogCenterPanel(controller: OasController) {
                     tooltip = "复制日志",
                     active = false,
                     onClick = {
-                        val text = if(logTab == 0) infoLines.joinToString("\n") else selectedError?.logText.orEmpty()
+                        val text = when {
+                            logTab == 0 -> infoLines.joinToString("\n")
+                            logTab == 1 -> controller.historyLines.joinToString("\n")
+                            else -> selectedError?.logText.orEmpty()
+                        }
                         val manager = context.getSystemService(ClipboardManager::class.java)
                         manager?.setPrimaryClip(ClipData.newPlainText("OASA Log", text))
                         controller.notify("已复制日志")
@@ -1010,13 +1017,23 @@ private fun LogCenterPanel(controller: OasController) {
             }
             LogIconButton(
                 iconRes = R.drawable.ic_oasx_delete,
-                tooltip = if(logTab == 0) "清空日志" else "删除报错记录",
+                tooltip = when(logTab) {
+                    0 -> "清空日志"
+                    1 -> "历史日志只读"
+                    else -> "删除报错记录"
+                },
                 active = false,
-                enabled = if(logTab == 0) infoLines.isNotEmpty() else controller.errorLogs.isNotEmpty(),
+                enabled = when(logTab) {
+                    0 -> infoLines.isNotEmpty()
+                    1 -> false
+                    else -> controller.errorLogs.isNotEmpty()
+                },
                 onClick = {
                     if(logTab == 0) controller.clearLogs()
-                    else if(selectedError != null) controller.deleteErrorLog(selectedError.item.id)
-                    else controller.deleteErrorLog(null)
+                    else if(logTab == 2) {
+                        if(selectedError != null) controller.deleteErrorLog(selectedError.item.id)
+                        else controller.deleteErrorLog(null)
+                    }
                 }
             )
         }
@@ -1042,6 +1059,8 @@ private fun LogCenterPanel(controller: OasController) {
                         }
                     }
                 }
+            } else if(logTab == 1) {
+                HistoryLogPanel(controller = controller, wrapLines = wrapLines)
             } else if(selectedError != null) {
                 ErrorLogDetailPanel(
                     detail = selectedError,
@@ -1060,6 +1079,97 @@ private fun LogCenterPanel(controller: OasController) {
 
     previewImagePath?.let { path ->
         ErrorImagePreviewDialog(path = path, onDismiss = { previewImagePath = null })
+    }
+}
+
+/**
+ * History tab: the daily log file on disk, one day at a time.
+ *
+ * OASX renders the same data from GET /logs/{script_name}. Android wrote the file but had
+ * no reader, so anything older than the in-memory ring was unreachable after a restart.
+ */
+@Composable
+private fun HistoryLogPanel(controller: OasController, wrapLines: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box {
+                Surface(
+                    onClick = { expanded = true },
+                    shape = RoundedCornerShape(999.dp),
+                    color = oasxSurface2(),
+                    border = BorderStroke(1.dp, oasxBorder())
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            controller.historyDay.ifBlank { "选择日期" },
+                            fontSize = 12.sp,
+                            color = oasxText2()
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            modifier = Modifier.size(16.dp),
+                            tint = oasxText3()
+                        )
+                    }
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    controller.logDates.forEach { day ->
+                        DropdownMenuItem(
+                            text = { Text(day, fontSize = 12.sp) },
+                            onClick = { expanded = false; controller.selectHistoryDay(day) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${controller.historyLines.size} / ${controller.historyTotal}",
+                fontSize = 11.sp,
+                color = oasxText3()
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
+            when {
+                controller.historyDay.isBlank() ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("没有历史日志文件", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                controller.historyLines.isEmpty() ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("该日期没有日志", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                else -> SelectionContainer {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Older windows load upwards, so the button sits at the top.
+                        if(controller.historyLines.size < controller.historyTotal) {
+                            item {
+                                TextButton(
+                                    onClick = { controller.loadMoreHistory() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("加载更早的日志", fontSize = 12.sp) }
+                            }
+                        }
+                        items(controller.historyLines) { line ->
+                            OasxLogLineText(line = line, wrapLines = wrapLines)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

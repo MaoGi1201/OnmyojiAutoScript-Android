@@ -937,6 +937,40 @@ def _save_task_config(name,data,settings):
     return _task_config(name,settings)
 
 
+def log_dates(preset=None):
+    """Days that have a daily log for this preset, newest first.
+
+    AndroidLog._append_daily_log writes `<YYYY-MM-DD>_<preset>.txt` into log/, the same
+    layout the desktop produces, so the history is already on disk - it only had no
+    reader. OASX reaches this file through GET /logs/{script_name}.
+    """
+    log_dir=_root/'log'
+    if not log_dir.is_dir():return '[]'
+    preset=_config_name if preset is None else _validate_preset_name(preset)
+    suffix='_'+str(preset)+'.txt'
+    days=set()
+    for path in log_dir.glob('*'+suffix):
+        day=path.name[:len(path.name)-len(suffix)]
+        if len(day)==10 and day[4]=='-' and day[7]=='-':days.add(day)
+    return json.dumps(sorted(days,reverse=True),ensure_ascii=False)
+
+def read_log(day, limit=200, skip=0, preset=None):
+    """One window of a day's log, counted from the end.
+
+    skip=0 returns the newest `limit` lines, skip=limit the window before it, so the UI
+    can page upwards without having to know the file length first.
+    """
+    preset=_config_name if preset is None else _validate_preset_name(preset)
+    path=_root/'log'/f'{str(day)}_{preset}.txt'
+    if not path.is_file():
+        return json.dumps(dict(day=str(day),lines=[],total=0,start=0,skip=0),ensure_ascii=False)
+    lines=path.read_text(encoding='utf-8',errors='replace').splitlines()
+    total=len(lines)
+    limit=max(1,min(int(limit),2000));skip=max(0,int(skip))
+    end=max(0,total-skip);start=max(0,end-limit)
+    return json.dumps(dict(day=str(day),lines=lines[start:end],total=total,start=start,skip=skip),
+                      ensure_ascii=False)
+
 def list_error_logs(limit=30):
     err_root=_root/'log'/'error'
     if not err_root.is_dir():return '[]'

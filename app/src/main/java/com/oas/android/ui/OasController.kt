@@ -58,6 +58,8 @@ class OasController(private val activity: Activity) {
      * when the run stops or when the same task gets a different edit.
      */
     var appliedActions by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    /** Last snapshot copied out of DeviceSession.recentLogs; guards against re-setting state. */
+    private var sessionLogs: List<String> = emptyList()
     var active by mutableStateOf(session.taskActive.get()); private set
     var stopping by mutableStateOf(false); private set
     var connected by mutableStateOf(session.bridge != null); private set
@@ -238,13 +240,13 @@ class OasController(private val activity: Activity) {
     }
     fun sync() {
         val wasActive = active
-        if(message != session.message) {
-            val raw = session.message
-            val formatted = if(raw.length >= 8 && raw[2] == ':' && raw[5] == ':') raw else {
-                val time = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS"))
-                "$time | INFO | $raw"
-            }
-            logLines = (logLines + formatted).takeLast(200)
+        // The session already keeps a bounded log of every line (DeviceSession.recentLogs).
+        // This used to read only `message`, i.e. the newest line: whenever :script logged
+        // faster than the UI recomposed, everything in between was dropped.
+        val latestLogs = session.recentLogsSnapshot()
+        if(latestLogs != sessionLogs) {
+            sessionLogs = latestLogs
+            logLines = latestLogs.takeLast(200)
         }
         message = session.message; active = session.taskActive.get() && !busy; connected = session.bridge != null
         syncSelectedPreset()
@@ -510,9 +512,70 @@ class OasController(private val activity: Activity) {
             } catch(problem: Throwable) { ui { pending = pending - id; notify(problem.message ?: "调度更新失败") } }
         }
     }
-    fun clearLogs() { logLines = emptyList() }
+    fun clearLogs() {
+        // Clear the source as well, otherwise the next snapshot refills the page with
+        // everything that was just cleared.
+        session.clearRecentLogs()
+        sessionLogs = emptyList()
+        logLines = emptyList()
+    }
 
     // ---- history log (the daily file on disk; OASX reads it through /logs/{name}) ----
+    var logDates by mutableStateOf<List<String>>(emptyList()); private set
+    var historyDay by mutableStateOf(""); private set
+    var historyLines by mutableStateOf<List<String>>(emptyList()); private set
+    var historyTotal by mutableStateOf(0); private set
+    private var historySkip = 0
+
+    /** Lists the days that have a log on disk, then loads the newest window. */
+    fun openHistory() {
+        val preset = activePreset
+        // Captured before the worker starts: ui {} posts to the main thread, so reading
+        // historyDay after it inside the same block would race with its own write.
+        val previous = historyDay
+        executor.submit {
+            try {
+                val arr = JSONArray(engine().call("log_dates", preset))
+                val dates = (0 until arr.length()).map { arr.getString(it) }
+                val day = previous.takeIf { it.isNotBlank() && it in dates } ?: dates.firstOrNull().orEmpty()
+                ui {
+                    logDates = dates
+                    historyDay = day
+                    historyLines = emptyList(); historyTotal = 0; historySkip = 0
+                }
+                if(day.isNotBlank()) loadHistory(day, 0)
+            } catch(problem: Throwable) { ui { notify(problem.message ?: "读取日志日期失败") } }
+        }
+    }
+
+    fun selectHistoryDay(day: String) {
+        historyDay = day; historyLines = emptyList(); historyTotal = 0; historySkip = 0
+        loadHistory(day, 0)
+    }
+
+    /** Pulls the next window upwards; skip counts from the end of the file. */
+    fun loadMoreHistory() {
+        val day = historyDay
+        if(day.isBlank() || historySkip >= historyTotal) return
+        loadHistory(day, historySkip)
+    }
+
+    private fun loadHistory(day: String, skip: Int) {
+        val preset = activePreset
+        executor.submit {
+            try {
+                val obj = JSONObject(engine().call("read_log", day, 200, skip, preset))
+                val arr = obj.optJSONArray("lines") ?: JSONArray()
+                val lines = (0 until arr.length()).map { arr.getString(it) }
+                ui {
+                    historyLines = if(skip == 0) lines else lines + historyLines
+                    historyTotal = obj.optInt("total", 0)
+                    historySkip = skip + lines.size
+                }
+            } catch(problem: Throwable) { ui { notify(problem.message ?: "读取日志失败") } }
+        }
+    }
+
     private fun parseErrorLogs(raw: String): List<ErrorLogItem> {
         val arr = JSONArray(raw)
         return (0 until arr.length()).map { idx ->
