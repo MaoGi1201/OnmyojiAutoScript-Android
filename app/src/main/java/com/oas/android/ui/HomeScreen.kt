@@ -945,6 +945,8 @@ private fun LogCenterPanel(controller: OasController) {
     // [连接] diagnostics that DeviceSession emits along the whole connect path.
     var connOnly by rememberSaveable { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+    // Set when the user taps delete on a history day; the dialog asks before the file goes.
+    var confirmDeleteDay by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
@@ -1025,27 +1027,28 @@ private fun LogCenterPanel(controller: OasController) {
                     }
                 )
             }
-            LogIconButton(
-                iconRes = R.drawable.ic_oasx_delete,
-                tooltip = when(logTab) {
-                    0 -> "清空日志"
-                    1 -> "历史日志只读"
-                    else -> "删除报错记录"
-                },
-                active = false,
-                enabled = when(logTab) {
-                    0 -> infoLines.isNotEmpty()
-                    1 -> false
-                    else -> controller.errorLogs.isNotEmpty()
-                },
-                onClick = {
-                    if(logTab == 0) controller.clearLogs()
-                    else if(logTab == 2) {
+            // Info tab has no delete button: the toolbar is already tight and the live log
+            // is a rolling buffer that clears itself. History owns a file, so delete lives there.
+            when(logTab) {
+                0 -> Unit
+                1 -> LogIconButton(
+                    iconRes = R.drawable.ic_oasx_delete,
+                    tooltip = "删除该日日志",
+                    active = false,
+                    enabled = controller.historyDay.isNotBlank(),
+                    onClick = { confirmDeleteDay = controller.historyDay }
+                )
+                else -> LogIconButton(
+                    iconRes = R.drawable.ic_oasx_delete,
+                    tooltip = if(selectedError != null) "删除这条报错记录" else "删除全部报错记录",
+                    active = false,
+                    enabled = controller.errorLogs.isNotEmpty(),
+                    onClick = {
                         if(selectedError != null) controller.deleteErrorLog(selectedError.item.id)
                         else controller.deleteErrorLog(null)
                     }
-                }
-            )
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
             if(logTab == 0) {
@@ -1091,6 +1094,22 @@ private fun LogCenterPanel(controller: OasController) {
 
     previewImagePath?.let { path ->
         ErrorImagePreviewDialog(path = path, onDismiss = { previewImagePath = null })
+    }
+
+    confirmDeleteDay?.let { day ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDay = null },
+            title = { Text("删除历史日志") },
+            text = { Text("确定删除 $day 的日志文件？删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDeleteDay = null; controller.deleteHistoryLog() }) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteDay = null }) { Text("取消") }
+            }
+        )
     }
 }
 

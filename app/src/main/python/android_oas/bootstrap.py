@@ -118,6 +118,7 @@ def initialize(root,host):
         if not (_active or _schedule_active):_host=host
     if _ready:return
     _root=Path(str(root));os.chdir(_root);sys.path.insert(0,str(_root));sys.dont_write_bytecode=True
+    _load_served()
     os.environ.setdefault('OPENBLAS_NUM_THREADS','2');os.environ.setdefault('OMP_NUM_THREADS','2')
     time.sleep=sleep
     # Every saved preset must agree with this device's package name before any
@@ -719,6 +720,7 @@ def _task_config(name,settings):
         if isinstance(sched,dict):
             _served_scheduler[(str(getattr(settings,'config_name',_config_name)),name)]=\
                 dict(next_run=sched.get('next_run'),enable=sched.get('enable'))
+            _persist_served()
     except Exception:pass
     return json.dumps(dict(value=value,schema=schema),ensure_ascii=False)
 
@@ -737,6 +739,34 @@ def labels():
 # that block back unchanged; the scheduler may have advanced it in the meantime, so
 # only a block that differs from what was served counts as a user edit.
 _served_scheduler={}
+
+def _served_file():
+    return _root/'served-scheduler.json'
+
+def _persist_served():
+    """Mirror the served map to disk so a :config restart does not lose it.
+
+    This map used to live only in memory. The editor page does not call the engine while
+    it sits open, so :config could idle out (5 min) and take the snapshot with it; the next
+    save then had nothing to compare against and silently kept the disk block, discarding
+    the time the user had just typed.
+    """
+    try:
+        with _config_lock:
+            data={f'{key[0]}|{key[1]}':value for key,value in _served_scheduler.items()}
+        path=_served_file();tmp=path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
+        tmp.replace(path)
+    except Exception:pass
+
+def _load_served():
+    try:
+        path=_served_file()
+        if not path.is_file():return
+        for key,value in json.loads(path.read_text(encoding='utf-8')).items():
+            preset,name=key.split('|',1)
+            _served_scheduler[(preset,name)]=value
+    except Exception:pass
 
 _RUNNING_STATE_FILE='runner-state.json'
 
@@ -921,12 +951,17 @@ def _save_task_config(name,data,settings):
             # Keep the disk block only when the form did not touch it. A time the user
             # changed in the editor must win, otherwise "保存" silently does nothing.
             served=_served_scheduler.get((str(getattr(settings,'config_name',_config_name)),name))
-            edited=False
-            if served is not None:
-                if not _same_moment(getattr(replacement.scheduler,'next_run',None),served.get('next_run')):
-                    edited=True
-                if str(getattr(replacement.scheduler,'enable',None))!=str(served.get('enable')):
-                    edited=True
+            form_run=getattr(replacement.scheduler,'next_run',None)
+            form_enable=str(getattr(replacement.scheduler,'enable',None))
+            if served is None:
+                # Snapshot missing (process restarted before the map was persisted, or a
+                # fresh install). Compare against disk: equal means untouched, different
+                # means the user edited it, and then the form has to win.
+                edited=(not _same_moment(form_run,getattr(disk_scheduler,'next_run',None))
+                        or form_enable!=str(getattr(disk_scheduler,'enable',None)))
+            else:
+                edited=(not _same_moment(form_run,served.get('next_run'))
+                        or form_enable!=str(served.get('enable')))
             if not edited:
                 replacement.scheduler=disk_scheduler
         except Exception:
@@ -970,6 +1005,20 @@ def read_log(day, limit=200, skip=0, preset=None):
     end=max(0,total-skip);start=max(0,end-limit)
     return json.dumps(dict(day=str(day),lines=lines[start:end],total=total,start=start,skip=skip),
                       ensure_ascii=False)
+
+def delete_log(day, preset=None):
+    """Delete one day's log file and report the days that are left.
+
+    Only the daily file is touched; the error-log folders under log/error are a separate
+    store with their own delete path.
+    """
+    preset=_config_name if preset is None else _validate_preset_name(preset)
+    path=_root/'log'/f'{str(day)}_{preset}.txt'
+    try:
+        if path.is_file():path.unlink()
+    except Exception as error:
+        raise RuntimeError(f'删除失败：{error}')
+    return log_dates(preset)
 
 def list_error_logs(limit=30):
     err_root=_root/'log'/'error'

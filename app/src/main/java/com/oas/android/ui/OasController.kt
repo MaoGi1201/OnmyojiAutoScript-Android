@@ -576,6 +576,27 @@ class OasController(private val activity: Activity) {
         }
     }
 
+    /** Deletes the selected day's log file, then falls back to the newest remaining day. */
+    fun deleteHistoryLog() {
+        val day = historyDay
+        if(day.isBlank()) return
+        val preset = activePreset
+        executor.submit {
+            try {
+                val arr = JSONArray(engine().call("delete_log", day, preset))
+                val dates = (0 until arr.length()).map { arr.getString(it) }
+                val next = dates.firstOrNull().orEmpty()
+                ui {
+                    logDates = dates
+                    historyDay = next
+                    historyLines = emptyList(); historyTotal = 0; historySkip = 0
+                    notify("已删除 $day 的日志")
+                }
+                if(next.isNotBlank()) loadHistory(next, 0)
+            } catch(problem: Throwable) { ui { notify(problem.message ?: "删除日志失败") } }
+        }
+    }
+
     private fun parseErrorLogs(raw: String): List<ErrorLogItem> {
         val arr = JSONArray(raw)
         return (0 until arr.length()).map { idx ->
