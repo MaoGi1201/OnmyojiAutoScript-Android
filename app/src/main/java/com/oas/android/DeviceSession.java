@@ -152,7 +152,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
         });
         Shizuku.addRequestPermissionResultListener((requestCode, result) -> {
             if (result == PackageManager.PERMISSION_GRANTED) { diag("授权结果：已允许（result=" + result + "），开始连接"); connect(); }
-            else { diag("授权结果：被拒绝（result=" + result + "），无法建立通道"); update("未获得 Shizuku 授权"); }
+            else { diag("授权结果：被拒绝（result=" + result + "），无法建立通道"); update("未获得 Shizuku 授权 · " + advice()); }
         });
     }
 
@@ -212,6 +212,70 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
         synchronized (recentLogs) { return new java.util.ArrayList<>(recentLogs); }
     }
 
+    /**
+     * Everything a remote helper needs to tell which step of the Shizuku chain failed.
+     *
+     * The exported file used to carry only the latest message plus the lines the tools page
+     * had printed, so a bug report arrived with no evidence: the 50+ `[连接]` diagnostics and
+     * the engine's own log lines live in recentLogs and never left the device.
+     */
+    public String diagnosticsReport() {
+        android.content.SharedPreferences prefs = appContext.getSharedPreferences("MainActivity", 0);
+        StringBuilder out = new StringBuilder();
+        out.append("OAS Android ").append(appVersionName()).append('\n');
+        out.append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
+           .append(" / Android ").append(android.os.Build.VERSION.RELEASE)
+           .append(" / SDK ").append(android.os.Build.VERSION.SDK_INT).append('\n');
+        out.append("ABI: ").append(String.join(",", android.os.Build.SUPPORTED_ABIS)).append('\n');
+        out.append("游戏包名: ").append(prefs.getString("package", "(未设置)")).append('\n');
+        out.append("预设: ").append(prefs.getString("activePreset", "android")).append('\n');
+        out.append("显示模式: ").append(primaryMode ? "主屏" : "虚拟屏").append('\n');
+        out.append('\n');
+        out.append("===== 连接状态 =====\n");
+        out.append("Shizuku: ").append(shizukuState()).append('\n');
+        boolean bridgeAlive = false;
+        try { bridgeAlive = bridge != null && bridge.asBinder().isBinderAlive(); } catch (Throwable ignored) { }
+        out.append("桥接: ").append(bridgeAlive ? "存活" : "无").append('\n');
+        out.append("任务运行中: ").append(taskActive.get()).append('\n');
+        out.append("最后消息: ").append(message).append('\n');
+        out.append("诊断建议: ").append(advice()).append('\n');
+        out.append('\n');
+        java.util.List<String> logs = recentLogsSnapshot();
+        out.append("===== 运行日志（").append(logs.size()).append(" 条，含 [连接] 诊断）=====\n");
+        for (String line : logs) out.append(line).append('\n');
+        return out.toString();
+    }
+
+    private String appVersionName() {
+        try {
+            android.content.pm.PackageInfo info =
+                appContext.getPackageManager().getPackageInfo(appContext.getPackageName(), 0);
+            return String.valueOf(info.versionName);
+        } catch (Throwable error) {
+            return "unknown";
+        }
+    }
+
+    /**
+     * One sentence telling which Shizuku step is wrong, in the order the connect path
+     * checks them. A non-technical user can read this instead of interpreting booleans;
+     * a helper gets the same verdict before digging into the log tail.
+     */
+    private String advice() {
+        boolean installed = isShizukuInstalled();
+        boolean alive = false;
+        int permission = -1;
+        try { alive = Shizuku.pingBinder(); } catch (Throwable ignored) { }
+        try { permission = Shizuku.checkSelfPermission(); } catch (Throwable ignored) { }
+        if (!installed) return "未安装 Shizuku —— 先安装 Shizuku 并启动服务";
+        if (!alive) return "Shizuku 服务未运行 —— 打开 Shizuku 点「启动」；重启手机后需重新启动，无线调试模式还要重新配对";
+        if (permission != PackageManager.PERMISSION_GRANTED) return "未授权 —— 在系统弹窗里允许 OASA 使用 Shizuku";
+        boolean bridgeAlive = false;
+        try { bridgeAlive = bridge != null && bridge.asBinder().isBinderAlive(); } catch (Throwable ignored) { }
+        if (!bridgeAlive) return "Shizuku 正常但桥接未建立 —— 到「设置 → 设备」点连接，再看 [连接] 日志停在哪一步";
+        return "Shizuku 与桥接均正常 —— 若任务异常，看 [连接] 日志与虚拟屏状态";
+    }
+
     /** Drops the buffered lines; the log page calls this when the user clears it. */
     public void clearRecentLogs() {
         synchronized (recentLogs) { recentLogs.clear(); }
@@ -256,13 +320,13 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
                 if (binding && bridge == null) {
                     binding = false;
                     diag("绑定 " + elapsed(started) + " 仍未拿到桥接进程 · " + shizukuState());
-                    update("Shizuku 通道连接超时。请检查服务状态，或直接用「离线自连」走内置通道。");
+                    update("Shizuku 通道连接超时 · " + advice());
                 }
             }, 12000);
         } catch (Throwable e) {
             binding = false;
             diag("connect 抛异常 · " + describe(e));
-            update("连接失败：" + e.getMessage());
+            update("连接失败：" + e.getMessage() + " · " + advice());
         }
     }
 

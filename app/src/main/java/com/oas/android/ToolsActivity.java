@@ -152,9 +152,10 @@ public final class ToolsActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == 5 && result == RESULT_OK && data != null && data.getData() != null) {
             try (OutputStream stream = getContentResolver().openOutputStream(data.getData())) {
-                String report = "OAS Android " + BuildConfig.VERSION_NAME + "\n" + Build.MANUFACTURER + " " + Build.MODEL
-                        + " / Android " + Build.VERSION.RELEASE + "\n" + session.message + "\n\n" + history;
-                stream.write(report.getBytes(StandardCharsets.UTF_8)); append("诊断记录已导出");
+                // The full report: device + Shizuku state + every buffered line, including the
+                // [连接] diagnostics. A support case needs the evidence, not just the verdict.
+                stream.write(session.diagnosticsReport().getBytes(StandardCharsets.UTF_8));
+                append("诊断记录已导出（含运行日志与连接诊断）");
             } catch (Exception e) { append("导出失败：" + e.getMessage()); }
         }
     }

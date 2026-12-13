@@ -941,13 +941,17 @@ private fun LogCenterPanel(controller: OasController) {
     var logTab by rememberSaveable { mutableIntStateOf(0) }
     var wrapLines by rememberSaveable { mutableStateOf(true) }
     var autoScroll by rememberSaveable { mutableStateOf(true) }
+    // Shizuku failures are buried under task output; this narrows the info tab to the
+    // [连接] diagnostics that DeviceSession emits along the whole connect path.
+    var connOnly by rememberSaveable { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    val infoLines = remember(controller.logLines, controller.message) {
-        if(controller.logLines.isNotEmpty()) controller.logLines
-        else listOfNotNull(controller.message.takeIf { it.isNotBlank() })
+    val infoLines = remember(controller.logLines, controller.message, connOnly) {
+        val all = if(controller.logLines.isNotEmpty()) controller.logLines
+                  else listOfNotNull(controller.message.takeIf { it.isNotBlank() })
+        if(connOnly) all.filter { it.contains("[连接]") } else all
     }
     LaunchedEffect(infoLines.size, autoScroll, logTab) {
         if(logTab == 0 && autoScroll && infoLines.isNotEmpty()) {
@@ -989,6 +993,12 @@ private fun LogCenterPanel(controller: OasController) {
                     tooltip = "自动滚动",
                     active = autoScroll,
                     onClick = { autoScroll = !autoScroll }
+                )
+                LogIconButton(
+                    iconRes = R.drawable.ic_oasx_filter_list,
+                    tooltip = if(connOnly) "显示全部日志" else "只看连接诊断",
+                    active = connOnly,
+                    onClick = { connOnly = !connOnly }
                 )
             } else if(logTab == 2 && selectedError == null) {
                 LogIconButton(
@@ -1041,7 +1051,9 @@ private fun LogCenterPanel(controller: OasController) {
             if(logTab == 0) {
                 if(infoLines.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("暂无运行日志", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(connOnly) "暂无连接诊断，连接一次 Shizuku 再看" else "暂无运行日志",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     val hScroll = rememberScrollState()
