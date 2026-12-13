@@ -48,9 +48,22 @@ private object Cmd {
  * then every launch just re-authenticates with the stored key before starting the
  * privileged bridge process. No Shizuku manager involved.
  */
+/**
+ * Notified right before the client publishes its public key, i.e. exactly when adbd has
+ * rejected our signature and a system "allow debugging" dialog is about to appear.
+ *
+ * A plain `fun interface` so Java callers can pass a lambda (DeviceSession uses it to put
+ * the event into the [连接] diagnostics; without it "waiting for the user to tap allow" is
+ * indistinguishable from "port unreachable" in a bug report).
+ */
+fun interface AuthPromptListener {
+    fun onAuthPrompt()
+}
+
 class AdbClient(
     private val host: String = "127.0.0.1",
-    private val port: Int = 5555
+    private val port: Int = 5555,
+    private val onAuthPrompt: AuthPromptListener? = null
 ) {
     private var socket: Socket? = null
     private var input: DataInputStream? = null
@@ -67,6 +80,10 @@ class AdbClient(
      * @return null on success, or a short reason the caller can surface to the user.
      */
     fun connect(key: AdbKey, timeoutMs: Int = 6000): String? {
+        // Set when adbd rejected our signature and we published the public key instead.
+        // A timeout after that point means "the dialog was never accepted", which is a very
+        // different problem from "nothing is listening".
+        var authPrompted = false
         try {
             val sock = Socket()
             sock.connect(InetSocketAddress(host, port), timeoutMs)
@@ -130,6 +147,8 @@ class AdbClient(
                             // The system dialog blocks the handshake, so stop using the short
                             // connect timeout while we wait for the tap.
                             Log.i(TAG, "adbd requested a new key; publishing public key")
+                            authPrompted = true
+                            onAuthPrompt?.onAuthPrompt()
                             socket?.soTimeout = AUTH_PROMPT_TIMEOUT_MS
                             send(Cmd.AUTH, Cmd.AUTH_PUBLIC_KEY, 0, key.publicKeyBlob())
                         }
@@ -142,6 +161,9 @@ class AdbClient(
             }
         } catch (error: Throwable) {
             close()
+            if (authPrompted && error is java.net.SocketTimeoutException) {
+                return "公钥已提交，但系统授权弹窗没有确认——未点「允许」，或该 ROM 根本没有弹窗"
+            }
             return "${error.javaClass.simpleName}: ${error.message}"
         }
     }

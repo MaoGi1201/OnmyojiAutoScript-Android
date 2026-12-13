@@ -183,6 +183,21 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
         return (android.os.SystemClock.elapsedRealtime() - startedMs) + "ms";
     }
 
+    /**
+     * Emitted when adbd rejected our signature: from this point the connection is blocked on a
+     * human tapping "allow" in a system dialog, which is otherwise invisible in a bug report.
+     */
+    private static final String AUTH_PROMPT_HINT =
+        "adbd 不认这把密钥，已提交公钥：请在系统「允许 USB 调试」弹窗中点为允许（60 秒内）";
+
+    /** Last time adbd asked the user to authorise this key; 0 when it never happened. */
+    private volatile long lastAuthPromptAt = 0;
+
+    private void authPrompted() {
+        lastAuthPromptAt = android.os.SystemClock.elapsedRealtime();
+        diag(AUTH_PROMPT_HINT);
+    }
+
     private static String describe(Throwable error) {
         if (error == null) return "unknown";
         Throwable cause = error instanceof java.util.concurrent.ExecutionException && error.getCause() != null
@@ -262,6 +277,12 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
      * a helper gets the same verdict before digging into the log tail.
      */
     private String advice() {
+        // Most specific evidence first: if adbd just asked for authorisation, nothing else
+        // can explain the failure better than "a dialog is waiting for a tap".
+        if (lastAuthPromptAt > 0
+                && android.os.SystemClock.elapsedRealtime() - lastAuthPromptAt < 120_000) {
+            return "系统授权弹窗未确认 —— 在「允许 USB 调试」弹窗里点允许并勾选「一律允许」（60 秒内有效，超时需重新连接）";
+        }
         boolean installed = isShizukuInstalled();
         boolean alive = false;
         int permission = -1;
@@ -579,7 +600,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
             int port = probePort(5555) ? 5555 : embeddedAdbPort();
             diag("内置 ADB 端口选择：" + (port == 5555 ? "5555（固定明文端口可用）" : port + "（5555 不通，用记住的端口）"));
             com.oas.android.adb.AdbClient fresh =
-                    new com.oas.android.adb.AdbClient("127.0.0.1", port);
+                    new com.oas.android.adb.AdbClient("127.0.0.1", port, this::authPrompted);
             String failure = fresh.connect(new com.oas.android.adb.AdbKey(appContext), 6000);
             if (failure != null) {
                 android.util.Log.w("OAS", "embedded adb connect failed: " + failure);
@@ -616,7 +637,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
         int remembered = embeddedAdbPort();
         if (remembered == 5555 || !probePort(remembered)) return false;
         com.oas.android.adb.AdbClient client =
-                new com.oas.android.adb.AdbClient("127.0.0.1", remembered);
+                new com.oas.android.adb.AdbClient("127.0.0.1", remembered, this::authPrompted);
         try {
             String failure = client.connect(new com.oas.android.adb.AdbKey(appContext), 8000);
             if (failure != null) {
@@ -649,7 +670,7 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
                 new com.oas.android.adb.MdnsProbe(appContext).find("_adb-tls-connect._tcp", 20000);
         if (endpoint == null) return false;
         com.oas.android.adb.AdbClient client =
-                new com.oas.android.adb.AdbClient(endpoint.getHost(), endpoint.getPort());
+                new com.oas.android.adb.AdbClient(endpoint.getHost(), endpoint.getPort(), this::authPrompted);
         try {
             String failure = client.connect(new com.oas.android.adb.AdbKey(appContext), 8000);
             if (failure != null) {
