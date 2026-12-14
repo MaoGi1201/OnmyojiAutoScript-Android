@@ -540,7 +540,7 @@ object FloatingOverlayController {
         } catch (_: Throwable) { id }
     }
 
-    private fun parseOverlayTasks(raw: String, runActive: Boolean, frame: String): List<OverlayTask> {
+    private fun parseOverlayTasks(raw: String, preset: String, runningPreset: String, runActive: Boolean, frame: String): List<OverlayTask> {
         val arr = JSONArray(raw)
         val nowStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
         val snapshot = com.oas.android.engine.ScriptSnapshot.parse(frame)
@@ -552,7 +552,9 @@ object FloatingOverlayController {
             val nextRun = com.oas.android.engine.ScriptSnapshot.time(snapshot.times[id] ?: obj.optString("nextRun", ""))
             // ScriptState (taskActive) plus the live frame are the only authorities.
             // Same field OASX uses: the frame's `running` slot.
-            val running = runActive && id == snapshot.runningTask
+            // Only the config :script was started for can have a running task. Without the
+            // preset check, same-named tasks of the config on screen were marked 运行中.
+            val running = runActive && preset == runningPreset && id == snapshot.runningTask
             val due = runActive && !running && (nextRun.isEmpty() || nextRun <= nowStr)
             result.add(
                 OverlayTask(
@@ -582,7 +584,7 @@ object FloatingOverlayController {
                 val owner = bundle.getString("active")
                 val raw = bundle.getJSONArray("dashboard").toString()
                 val presetsRaw = bundle.getJSONArray("presets").toString()
-                val parsed = parseOverlayTasks(raw, session.taskActive.get(), session.scheduleSnapshot)
+                val parsed = parseOverlayTasks(raw, presetName, session.runningPreset, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     if (loadId == taskLoadId) {
                         val current = prefs.getString("activePreset", "android") ?: "android"
@@ -624,7 +626,7 @@ object FloatingOverlayController {
             try {
                 val method = if (runNow) "quick_run_task" else "quick_wait_task"
                 val raw = configEngine(ctx).call(method, taskId, presetName)
-                val parsed = parseOverlayTasks(raw, session.taskActive.get(), session.scheduleSnapshot)
+                val parsed = parseOverlayTasks(raw, presetName, session.runningPreset, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     prefs.edit().putTaskSummary(presetName, raw).apply()
                     if (prefs.getString("activePreset", "android") == presetName && uiState.preset == presetName) {
@@ -678,14 +680,14 @@ object FloatingOverlayController {
         refreshState()
     }
 
-    private fun loadPresets(ctx: Context, activeName: String, runActive: Boolean, frame: String): List<OverlayPreset> {
+    private fun loadPresets(ctx: Context, activeName: String, runningPreset: String, runActive: Boolean, frame: String): List<OverlayPreset> {
         val byName = linkedMapOf<String, OverlayPreset>()
         val prefs = ctx.getSharedPreferences("MainActivity", 0)
         val cached = prefs.getString("presetSummary", null)
         // ScriptState (taskActive) plus the live frame are the only authorities;
         // presetSummary's disk-time based preview is informational only.
         val liveRunning = com.oas.android.engine.ScriptSnapshot.parse(frame).runningTask
-        val runningTitle = if (runActive && liveRunning.isNotBlank()) overlayTaskLabel(ctx, activeName, liveRunning) else ""
+        val runningTitle = if (runActive && liveRunning.isNotBlank()) overlayTaskLabel(ctx, runningPreset, liveRunning) else ""
         if (!cached.isNullOrBlank()) {
             try {
                 val arr = JSONArray(cached)
@@ -697,7 +699,7 @@ object FloatingOverlayController {
                     val title = preview?.optString("title").orEmpty()
                     val type = preview?.optString("type").orEmpty()
                     val sub = when {
-                        runActive && name == activeName -> if (runningTitle.isNotBlank()) "运行中 · $runningTitle" else "运行中"
+                        runActive && name == runningPreset -> if (runningTitle.isNotBlank()) "运行中 · $runningTitle" else "运行中"
                         type == "pending" && title.isNotBlank() -> "待运行 · $title"
                         type == "waiting" && title.isNotBlank() -> "等待中 · $title"
                         else -> ""
@@ -748,7 +750,7 @@ object FloatingOverlayController {
         val cachedTasks = prefs.getTaskSummary(activePreset)
         val (parsedTasks, resolvedTasksPreset) = when {
             !cachedTasks.isNullOrBlank() -> try {
-                parseOverlayTasks(cachedTasks, active, session.scheduleSnapshot) to activePreset
+                parseOverlayTasks(cachedTasks, activePreset, session.runningPreset, active, session.scheduleSnapshot) to activePreset
             } catch (_: Throwable) {
                 if (uiState.tasksPreset == activePreset) uiState.tasks to activePreset else emptyList<OverlayTask>() to ""
             }
@@ -758,7 +760,7 @@ object FloatingOverlayController {
         uiState = uiState.copy(
             appearance = appearance,
             preset = activePreset,
-            presets = if (selectedTab == OverlayTab.CONFIG || forceFull) loadPresets(ctx, activePreset, active, session.scheduleSnapshot) else uiState.presets,
+            presets = if (selectedTab == OverlayTab.CONFIG || forceFull) loadPresets(ctx, activePreset, session.runningPreset, active, session.scheduleSnapshot) else uiState.presets,
             tasks = parsedTasks,
             tasksPreset = resolvedTasksPreset,
             isPrimary = prefs.getBoolean("primaryMode", session.primaryMode),

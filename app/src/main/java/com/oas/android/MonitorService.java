@@ -71,15 +71,19 @@ public final class MonitorService extends Service {
         String requestedPreset = intent.getStringExtra("preset");
         String preset = requestedPreset != null ? requestedPreset
             : getSharedPreferences("MainActivity", 0).getString("activePreset", "android");
+        session.runningPreset = preset;
         worker.submit(() -> execute(action, packageName, engineTask, preset));
         return START_NOT_STICKY;
     }
     /** True while the scheduler frame says a task is executing (not merely waiting for the next run). */
     private boolean hasRunningTask() {
         try {
+            // `running` is always present in the frame - it is an empty object when the
+            // scheduler is between tasks. Testing only for "is a JSONObject" made this true
+            // forever, so an idle scheduler tripped the 5-minute watchdog and reported 疑似卡死.
             org.json.JSONObject frame = new org.json.JSONObject(session.scheduleSnapshot);
-            Object running = frame.opt("running");
-            return running instanceof org.json.JSONObject;
+            org.json.JSONObject running = frame.optJSONObject("running");
+            return running != null && running.length() > 0;
         } catch (Exception ignored) {
             return false;
         }
@@ -146,7 +150,8 @@ public final class MonitorService extends Service {
                     stuckNotified = true;
                     String detail = "疑似卡死：已 " + (idle / 60000) + " 分钟没有任何进展"
                         + (lastKnownTask().isEmpty() ? "" : "（最后状态：" + lastKnownTask() + "）");
-                    session.update(detail);
+                    // Notification + logcat only: OASX has no such line and it was landing
+                    // in the user-facing log as if the task had failed.
                     persistOutcome("stuck", detail);
                     notifyResult("OASA · 疑似卡死", detail);
                     android.util.Log.w("OAS", detail);
@@ -245,8 +250,10 @@ public final class MonitorService extends Service {
                                 lastState[0] = json;
                                 try {
                                     org.json.JSONObject frame = new org.json.JSONObject(json);
-                                    String message = frame.optString("message", "");
-                                    if (!message.isEmpty()) session.update(message);
+                                    // ScriptSession.update(text) sets message=text and then pushes a
+                                    // frame, while PythonHost.log() calls that same update(). So the
+                                    // frame's "message" is always a copy of the line already sent via
+                                    // onLog. Writing it here made every log line appear twice.
                                     org.json.JSONObject schedule = frame.optJSONObject("schedule");
                                     if (schedule != null) {
                                         session.scheduleSnapshot = schedule.toString();
@@ -318,7 +325,7 @@ public final class MonitorService extends Service {
         } finally {
             watchdogHandler.removeCallbacks(stuckProbe);
             running.set(false);
-            session.taskActive.set(false);
+            session.taskActive.set(false); session.runningPreset = "";
             session.notifyStateChanged();
             if ("engine".equals(action) || "engine-schedule".equals(action)) {
                 // Only the scheduler run reports a result: the one-shot tools already
@@ -376,7 +383,7 @@ public final class MonitorService extends Service {
         com.oas.android.script.SchedulerBridge.detach(scriptProcess);
         scriptDone.countDown();
         worker.shutdownNow();
-        session.taskActive.set(false);
+        session.taskActive.set(false); session.runningPreset = "";
         session.notifyStateChanged();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }

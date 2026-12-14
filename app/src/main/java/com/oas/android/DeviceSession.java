@@ -36,6 +36,15 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
      */
     public volatile String scheduleSnapshot = "";
     public volatile boolean primaryMode;
+    /**
+     * Preset the running :script was started for; empty when nothing is running.
+     *
+     * The schedule frame says *which task* runs but never *which config* it belongs to, so
+     * every surface used to assume "the config you are looking at == the config that runs".
+     * Switching presets in the overlay therefore showed "运行中" on a config whose tasks were
+     * all "待运行" - both simultaneously true.
+     */
+    public volatile String runningPreset = "";
     public final java.util.concurrent.atomic.AtomicBoolean taskActive = new java.util.concurrent.atomic.AtomicBoolean();
     /**
      * Last time the scheduler process published anything (log line, state frame, schedule).
@@ -860,13 +869,41 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
         recover(bridge);
     }
 
+    /**
+     * Allowed frame-rate values, clamped on read.
+     *
+     * The UI only offers 15/30/60 and 30/60, but the values live in SharedPreferences and
+     * survive upgrades. A build that ever wrote something else - a stale default, a restored
+     * backup, a hand-edited value - made every reconnect fail with "不支持的帧率" before the
+     * bridge was even usable, and the only workaround was re-pairing Shizuku. Clamping fixes
+     * the value instead of blaming the user.
+     */
+    public static int clampCaptureFps(int value) {
+        return value == 15 || value == 30 || value == 60 ? value : 30;
+    }
+
+    public static int clampPreviewFps(int value) {
+        return value == 30 || value == 60 ? value : 30;
+    }
+
     private void recover(IDeviceBridge connected) {
         new Thread(()->{
             try {
                 restoreAudio(connected);
                 android.content.SharedPreferences options=appContext.getSharedPreferences("MainActivity",0);
                 connected.configureRuntime(taskActive.get(),options.getBoolean("keepAwake",true),options.getBoolean("fpsEnabled",true));
-                connected.configureFrameRates(options.getInt("captureFps",30),options.getInt("previewFps",30));
+                int rawCapture = options.getInt("captureFps", 30);
+                int rawPreview = options.getInt("previewFps", 30);
+                int capture = clampCaptureFps(rawCapture);
+                int preview = clampPreviewFps(rawPreview);
+                if (capture != rawCapture || preview != rawPreview) {
+                    // Write the corrected values back so the next launch starts clean, and keep
+                    // the original numbers: they are the only clue to which build wrote them.
+                    options.edit().putInt("captureFps", capture).putInt("previewFps", preview).apply();
+                    diag("帧率设置已修正为 " + capture + "/" + preview
+                            + "（存储值 " + rawCapture + "/" + rawPreview + " 超出允许范围）");
+                }
+                connected.configureFrameRates(capture, preview);
             }catch(Exception error){update("设备已连接，系统状态恢复待重试："+error.getMessage());}
         },"oas-device-recovery").start();
     }

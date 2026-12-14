@@ -61,6 +61,10 @@ class OasController(private val activity: Activity) {
     /** Last snapshot copied out of DeviceSession.recentLogs; guards against re-setting state. */
     private var sessionLogs: List<String> = emptyList()
     var active by mutableStateOf(session.taskActive.get()); private set
+    /** Config the running :script belongs to; blank when nothing runs. */
+    val runningPreset: String get() = session.runningPreset
+    /** True when a task runs, but under a different config than the one on screen. */
+    val runningElsewhere: Boolean get() = active && runningPreset.isNotBlank() && runningPreset != activePreset
     var stopping by mutableStateOf(false); private set
     var connected by mutableStateOf(session.bridge != null); private set
     // Refreshed off the main thread: probing 127.0.0.1 with a socket on the UI thread throws.
@@ -94,8 +98,8 @@ class OasController(private val activity: Activity) {
     var overlayGranted by mutableStateOf(com.oas.android.FloatingOverlayController.canDrawOverlays(activity)); private set
     private var autoShownOverlayOnce = false
     private val overlayListener = Runnable { ui { floatingBallVisible = com.oas.android.FloatingOverlayController.isShowing() } }
-    var captureFps by mutableIntStateOf(preferences.getInt("captureFps",30)); private set
-    var previewFps by mutableIntStateOf(preferences.getInt("previewFps",30)); private set
+    var captureFps by mutableIntStateOf(DeviceSession.clampCaptureFps(preferences.getInt("captureFps",30))); private set
+    var previewFps by mutableIntStateOf(DeviceSession.clampPreviewFps(preferences.getInt("previewFps",30))); private set
     var gameMuted by mutableStateOf(false); private set
     private var refreshingSystem=false
     var pending by mutableStateOf(setOf<String>()); private set
@@ -1033,9 +1037,11 @@ class OasController(private val activity: Activity) {
         }
     }
     fun frameRate(capture: Int=captureFps,preview: Int=previewFps) {
-        captureFps=capture;previewFps=preview
-        preferences.edit().putInt("captureFps",capture).putInt("previewFps",preview).apply()
-        if(connected) systemOperation {session.requireBridge().configureFrameRates(capture,preview)}
+        // Clamp on write too: a bad value here would be persisted and make every later
+        // reconnect fail with "不支持的帧率" until the user re-paired.
+        captureFps=DeviceSession.clampCaptureFps(capture);previewFps=DeviceSession.clampPreviewFps(preview)
+        preferences.edit().putInt("captureFps",captureFps).putInt("previewFps",previewFps).apply()
+        if(connected) systemOperation {session.requireBridge().configureFrameRates(captureFps,previewFps)}
     }
     fun panelPower(on: Boolean) = systemOperation {session.requireBridge().setDisplayPower(on)}
     fun toggleGameAudio() = systemOperation {session.setGameMuted(gamePackage,!session.isGameMuted(gamePackage))}

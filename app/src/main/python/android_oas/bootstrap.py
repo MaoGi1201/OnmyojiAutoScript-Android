@@ -8,6 +8,7 @@ import logging
 import os
 from pathlib import Path
 import pickle
+import re
 import sys
 import threading
 import time
@@ -32,6 +33,12 @@ _stop_event=threading.Event()
 # see refresh_schedule().
 _current_script=None
 _recent_logs=deque(maxlen=200)
+# Per-message last-forward time for the UI log page. Keyed by content, not by
+# "the previous line": OAS interleaves page lines with clicks/counts, so a single
+# last-message slot let every other [UI] page_battle through again.
+_ui_last_forwarded={}
+# OAS rule lines: ══════ / ──── START ────. log_stats matches these from column 0.
+_RULE_LINE_RE=re.compile(r'^[═─]{5,}(?:.*[═─]{5,})?$')
 _RESERVED_PRESETS={'template','android-audit','Home','home'}
 # Tasks that cannot run in this shell: Chess needs the desktop minitouch/uiautomator2 stack.
 _DEFERRED_TASKS={'Chess'}
@@ -119,6 +126,7 @@ def initialize(root,host):
     if _ready:return
     _root=Path(str(root));os.chdir(_root);sys.path.insert(0,str(_root));sys.dont_write_bytecode=True
     _load_served()
+    _migrate_rule_line_prefixes()
     os.environ.setdefault('OPENBLAS_NUM_THREADS','2');os.environ.setdefault('OMP_NUM_THREADS','2')
     time.sleep=sleep
     # Every saved preset must agree with this device's package name before any
@@ -159,9 +167,28 @@ def initialize(root,host):
                 stamp=f"{time.strftime('%H:%M:%S',lt)}.{ms:03d}"
                 line=f'{stamp} | {record.levelname} | {msg}'
                 _recent_logs.append(line)
-                host.log(line)
                 day_str=time.strftime('%Y-%m-%d',lt)
-                _append_daily_log(f'{day_str} {stamp} | {record.levelname} | {msg}\n')
+                # OAS writes rule lines (the ════ / ──── separators) with no timestamp
+                # prefix, and module.server.log_stats anchors on ^═{10,} / ^─{10,} to find
+                # task and battle boundaries. Prefixing them here made every task invisible
+                # to the 统计 page - totals and per-task rows came out short or empty.
+                if _RULE_LINE_RE.match(msg):
+                    _append_daily_log(msg+'\n')
+                else:
+                    _append_daily_log(f'{day_str} {stamp} | {record.levelname} | {msg}\n')
+                # OAS re-logs the same thing every frame while a page is stable
+                # (`[UI_page] battle` and friends). The desktop log pane truncates that,
+                # but host.log feeds the on-device log page, where the loop buried every
+                # other line. Skip repeats within 2s for the UI only; the file above keeps
+                # the complete history.
+                if now-_ui_last_forwarded.get(msg,0.0)<2.0:
+                    return
+                _ui_last_forwarded[msg]=now
+                if len(_ui_last_forwarded)>512:
+                    cutoff=now-60
+                    for old in [k for k,v in _ui_last_forwarded.items() if v<cutoff]:
+                        del _ui_last_forwarded[old]
+                host.log(line)
             except Exception:pass
     logger.addHandler(AndroidLog())
     _orig_hr=getattr(logger,'hr',None)
@@ -768,6 +795,45 @@ def _load_served():
             _served_scheduler[(preset,name)]=value
     except Exception:pass
 
+def _migrate_rule_line_prefixes():
+    """Strip the timestamp older builds prepended to ══/── rule lines.
+
+    log_stats anchors task and battle boundaries at column 0, so those days stay
+    unreadable (the 统计 page shows short or empty rows) until the prefix is removed.
+    Only files older than today are rewritten: :script may be writing today's log right
+    now, and a read-modify-write there would drop its newest lines. The marker keeps a
+    normal launch cheap and re-arms when the date rolls over.
+    """
+    try:
+        from datetime import date as _date
+        marker=_root/'state'/'log-rule-prefix-migrated'
+        today=_date.today().isoformat()
+        if marker.is_file() and marker.read_text(encoding='utf-8').strip()==today:
+            return
+        pattern=re.compile(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\|\s+\w+\s+\|\s+'
+                           r'(?P<rule>[═─]{5,}(?:.*[═─]{5,})?)$')
+        for path in (_root/'log').glob('*.txt'):
+            day=path.name[:10]
+            if day>=today:
+                continue
+            try:
+                lines=path.read_text(encoding='utf-8',errors='replace').splitlines()
+                out=[];changed=False
+                for line in lines:
+                    matched=pattern.match(line)
+                    if matched:
+                        out.append(matched.group('rule'));changed=True
+                    else:
+                        out.append(line)
+                if changed:
+                    path.write_text('\n'.join(out)+'\n',encoding='utf-8')
+            except Exception:
+                pass
+        marker.parent.mkdir(parents=True,exist_ok=True)
+        marker.write_text(today,encoding='utf-8')
+    except Exception:
+        pass
+
 _RUNNING_STATE_FILE='runner-state.json'
 
 def _write_runner_state(name='',preset=''):
@@ -799,7 +865,17 @@ def _task_is_running(preset,name):
         alive=bool(_host is not None and _host.isRunning())
     except Exception:
         alive=False
-    return alive and str(state.get('preset',''))==preset and str(state.get('task',''))==name
+    if not alive:
+        return False
+    # The file is refreshed on every scheduler frame. A timestamp that has not moved for
+    # half an hour means :script died before its finally-block could clear the file; without
+    # this check a killed run would block every future edit of that task.
+    try:
+        if time.time()-float(state.get('at') or 0)>1800:
+            return False
+    except Exception:
+        pass
+    return str(state.get('preset',''))==preset and str(state.get('task',''))==name
 
 
 def _config_raw(preset):
@@ -964,6 +1040,12 @@ def _save_task_config(name,data,settings):
                         or form_enable!=str(served.get('enable')))
             if not edited:
                 replacement.scheduler=disk_scheduler
+            # The editor page checks session.taskActive, but that flag lives in the UI
+            # process and is lost if it restarts while :script keeps running. Refuse only the
+            # enable flip: editing combat settings during a run stays allowed, as in OASX.
+            if _task_is_running(str(getattr(settings,'config_name',_config_name)),name) \
+                    and str(getattr(replacement.scheduler,'enable',None))!=str(getattr(disk_scheduler,'enable',None)):
+                raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
         except Exception:
             pass
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:

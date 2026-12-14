@@ -456,7 +456,18 @@ private fun CatalogTaskChip(
                         if(task.enabled) "禁用 ${task.title}" else "启用 ${task.title}",
                         modifier = Modifier
                             .size(13.dp)
-                            .clickable(enabled = !locked) { controller.setEnabled(task, !task.enabled) },
+                            // OASX refuses the toggle outright and says why instead of greying
+                            // the checkbox out: a silent no-op reads as a broken tap, and if the
+                            // live running flag is ever stale the request would go through and
+                            // the row would vanish while the engine keeps running it.
+                            .clickable {
+                                when {
+                                    task.running -> controller.notify("「${task.title}」正在运行，无法取消勾选")
+                                    isPending -> controller.notify("上一项修改正在提交，请稍候")
+                                    controller.bulkMode != "none" -> controller.notify("批量操作进行中，请稍候")
+                                    else -> controller.setEnabled(task, !task.enabled)
+                                }
+                            },
                         tint = if(task.enabled) teal else scheme.onSurfaceVariant
                     )
                 }

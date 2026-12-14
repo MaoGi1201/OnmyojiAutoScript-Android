@@ -1666,7 +1666,14 @@ fun ScreenDestination(controller: OasController, onDevice: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        if(controller.active) "运行中" else if(controller.environmentReady) "已就绪" else controller.screenLabel,
+                        when {
+                            // A run belonging to another config must not read as "this config is
+                            // running" - the task list here will legitimately show 待运行.
+                            controller.runningElsewhere -> "运行中（${controller.runningPreset}）"
+                            controller.active -> "运行中"
+                            controller.environmentReady -> "已就绪"
+                            else -> controller.screenLabel
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if(controller.active) OasDesignTokens.StatusColors.Running else MaterialTheme.colorScheme.onSurfaceVariant
                     )
