@@ -19,6 +19,10 @@ from typing import Any
 _root=None
 _host=None
 _config_name='android'
+# False in the :config process: OAS config writes there ("Set arg ...") must not
+# land in a preset's script log (desktop logs them to the server process log).
+# start_scheduler() flips it through set_active_config() in the :script process.
+_preset_activated=False
 _active=False
 _schedule_active=False
 _ready=False
@@ -144,9 +148,10 @@ def initialize(root,host):
     _module('oas_checkin_biggod',FRIDA_SERVER_XZ=b'',ADB_PATH='android-shizuku')
     from module.logger import logger
     import re
-    _rich_tag=re.compile(r'\[(?:/|#[0-9a-fA-F]{3,8}|(?:bold|dim|italic|underline|blink|reverse|strike|black|red|green|yellow|blue|magenta|cyan|white|bright_[a-z]+|dark_[a-z]+|orange[0-9]?|purple|grey[0-9]*|gray[0-9]*|on [a-z_0-9#]+)(?:\s+(?:bold|dim|italic|underline|black|red|green|yellow|blue|magenta|cyan|white|bright_[a-z]+|on [a-z_0-9#]+))*)\]')
+    _rich_tag=re.compile(r'\[(?:/[a-z_0-9]+|#[0-9a-fA-F]{3,8}|(?:bold|dim|italic|underline|blink|reverse|strike|black|red|green|yellow|blue|magenta|cyan|white|bright_[a-z]+|dark_[a-z]+|orange[0-9]?|purple|grey[0-9]*|gray[0-9]*|on [a-z_0-9#]+)(?:\s+(?:bold|dim|italic|underline|black|red|green|yellow|blue|magenta|cyan|white|bright_[a-z]+|on [a-z_0-9#]+))*)\]')
     _log_file_lock=threading.Lock()
     def _append_daily_log(text):
+        if not _preset_activated:return
         try:
             day_str=time.strftime('%Y-%m-%d',time.localtime())
             log_dir=_root/'log'
@@ -168,6 +173,8 @@ def initialize(root,host):
                 line=f'{stamp} | {record.levelname} | {msg}'
                 _recent_logs.append(line)
                 day_str=time.strftime('%Y-%m-%d',lt)
+                try:logger.log_file=str(_root/'log'/f'{day_str}_{_config_name}.txt')
+                except Exception:pass
                 # OAS writes rule lines (the ════ / ──── separators) with no timestamp
                 # prefix, and module.server.log_stats anchors on ^═{10,} / ^─{10,} to find
                 # task and battle boundaries. Prefixing them here made every task invisible
@@ -190,6 +197,18 @@ def initialize(root,host):
                         del _ui_last_forwarded[old]
                 host.log(line)
             except Exception:pass
+    # One writer only: AndroidLog below owns log/<date>_<preset>.txt. module.logger
+    # attaches a RichFileHandler at import time (and Script.loop() calls
+    # set_file_logger again), which would write every line a second time in the
+    # desktop format and double every entry in the log window / stats.
+    try:
+        from module.logger import RichFileHandler
+        for handler in list(logger.handlers):
+            if isinstance(handler, (logging.FileHandler, RichFileHandler)):
+                logger.removeHandler(handler)
+                try:handler.close()
+                except Exception:pass
+    except Exception:pass
     logger.addHandler(AndroidLog())
     _orig_hr=getattr(logger,'hr',None)
     if callable(_orig_hr):
@@ -203,6 +222,27 @@ def initialize(root,host):
                 _append_daily_log(f'{"─"*20} {text} {"─"*20}\n')
             return _orig_hr(title,level=level)
         logger.hr=_android_hr
+    # Script.loop() calls logger.set_file_logger(config_name) to rotate the desktop
+    # RichFileHandler; AndroidLog already writes that file, so keep the call as a
+    # no-op that only syncs logger.log_file / runs the cleanup.
+    def _android_set_file_logger(name='', *, do_cleanup=False):
+        for handler in list(logger.handlers):
+            if isinstance(handler, logging.FileHandler):
+                logger.removeHandler(handler)
+                try:handler.close()
+                except Exception:pass
+        day_str=time.strftime('%Y-%m-%d',time.localtime())
+        logger.log_file=str(_root/'log'/f'{day_str}_{_config_name}.txt')
+        if do_cleanup:
+            try:
+                from module.logger import cleanup_logs
+                cleanup_logs(str(_root/'log'))
+            except Exception:pass
+    try:
+        import module.logger as _logger_module
+        _logger_module.set_file_logger=_android_set_file_logger
+        logger.set_file_logger=_android_set_file_logger
+    except Exception:pass
     _ready=True
 
 def _install_image():
@@ -457,10 +497,11 @@ def set_active_config(name):
         return preset_bundle()
 
 def _activate_preset_locked(preset):
-    global _config_name
+    global _config_name,_preset_activated
     if preset is not None:
         _config_name=_validate_preset_name(preset)
         config(preset)
+        _preset_activated=True
 
 def preset_bundle(preset=None):
     # The UI polls this every couple of seconds. Nothing on this path may load a

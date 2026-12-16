@@ -1,0 +1,2453 @@
+{
+  "meta": {
+    "oas_repo": "D:\\PythonProgram\\OnmyojiAutoScript",
+    "generated_by": "tools/golden_diff.py --update",
+    "notes": "Volatile values are normalized to {{today}} / {{modified_time}}."
+  },
+  "cases": [
+    {
+      "name": "script_menu",
+      "method": "GET",
+      "path": "/script_menu",
+      "query": {},
+      "status": 200,
+      "body": {
+        "Overview": [],
+        "Script": [
+          "Script",
+          "GlobalGame",
+          "Restart"
+        ],
+        "Soul Zones": [
+          "Orochi",
+          "Sougenbi",
+          "FallenSun",
+          "EternitySea",
+          "SixRealms",
+          "OtherWorldTwilight"
+        ],
+        "Daily Task": [
+          "DailyTrifles",
+          "AreaBoss",
+          "GoldYoukai",
+          "ExperienceYoukai",
+          "Nian",
+          "TalismanPass",
+          "DemonEncounter",
+          "Pets",
+          "SoulsTidy",
+          "Delegation",
+          "WantedQuests",
+          "Tako",
+          "AutoCheckinBigGod"
+        ],
+        "Liver Emperor Exclusive": [
+          "BondlingFairyland",
+          "EvoZone",
+          "GoryouRealm",
+          "Exploration",
+          "Hyakkiyakou",
+          "HeroTest",
+          "FindJade",
+          "MemoryScrolls"
+        ],
+        "Guild": [
+          "KekkaiUtilize",
+          "KekkaiActivation",
+          "RealmRaid",
+          "RyouToppa",
+          "CollectiveMissions",
+          "Hunt",
+          "AbyssShadows",
+          "GuildBanquet",
+          "DemonRetreat"
+        ],
+        "Weekly Task": [
+          "TrueOrochi",
+          "RichMan",
+          "Secret",
+          "WeeklyTrifles",
+          "MysteryShop",
+          "Duel",
+          "Chess"
+        ],
+        "Activity Task": [
+          "ActivityShikigami",
+          "MartialTournament",
+          "MetaDemonTicket",
+          "MetaDemon",
+          "FrogBoss",
+          "FrogChallenge",
+          "FloatParade",
+          "Quiz",
+          "KittyShop",
+          "DyeTrials",
+          "GuguArtStudio",
+          "IbukiArena",
+          "DemonMartialTrials"
+        ]
+      }
+    },
+    {
+      "name": "config_list",
+      "method": "GET",
+      "path": "/config_list",
+      "query": {},
+      "status": 200,
+      "body": [
+        "android"
+      ]
+    },
+    {
+      "name": "config_new_name",
+      "method": "GET",
+      "path": "/config_new_name",
+      "query": {},
+      "status": 200,
+      "body": "oas1"
+    },
+    {
+      "name": "config_all",
+      "method": "GET",
+      "path": "/config_all",
+      "query": {},
+      "status": 200,
+      "body": [
+        "template",
+        "android"
+      ]
+    },
+    {
+      "name": "config_export_android",
+      "method": "GET",
+      "path": "/config/export",
+      "query": {
+        "name": "android"
+      },
+      "status": 200,
+      "body": "{\n  \"config_name\": \"android\",\n  \"running_task\": \"\",\n  \"script\": {\n    \"device\": {\n      \"emulator_control\": \"emulator\",\n      \"serial\": \"XXX\",\n      \"handle\": \"XXX\",\n      \"package_name\": \"com.netease.onmyoji.na\",\n      \"screenshot_method\": \"ADB\",\n      \"control_method\": \"adb\",\n      \"adb_restart\": false,\n      \"emulatorinfo_type\": \"auto\",\n      \"emulatorinfo_name\": \"XXX\",\n      \"emulatorinfo_path\": \"XXX\",\n      \"emulator_window_minimize\": false,\n      \"run_background_only\": false\n    },\n    \"desktop\": {\n      \"screenshot_method\": \"window_win32\",\n      \"control_method\": \"window_win32\",\n      \"window_title\": \"陰陽師Onmyoji|阴阳师\",\n      \"account_id\": \"\",\n      \"window_class\": \"Win32Window\",\n      \"window_pid\": 0,\n      \"exe_path\": \"\",\n      \"restore_window\": true,\n      \"resize_window\": true,\n      \"window_width\": 1280,\n      \"window_height\": 720,\n      \"keep_display_awake\": true\n    },\n    \"error\": {\n      \"handle_error\": true,\n      \"error_repeated\": false,\n      \"save_error\": true,\n      \"screenshot_length\": 1,\n      \"notify_enable\": false,\n      \"notify_config\": \"XXX\"\n    },\n    \"optimization\": {\n      \"screenshot_interval\": 0.3,\n      \"combat_screenshot_interval\": 1.0,\n      \"task_hoarding_duration\": 0,\n      \"when_task_queue_empty\": \"goto_main\",\n      \"close_game_limit_time\": \"00:30:00\",\n      \"close_emulator_limit_time\": \"00:30:00\",\n      \"emulator_startup_lead_time\": \"00:02:00\",\n      \"schedule_rule\": \"Filter\"\n    },\n    \"anti_ban\": {\n      \"enable\": false,\n      \"sleep_start\": \"02:00:00\",\n      \"sleep_end\": \"08:00:00\",\n      \"daily_active_limit\": \"00 00:00:00\",\n      \"long_rest_duration\": \"00 02:00:00\"\n    }\n  },\n  \"restart\": {\n    \"scheduler\": {\n      \"enable\": true,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 0,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:05:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"restart_config\": {\n      \"enable_daily\": true\n    },\n    \"tasks_config_reset\": {\n      \"reset_task_datetime_enable\": false,\n      \"reset_task_datetime\": \"2023-01-01 00:00:00\"\n    },\n    \"login_character_config\": {\n      \"character\": \"\"\n    }\n  },\n  \"global_game\": {\n    \"emergency\": {\n      \"friend_invitation\": \"accept\",\n      \"when_network_abnormal\": \"wait_10s\",\n      \"when_network_error\": \"restart\",\n      \"home_client_clear\": true\n    },\n    \"costume_config\": {\n      \"costume_main_type\": \"costume_main\",\n      \"costume_realm_type\": \"costume_realm_default\",\n      \"costume_theme_type\": \"costume_theme_default\",\n      \"costume_shikigami_type\": \"costume_shikigami_default\",\n      \"costume_sign_type\": \"costume_sign_default\",\n      \"costume_battle_type\": \"costume_battle_default\",\n      \"custom_courtyard_affair\": \"custom_courtyard_affair_default\"\n    },\n    \"battle\": {\n      \"battle_timeout\": 420,\n      \"on_takeover\": \"finish\"\n    },\n    \"team_flow\": {\n      \"enable\": false,\n      \"broker\": \"\",\n      \"port\": 8883,\n      \"transport\": \"TCP\",\n      \"ca\": \"\",\n      \"username\": \"\",\n      \"password\": \"XXX\"\n    }\n  },\n  \"area_boss\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"boss\": {\n      \"boss_number\": 3,\n      \"boss_reward\": false,\n      \"reward_floor\": \"一星\",\n      \"use_collect\": false,\n      \"Attack_60\": false\n    },\n    \"general_battle\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"experience_youkai\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"experience_youkai\": {\n      \"buff_exp_50_click\": false,\n      \"buff_exp_100_click\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"gold_youkai\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"gold_youkai\": {\n      \"buff_gold_50_click\": false,\n      \"buff_gold_100_click\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"nian\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"nian_config\": {\n      \"buff_gold_50_click\": false,\n      \"buff_gold_100_click\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"realm_raid\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"raid_config\": {\n      \"number_attack\": 30,\n      \"number_base\": 0,\n      \"exit_four\": true,\n      \"order_attack\": \"5 > 4 > 3 > 2 > 1 > 0\",\n      \"three_refresh\": false,\n      \"when_attack_fail\": \"Refresh\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"ryou_toppa\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"raid_config\": {\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 50,\n      \"next_ryoutoppa_time\": \"07:00:00\",\n      \"skip_difficult\": true,\n      \"ryou_access\": false,\n      \"random_delay\": false\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"kekkai_utilize\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 2,\n      \"success_interval\": \"00 06:00:00\",\n      \"failure_interval\": \"00 06:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"utilize_config\": {\n      \"utilize_rule\": \"default\",\n      \"select_friend_list\": \"same_server\",\n      \"auto_fill\": false,\n      \"shikigami_class\": \"N\",\n      \"shikigami_order\": 4,\n      \"min_run_interval\": \"00 00:00:00\",\n      \"min_taiko_value\": 0,\n      \"min_fish_value\": 0,\n      \"harvest_guild_max_times\": 2,\n      \"utilize_harvest\": true,\n      \"utilize_enable\": true,\n      \"lazy_mode\": false,\n      \"lazy_mode_weight\": 1.0,\n      \"box_ap_enable\": true,\n      \"box_exp_enable\": true,\n      \"box_exp_waste\": true\n    }\n  },\n  \"kekkai_activation\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 2,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"00 10:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"activation_config\": {\n      \"card_type\": \"太鼓\",\n      \"min_taiko_num\": 8,\n      \"min_fish_num\": 16,\n      \"exchange_before\": true,\n      \"exchange_max\": true,\n      \"auto_fill\": false,\n      \"shikigami_class\": \"N\",\n      \"card_not_found_count\": 0\n    }\n  },\n  \"demon_encounter\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 2,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"box_buy_config\": {\n      \"box_buy_sushi\": false\n    },\n    \"best_demon_boss_config\": {\n      \"best_demon_kiryou_utahime_select\": false,\n      \"best_demon_shinkirou_select\": false,\n      \"best_demon_tsuchigumo_select\": false,\n      \"best_demon_gashadokuro_select\": false,\n      \"best_demon_namazu_select\": false,\n      \"best_demon_oboroguruma_select\": false,\n      \"best_demon_nightly_aramitama_select\": false\n    },\n    \"demon_soul_config\": {\n      \"enable\": false,\n      \"demon_kiryou_utahime\": \"group,team\",\n      \"demon_shinkirou\": \"group,team\",\n      \"demon_tsuchigumo\": \"group,team\",\n      \"demon_gashadokuro\": \"group,team\",\n      \"demon_namazu\": \"group,team\",\n      \"demon_oboroguruma\": \"group,team\",\n      \"demon_nightly_aramitama\": \"group,team\"\n    },\n    \"best_demon_soul_config\": {\n      \"enable\": false,\n      \"best_demon_kiryou_utahime\": \"group,team\",\n      \"best_demon_shinkirou\": \"group,team\",\n      \"best_demon_tsuchigumo\": \"group,team\",\n      \"best_demon_gashadokuro\": \"group,team\",\n      \"best_demon_namazu\": \"group,team\",\n      \"best_demon_oboroguruma\": \"group,team\",\n      \"best_demon_nightly_aramitamau\": \"group,team\"\n    },\n    \"demon_battle_config\": {\n      \"demon_kiryou_utahime_enable\": false,\n      \"demon_kiryou_utahime\": \"-1,-1\",\n      \"demon_shinkirou_enable\": false,\n      \"demon_shinkirou\": \"-1,-1\",\n      \"demon_tsuchigumo_enable\": false,\n      \"demon_tsuchigumo\": \"-1,-1\",\n      \"demon_gashadokuro_enable\": false,\n      \"demon_gashadokuro\": \"-1,-1\",\n      \"demon_namazu_enable\": false,\n      \"demon_namazu\": \"-1,-1\",\n      \"demon_oboroguruma_enable\": false,\n      \"demon_oboroguruma\": \"-1,-1\",\n      \"demon_nightly_aramitama_enable\": false,\n      \"demon_nightly_aramitama\": \"-1,-1\"\n    },\n    \"best_demon_battle_config\": {\n      \"best_demon_shinkirou_enable\": false,\n      \"best_demon_shinkirou\": \"-1,-1\",\n      \"best_demon_tsuchigumo_enable\": false,\n      \"best_demon_tsuchigumo\": \"-1,-1\",\n      \"best_demon_gashadokuro_enable\": false,\n      \"best_demon_gashadokuro\": \"-1,-1\",\n      \"best_demon_namazu_enable\": false,\n      \"best_demon_namazu\": \"-1,-1\",\n      \"best_demon_oboroguruma_enable\": false,\n      \"best_demon_oboroguruma\": \"-1,-1\",\n      \"best_demon_nightly_aramitama_enable\": false,\n      \"best_demon_nightly_aramitamau\": \"-1,-1\"\n    }\n  },\n  \"daily_trifles\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"trifles_config\": {\n      \"courtyard_affairs\": true,\n      \"pickup_email\": true,\n      \"one_summon\": false,\n      \"summon_type\": \"普通召唤\",\n      \"draw_mystery_pattern\": false,\n      \"luck_msg\": false,\n      \"store_sign\": false,\n      \"buy_sushi_count\": -1\n    },\n    \"guild_donate\": {\n      \"enable\": false,\n      \"auto_get_rewards\": true,\n      \"notify_enable\": false,\n      \"guild_member_list\": \"\",\n      \"friend_list\": \"\",\n      \"name_check\": true\n    },\n    \"done_record\": {\n      \"courtyard_affairs_dt\": \"2023-01-01 00:00:00\",\n      \"pickup_email_dt\": \"2023-01-01 00:00:00\",\n      \"summon_dt\": \"2023-01-01 00:00:00\",\n      \"guild_donate_dt\": \"2023-01-01 00:00:00\",\n      \"luck_msg_dt\": \"2023-01-01 00:00:00\",\n      \"store_sign_dt\": \"2023-01-01 00:00:00\",\n      \"sushi_dt\": \"2023-01-01 00:00:00\",\n      \"guild_donate_finish\": false\n    }\n  },\n  \"talisman_pass\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"00 06:00:00\",\n      \"failure_interval\": \"00 06:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"talisman\": {\n      \"get_flower\": false,\n      \"level_reward\": \"金币/勾玉\",\n      \"harvest_soul\": false\n    }\n  },\n  \"pets\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"pets_config\": {\n      \"pets_feast\": true,\n      \"enable_orochi_ten_once\": false,\n      \"enable_switch_layer_soul\": false\n    }\n  },\n  \"souls_tidy\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"simple_tidy\": {\n      \"enable_greed\": true,\n      \"enable_maneki\": true\n    }\n  },\n  \"delegation\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"delegation_config\": {\n      \"miyoshino_painting\": false,\n      \"bird_feather\": false,\n      \"find_earring\": false,\n      \"cat_boss\": false,\n      \"miyoshino\": false,\n      \"strange_trace\": false,\n      \"auto_select_enable\": true\n    }\n  },\n  \"exploration\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"exploration_config\": {\n      \"buff_gold_50_click\": false,\n      \"buff_gold_100_click\": false,\n      \"buff_exp_50_click\": false,\n      \"buff_exp_100_click\": false,\n      \"user_status\": \"alone\",\n      \"limit_time\": \"00:30:00\",\n      \"minions_cnt\": 30,\n      \"exploration_level\": \"第二十八章\",\n      \"difficulty\": \"困难\",\n      \"collect_paper_reward\": true,\n      \"auto_rotate\": \"不\",\n      \"choose_rarity\": \"N卡\",\n      \"up_type\": \"up_all\"\n    },\n    \"scrolls\": {\n      \"scrolls_enable\": false,\n      \"scrolls_cd\": \"00 00:30:00\",\n      \"scrolls_threshold\": 25\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"wanted_quests\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"wanted_quests_config\": {\n      \"before_end\": \"00:00:00\",\n      \"invite_friend_name\": \"XXX\",\n      \"cooperation_type\": \"Any\",\n      \"battle_priority\": \"挑战 > 秘闻 > 探索\",\n      \"cooperation_only\": false,\n      \"unwanted_boss_names\": \"酒吞童子,阎魔\"\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"tako\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"tako_config\": {\n      \"enable\": false,\n      \"buff_gold_50_click\": false,\n      \"buff_gold_100_click\": false,\n      \"buff_exp_50_click\": false,\n      \"buff_exp_100_click\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"auto_checkin_big_god\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"checkin_config\": {\n      \"usage\": \"\",\n      \"manual_claim\": true\n    }\n  },\n  \"orochi\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"orochi_config\": {\n      \"user_status\": \"leader\",\n      \"layer\": \"悲鸣\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"soul_buff_enable\": false,\n      \"check_true_orochi_enable\": false\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\",\n      \"auto_switch_soul\": false,\n      \"ten_switch\": \"-1,-1\",\n      \"eleven_switch\": \"-1,-1\",\n      \"twelve_switch\": \"-1,-1\",\n      \"thirteen_switch\": \"-1,-1\"\n    }\n  },\n  \"orochi_moans\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    }\n  },\n  \"sougenbi\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"sougenbi_config\": {\n      \"sougenbi_class\": \"痴\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"buff_enable\": false,\n      \"buff_gold_50_click\": false,\n      \"buff_gold_100_click\": false,\n      \"buff_exp_50_click\": false,\n      \"buff_exp_100_click\": false\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"fallen_sun\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"fallen_sun_config\": {\n      \"user_status\": \"leader\",\n      \"layer\": \"叁层\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 50\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"eternity_sea\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"eternity_sea_config\": {\n      \"user_status\": \"leader\",\n      \"layer\": \"肆层\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": true,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config_1\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"switch_soul_config_2\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"six_realms\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"six_realms_gate\": {\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 1,\n      \"six_realms_type\": \"MoonSea\"\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"pk_switch_soul_conf\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"pb_switch_soul_conf\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"other_world_twilight\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"other_world_twilight_config\": {\n      \"user_status\": \"leader\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"activity_shikigami\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"general_config\": {\n      \"task_sequence\": [\n        \"大富翁\",\n        \"伪神\",\n        \"爬塔\",\n        \"首领boss\"\n      ],\n      \"climb_task_sequence\": [\n        \"困难\",\n        \"简单\",\n        \"体力\",\n        \"百体\"\n      ],\n      \"throw_limit\": 0,\n      \"ap_limit\": 0,\n      \"pass_limit\": \"0\",\n      \"boss_limit\": 0,\n      \"ap100_limit\": 0,\n      \"fakegod_limit\": 0,\n      \"limit_time\": \"01:30:00\",\n      \"active_souls_clean\": false,\n      \"random_sleep\": false,\n      \"use_penta_pass\": false,\n      \"climb_drink_break\": false,\n      \"climb_drink_interval\": \"60,120\"\n    },\n    \"switch_soul_config\": {\n      \"enable_switch_ap\": false,\n      \"ap_group_team\": \"-1,-1\",\n      \"enable_switch_ap_by_name\": false,\n      \"ap_group_team_name\": \"\",\n      \"enable_switch_pass\": false,\n      \"pass_group_team\": \"-1,-1\",\n      \"enable_switch_pass_by_name\": false,\n      \"pass_group_team_name\": \"\",\n      \"enable_switch_pass_hard\": false,\n      \"pass_hard_group_team\": \"-1,-1\",\n      \"enable_switch_pass_hard_by_name\": false,\n      \"pass_hard_group_team_name\": \"\",\n      \"enable_switch_boss\": false,\n      \"boss_group_team\": \"-1,-1\",\n      \"enable_switch_boss_by_name\": false,\n      \"boss_group_team_name\": \"\",\n      \"enable_switch_ap100\": false,\n      \"ap100_group_team\": \"-1,-1\",\n      \"enable_switch_ap100_by_name\": false,\n      \"ap100_group_team_name\": \"\",\n      \"enable_switch_exp_encounter\": false,\n      \"exp_encounter_group_team\": \"-1,-1\",\n      \"enable_switch_exp_encounter_by_name\": false,\n      \"exp_encounter_group_team_name\": \"\",\n      \"enable_switch_rich_man\": false,\n      \"rich_man_group_team\": \"-1,-1\",\n      \"enable_switch_rich_man_by_name\": false,\n      \"rich_man_group_team_name\": \"\",\n      \"enable_switch_fakegod\": false,\n      \"fakegod_group_team\": \"-1,-1\",\n      \"enable_switch_fakegod_by_name\": false,\n      \"fakegod_group_team_name\": \"\"\n    },\n    \"rich_man_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"ap_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"pass_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"pass_hard_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"boss_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"ap100_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"fakegod_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"exp_encounter_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"martial_tournament\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"general_climb\": {\n      \"limit_time\": \"01:30:00\",\n      \"run_sequence\": \"pass,ap\",\n      \"pass_limit\": 50,\n      \"ap_limit\": 300,\n      \"use_pass_2\": false,\n      \"active_souls_clean\": false,\n      \"random_sleep\": false\n    },\n    \"switch_soul_config\": {\n      \"enable_switch_group\": false,\n      \"group_boss_team\": \"-1,-1\",\n      \"enable_switch_group_by_name\": false,\n      \"group_boss_team_name\": \"\",\n      \"enable_switch_single\": false,\n      \"single_group_team\": \"-1,-1\",\n      \"enable_switch_single_by_name\": false,\n      \"single_group_team_name\": \"\",\n      \"enable_switch_mt_ap\": false,\n      \"mt_ap_team\": \"-1,-1\",\n      \"enable_switch_mt_ap_by_name\": false,\n      \"mt_ap_team_name\": \"\"\n    },\n    \"boss_quick_preset_config\": {\n      \"enable\": false,\n      \"preset_groups\": \"预设组1,默认分组,队伍1\",\n      \"custom_preset\": \"预设组1:ALL\",\n      \"skip_equip_soul\": false\n    },\n    \"group_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": 600,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"single_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": 600,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"mt_ap_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"meta_demon\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\",\n      \"wait_interval\": \"00 01:40:00\"\n    },\n    \"meta_demon_config\": {\n      \"mode\": \"鬼王战斗\",\n      \"limit_time\": \"00:45:00\",\n      \"limit_count\": 50,\n      \"auto_tea\": false,\n      \"fire_sequence\": \"1 2 3 4\",\n      \"high_star_powerful_enable\": false,\n      \"powerful_count\": 1,\n      \"synthesis_list\": \"1\",\n      \"jade_buy_ticket_enable\": false,\n      \"points_claim_enable\": false\n    },\n    \"general_config\": {\n      \"high_star_quick_loadout_enable\": false\n    },\n    \"switch_soul_config\": {\n      \"low_star_enable\": false,\n      \"low_star_group_team\": \"-1,-1\",\n      \"low_star_by_name\": false,\n      \"low_star_group_team_name\": \"\",\n      \"high_star_enable\": false,\n      \"high_star_group_team\": \"-1,-1\",\n      \"high_star_by_name\": false,\n      \"high_star_group_team_name\": \"\"\n    },\n    \"quick_preset_config\": {\n      \"high_star_custom_preset_enable\": false,\n      \"high_star_custom_preset\": \"预设组1:ALL\",\n      \"preset_groups\": \"预设组1,默认分组,队伍1\",\n      \"skip_equip_soul\": false\n    },\n    \"assistance_config\": {\n      \"cooperation_script\": \"\",\n      \"role\": \"上供\",\n      \"offering_stars\": \"6\",\n      \"friend_names\": \"\",\n      \"poll_interval\": 5\n    },\n    \"low_star_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"high_star_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"meta_demon_ticket\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"general_config\": {\n      \"mode\": \"门票刷取：觉醒\",\n      \"limit_time\": \"00:45:00\",\n      \"user_status\": \"alone\",\n      \"exploration_rotate\": false,\n      \"awake_buff_enable\": false,\n      \"awake_kirin_type\": \"雷麒麟\",\n      \"awake_layer\": \"柒层\",\n      \"exploration_target\": \"全部\",\n      \"realm_raid_enable\": false\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"frog_boss\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"frog_boss_config\": {\n      \"before_end_frog\": \"00:15:00\",\n      \"strategy_frog\": \"frog_majority\"\n    }\n  },\n  \"frog_challenge\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"frog_challenge_config\": {\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 2\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"exchange_soul\": {\n      \"enable\": false\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"float_parade\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"float_parade\": {\n      \"collect_placement_reward\": true,\n      \"collect_exp\": true\n    }\n  },\n  \"quiz\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"quiz_config\": {\n      \"quiz_cnt\": 1,\n      \"quiz_per_round\": 150\n    }\n  },\n  \"kitty_shop\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"kitty_shop_config\": {\n      \"kitty_attempts\": 1,\n      \"kitty_quit_when_finished\": false\n    }\n  },\n  \"dye_trials\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"gugu_art_studio\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"ibuki_arena\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"demon_martial_trials\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"dmt_config\": {\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 15,\n      \"delegate_enable\": false,\n      \"mode\": \"单刷\"\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"bondling_fairyland\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"bondling_config\": {\n      \"user_status\": \"alone\",\n      \"use_game_default_setting\": false,\n      \"bondling_mode\": \"只刷契灵(低级式盘)\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"bondling_stone_class\": \"镇墓兽\",\n      \"bondling_stone_enable\": false,\n      \"bondling_search_enable\": false,\n      \"check_enable\": true,\n      \"limit_num\": 2000\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"bondling_switch_soul\": {\n      \"enable\": false,\n      \"search_switch\": \"\",\n      \"tomb_guard_switch\": \"\",\n      \"snowball_switch\": \"\",\n      \"little_kuro_switch\": \"\",\n      \"azure_basan_switch\": \"\",\n      \"bondling_2_1_switch\": \"\",\n      \"bondling_2_2_switch\": \"\",\n      \"bondling_2_3_switch\": \"\",\n      \"bondling_2_4_switch\": \"\"\n    },\n    \"battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"evo_zone\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"evo_zone_config\": {\n      \"user_status\": \"leader\",\n      \"kirin_type\": \"雷麒麟\",\n      \"layer\": \"拾层\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"soul_buff_enable\": false\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"goryou_realm\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"goryou_config\": {\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"goryou_class\": \"随机\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"hyakkiyakou\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"hyakkiyakou_config\": {\n      \"hya_limit_time\": \"00:20:00\",\n      \"hya_limit_count\": 10,\n      \"hya_invite_friend\": false,\n      \"hya_onmyoji\": \"神乐\",\n      \"hya_auto_bean\": false,\n      \"hya_bean_threshold_low\": 10,\n      \"hya_priorities\": \"\",\n      \"hya_sp\": 1.0,\n      \"hya_ssr\": 1.0,\n      \"hya_sr\": 0.7,\n      \"hya_r\": 0.3,\n      \"hya_n\": 0.0,\n      \"hya_g\": 0.0,\n      \"hya_buff_prob_up\": 2.2,\n      \"hya_buff_speed_up\": 2.0,\n      \"hya_buff_add_beans\": 2.0,\n      \"hya_buff_slow_down\": 2.0,\n      \"hya_buff_freeze\": 2.0\n    },\n    \"hyakkiyakou_models\": {\n      \"conf_threshold\": 0.6,\n      \"iou_threshold\": 0.7,\n      \"model_precision\": \"FP32\",\n      \"inference_engine\": \"Onnxruntime\"\n    },\n    \"debug_config\": {\n      \"hya_show\": false,\n      \"hya_info\": false,\n      \"continuous_learning\": false,\n      \"hya_save_result\": false,\n      \"hya_interval\": 300,\n      \"hya_screenshot_method\": \"window_background\",\n      \"hya_control_method\": \"window_message\"\n    }\n  },\n  \"hero_test\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"herotest\": {\n      \"layer\": \"鬼兵演武\",\n      \"skill_mode\": \"PVE\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 100,\n      \"exp_50_buff_enable_help\": false,\n      \"exp_100_buff_enable_help\": false\n    },\n    \"general_battle\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"find_jade\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"find_jade_config\": {\n      \"invite_info_count\": 1,\n      \"sup_account_count\": 1\n    },\n    \"invite_info_list_1\": {\n      \"name\": \"\",\n      \"default_invite_type\": \"JadeAndFood\",\n      \"invite_history_1\": \"2023-01-01 00:00:00\",\n      \"invite_history_2\": \"2023-01-01 00:00:00\",\n      \"invite_history_4\": \"2023-01-01 00:00:00\",\n      \"invite_history_8\": \"2023-01-01 00:00:00\"\n    },\n    \"sup_account_list_1\": {\n      \"character\": \"\",\n      \"svr\": \"\",\n      \"account\": \"XXX\",\n      \"account_alias\": \"XXX\",\n      \"apple_or_android\": true,\n      \"last_complete_time\": \"2023-01-01 00:00:00\"\n    }\n  },\n  \"memory_scrolls\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"memory_scrolls_config\": {\n      \"auto_contribute_memoryscrolls\": true,\n      \"double_scrolls\": \"默认绘卷一\",\n      \"scroll_number\": \"卷一\",\n      \"auto_close_exploration\": false,\n      \"notification_95\": false\n    },\n    \"memory_scrolls_finish\": {\n      \"auto_finish_exploration\": false,\n      \"next_exploration_time\": \"07:00:00\"\n    }\n  },\n  \"true_orochi\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 10,\n      \"success_interval\": \"03 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"true_orochi_config\": {\n      \"find_true_orochi\": true,\n      \"current_success\": 0\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\",\n      \"enable_switch_layer_soul\": false\n    }\n  },\n  \"rich_man\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"special_room\": {\n      \"enable\": false,\n      \"totem_pass\": false,\n      \"medium_bondling_discs\": 0,\n      \"low_bondling_discs\": 0\n    },\n    \"honor_room\": {\n      \"enable\": false,\n      \"mystery_amulet\": false,\n      \"black_daruma_scrap\": false\n    },\n    \"friendship_points\": {\n      \"enable\": false,\n      \"white_daruma\": false,\n      \"red_daruma\": 0,\n      \"broken_amulet\": 0\n    },\n    \"medal_room\": {\n      \"enable\": false,\n      \"black_daruma\": false,\n      \"mystery_amulet\": false,\n      \"ap_100\": false,\n      \"random_soul\": false,\n      \"white_daruma\": false,\n      \"challenge_pass\": 0,\n      \"red_daruma\": 0,\n      \"broken_amulet\": 0\n    },\n    \"thousand_things\": {\n      \"enable\": false,\n      \"earn_money\": false,\n      \"mystery_amulet\": false,\n      \"black_daruma_fragment\": false,\n      \"ap\": false\n    },\n    \"consignment\": {\n      \"enable\": false,\n      \"buy_sale_ticket\": false\n    },\n    \"scales\": {\n      \"enable\": false,\n      \"orochi_scales\": 40,\n      \"demon_souls\": 50,\n      \"demon_class\": \"土蜘蛛\",\n      \"demon_position\": 1,\n      \"picture_book_scrap\": 30,\n      \"enable_book_auto\": false,\n      \"picture_book_rule\": \"auto\"\n    },\n    \"bondlings\": {\n      \"enable\": false,\n      \"random_soul\": 0,\n      \"bondling_stone\": 0,\n      \"high_bondling_discs\": 0,\n      \"medium_bondling_discs\": 0\n    },\n    \"shrine\": {\n      \"enable\": false,\n      \"black_daruma\": false,\n      \"white_daruma_five\": false,\n      \"white_daruma_four\": false\n    },\n    \"guild_store\": {\n      \"enable\": false,\n      \"honor_gift\": false,\n      \"mystery_amulet\": false,\n      \"black_daruma_scrap\": false,\n      \"skin_ticket\": 0\n    },\n    \"saved_params\": {\n      \"save_date\": \"\",\n      \"done\": \"\"\n    }\n  },\n  \"secret\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"07 00:00:00\",\n      \"failure_interval\": \"07 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"secret_config\": {\n      \"secret_gold_50\": false,\n      \"secret_gold_100\": false,\n      \"layer_10\": false,\n      \"layer_9\": false\n    },\n    \"general_battle\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"weekly_trifles\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"07 00:00:00\",\n      \"failure_interval\": \"07 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"trifles\": {\n      \"share_collect\": true,\n      \"share_area_boss\": true,\n      \"share_secret\": true,\n      \"save_touch_fish\": false,\n      \"broken_amulet\": 100\n    }\n  },\n  \"mystery_shop\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"shop_config\": {\n      \"time_of_mystery\": \"00:00:00\",\n      \"mystery_amulet\": false,\n      \"black_daruma_scrap\": false,\n      \"shop_kaiko_3\": false,\n      \"shop_kaiko_4\": false\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true\n    }\n  },\n  \"duel\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"duel_config\": {\n      \"switch_enabled\": true,\n      \"switch_onmyoji\": \"源赖光\",\n      \"switch_all_soul\": false,\n      \"limit_time\": \"00:30:00\",\n      \"target_score\": 2000,\n      \"honor_full_exit\": false,\n      \"green_enable\": false,\n      \"green_mark\": \"green_left1\"\n    },\n    \"duel_celeb_config\": {\n      \"celeb_battle\": false,\n      \"ban_name\": \"\",\n      \"initial_score\": 3800\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"chess\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"chess_config\": {\n      \"lineup_bond\": \"荒川\",\n      \"rank_protection\": false,\n      \"run_count\": 1,\n      \"matchmaking_timeout_seconds\": 60,\n      \"limit_time\": \"00:30:00\",\n      \"coin_full_exit\": false,\n      \"continue_grigri_refresh_below_nine\": true\n    }\n  },\n  \"collective_missions\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"missions_config\": {\n      \"missions_select\": \"觉醒一\"\n    }\n  },\n  \"hunt\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"hunt_time\": {\n      \"kirin_time\": \"19:00:00\",\n      \"netherworld_time\": \"19:00:00\"\n    },\n    \"hunt_config\": {\n      \"kirin_group_team\": \"-1,-1\",\n      \"netherworld_group_team\": \"-1,-1\"\n    },\n    \"kirin_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"netherworld_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": true,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    }\n  },\n  \"dokan\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"dokan_config\": {\n      \"dokan_run_time\": \"20:00:00\",\n      \"dokan_attack_priority\": 0,\n      \"dokan_auto_cheering_while_cd\": false,\n      \"random_delay\": false,\n      \"monday_to_thursday\": true,\n      \"try_start_dokan\": false,\n      \"find_dokan_score\": 4.6,\n      \"min_people_num\": -1,\n      \"min_bounty\": 0,\n      \"find_dokan_refresh_count\": 7\n    },\n    \"dokan_member_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": true,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"dokan_owner_battle_conf\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": true,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"dokan_member_switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"dokan_owner_switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    },\n    \"attack_count_config\": {\n      \"remain_attack_count\": 2,\n      \"attack_date\": \"2023-01-01\",\n      \"daily_attack_count\": 2,\n      \"attack_dokan_master\": \"ATTACK_TWO_TWO\"\n    }\n  },\n  \"abyss_shadows\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"abyss_shadows_time\": {\n      \"abyss_shadows_4\": \"20:00:00\",\n      \"abyss_shadows_5\": \"20:00:00\",\n      \"abyss_shadows_6\": \"20:00:00\"\n    },\n    \"process_manage\": {\n      \"attack_order\": \"A-1;B-1;B;A-2;A-3;A-4;A-5;A-6\",\n      \"mark_main\": \"BOSS_ONLY\",\n      \"strategy_boss\": \"FALSE\",\n      \"strategy_general\": \"30\",\n      \"strategy_elite\": \"4380000\",\n      \"enable_switch_soul_in_as\": false,\n      \"enable_switch_preset_in_as\": false,\n      \"preset_boss\": \"6,1\",\n      \"preset_general\": \"6,2\",\n      \"preset_elite\": \"6,3\",\n      \"try_complete_enemy_count\": false,\n      \"try_start_abyss_shadows\": false,\n      \"difficulty\": \"EASY\"\n    },\n    \"saved_params\": {\n      \"save_date\": \"\",\n      \"done\": \"\",\n      \"unavailable\": \"\"\n    }\n  },\n  \"guild_banquet\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"guild_banquet_config\": {\n      \"auto_switch_shikigami\": false,\n      \"day_1\": \"星期三\",\n      \"run_time_1\": \"20:00:00\",\n      \"day_2\": \"星期六\",\n      \"run_time_2\": \"20:00:00\"\n    }\n  },\n  \"demon_retreat\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"demon_retreat_time\": {\n      \"custom_run_time\": \"10:00:00\"\n    },\n    \"general_battle\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul_config\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\"\n    }\n  },\n  \"guild_activity_monitor\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"guild_activity_monitor_combat_time\": {\n      \"detection_interval\": 30,\n      \"monitor_duration\": 15,\n      \"recheck_interval\": 5,\n      \"run_days\": \"1,2,3,4,5,6,7\",\n      \"use_ocr\": false\n    },\n    \"guild_activity\": {\n      \"Dokan\": true,\n      \"AbyssShadows\": true,\n      \"GuildBanquet\": true,\n      \"DemonRetreat\": true\n    }\n  }\n}"
+    },
+    {
+      "name": "task_export_orochi",
+      "method": "GET",
+      "path": "/config/task/export",
+      "query": {
+        "config_name": "android",
+        "task_name": "Orochi"
+      },
+      "status": 200,
+      "body": "{\n  \"orochi\": {\n    \"scheduler\": {\n      \"enable\": false,\n      \"next_run\": \"2023-01-01 00:00:00\",\n      \"priority\": 5,\n      \"success_interval\": \"01 00:00:00\",\n      \"failure_interval\": \"01 00:00:00\",\n      \"server_update\": \"09:00:00\",\n      \"delay_date\": 1,\n      \"float_time\": \"00:00:00\"\n    },\n    \"orochi_config\": {\n      \"user_status\": \"leader\",\n      \"layer\": \"悲鸣\",\n      \"limit_time\": \"00:30:00\",\n      \"limit_count\": 30,\n      \"soul_buff_enable\": false,\n      \"check_true_orochi_enable\": false\n    },\n    \"invite_config\": {\n      \"friend_list\": \"XXX\",\n      \"find_mode\": \"auto_find\",\n      \"wait_time\": \"00:02:00\",\n      \"default_invite\": true,\n      \"cooperation_script\": \"\"\n    },\n    \"general_battle_config\": {\n      \"lock_team_enable\": false,\n      \"preset_enable\": false,\n      \"preset_group\": 1,\n      \"preset_team\": 1,\n      \"green_enable\": false,\n      \"green_mark_type\": \"choose\",\n      \"green_mark\": \"green_left1\",\n      \"green_mark_name\": \"\",\n      \"random_click_swipt_enable\": false,\n      \"battle_timeout\": -1,\n      \"continuous_battle\": false,\n      \"max_continuous\": 0,\n      \"quick_exit\": false\n    },\n    \"switch_soul\": {\n      \"enable\": false,\n      \"switch_group_team\": \"-1,-1\",\n      \"enable_switch_by_name\": false,\n      \"group_name\": \"\",\n      \"team_name\": \"\",\n      \"auto_switch_soul\": false,\n      \"ten_switch\": \"-1,-1\",\n      \"eleven_switch\": \"-1,-1\",\n      \"twelve_switch\": \"-1,-1\",\n      \"thirteen_switch\": \"-1,-1\"\n    }\n  }\n}"
+    },
+    {
+      "name": "task_copy_json_orochi",
+      "method": "GET",
+      "path": "/config/task/copy-json",
+      "query": {
+        "config_name": "android",
+        "task_name": "Orochi"
+      },
+      "status": 200,
+      "body": {
+        "orochi": {
+          "scheduler": {
+            "enable": false,
+            "next_run": "2023-01-01 00:00:00",
+            "priority": 5,
+            "success_interval": "01 00:00:00",
+            "failure_interval": "01 00:00:00",
+            "server_update": "09:00:00",
+            "delay_date": 1,
+            "float_time": "00:00:00"
+          },
+          "orochi_config": {
+            "user_status": "leader",
+            "layer": "悲鸣",
+            "limit_time": "00:30:00",
+            "limit_count": 30,
+            "soul_buff_enable": false,
+            "check_true_orochi_enable": false
+          },
+          "invite_config": {
+            "friend_list": "",
+            "find_mode": "auto_find",
+            "wait_time": "00:02:00",
+            "default_invite": true,
+            "cooperation_script": ""
+          },
+          "general_battle_config": {
+            "lock_team_enable": false,
+            "preset_enable": false,
+            "preset_group": 1,
+            "preset_team": 1,
+            "green_enable": false,
+            "green_mark_type": "choose",
+            "green_mark": "green_left1",
+            "green_mark_name": "",
+            "random_click_swipt_enable": false,
+            "battle_timeout": -1,
+            "continuous_battle": false,
+            "max_continuous": 0,
+            "quick_exit": false
+          },
+          "switch_soul": {
+            "enable": false,
+            "switch_group_team": "-1,-1",
+            "enable_switch_by_name": false,
+            "group_name": "",
+            "team_name": "",
+            "auto_switch_soul": false,
+            "ten_switch": "-1,-1",
+            "eleven_switch": "-1,-1",
+            "twelve_switch": "-1,-1",
+            "thirteen_switch": "-1,-1"
+          }
+        }
+      }
+    },
+    {
+      "name": "args_orochi",
+      "method": "GET",
+      "path": "/android/Orochi/args",
+      "query": {},
+      "status": 200,
+      "body": {
+        "scheduler": [
+          {
+            "name": "enable",
+            "title": "Enable",
+            "description": "enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "next_run",
+            "title": "Next Run",
+            "description": "next_run_help",
+            "default": "2023-01-01T00:00:00",
+            "value": "2023-01-01 00:00:00",
+            "type": "date_time"
+          },
+          {
+            "name": "priority",
+            "title": "Priority",
+            "description": "priority_help",
+            "default": 5,
+            "value": 5,
+            "type": "integer"
+          },
+          {
+            "name": "success_interval",
+            "title": "Success Interval",
+            "description": "success_interval_help",
+            "default": "P1D",
+            "value": "01 00:00:00",
+            "type": "time_delta"
+          },
+          {
+            "name": "failure_interval",
+            "title": "Failure Interval",
+            "description": "failure_interval_help",
+            "default": "P1D",
+            "value": "01 00:00:00",
+            "type": "time_delta"
+          },
+          {
+            "name": "server_update",
+            "title": "Server Update",
+            "description": "server_update_help",
+            "default": "09:00:00",
+            "value": "09:00:00",
+            "type": "time"
+          },
+          {
+            "name": "delay_date",
+            "title": "Delay Date",
+            "description": "delay_date_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "float_time",
+            "title": "Float Time",
+            "description": "float_time_help",
+            "default": "00:00:00",
+            "value": "00:00:00",
+            "type": "time"
+          }
+        ],
+        "orochi_config": [
+          {
+            "name": "user_status",
+            "title": "user_status",
+            "description": "user_status_help",
+            "default": "leader",
+            "value": "leader",
+            "type": "enum",
+            "enumEnum": [
+              "leader",
+              "member",
+              "alone",
+              "wild"
+            ]
+          },
+          {
+            "name": "layer",
+            "title": "layer",
+            "description": "layer_help",
+            "default": "悲鸣",
+            "value": "悲鸣",
+            "type": "enum",
+            "enumEnum": [
+              "壹层",
+              "贰层",
+              "叁层",
+              "肆层",
+              "伍层",
+              "陆层",
+              "柒层",
+              "捌层",
+              "玖层",
+              "拾层",
+              "悲鸣",
+              "神罚",
+              "虚无"
+            ]
+          },
+          {
+            "name": "limit_time",
+            "title": "Limit Time",
+            "description": "limit_time_help",
+            "default": "00:30:00",
+            "value": "00:30:00",
+            "type": "time"
+          },
+          {
+            "name": "limit_count",
+            "title": "Limit Count",
+            "description": "limit_count_help",
+            "default": 30,
+            "value": 30,
+            "type": "integer"
+          },
+          {
+            "name": "soul_buff_enable",
+            "title": "Soul Buff Enable",
+            "description": "soul_buff_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "check_true_orochi_enable",
+            "title": "Check True Orochi Enable",
+            "description": "check_true_orochi_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          }
+        ],
+        "invite_config": [
+          {
+            "name": "friend_list",
+            "title": "Friend List",
+            "description": "invite_friend_list_help",
+            "default": "",
+            "value": "",
+            "type": "multi_line"
+          },
+          {
+            "name": "find_mode",
+            "title": "find_mode",
+            "description": "find_mode_help",
+            "default": "auto_find",
+            "value": "auto_find",
+            "type": "enum",
+            "enumEnum": [
+              "auto_find",
+              "recent_friend"
+            ]
+          },
+          {
+            "name": "wait_time",
+            "title": "Wait Time",
+            "description": "wait_time_help",
+            "default": "00:02:00",
+            "value": "00:02:00",
+            "type": "time"
+          },
+          {
+            "name": "default_invite",
+            "title": "Default Invite",
+            "description": "default_invite_help",
+            "default": true,
+            "value": true,
+            "type": "boolean"
+          },
+          {
+            "name": "cooperation_script",
+            "title": "Cooperation Script",
+            "description": "cooperation_script_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          }
+        ],
+        "general_battle_config": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "switch_soul": [
+          {
+            "name": "enable",
+            "title": "Enable",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "switch_group_team",
+            "title": "Switch Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_by_name",
+            "title": "Enable Switch By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "group_name",
+            "title": "Group Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "team_name",
+            "title": "Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "auto_switch_soul",
+            "title": "Auto Switch Soul",
+            "description": "auto_switch_soul_orochi_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "ten_switch",
+            "title": "Ten Switch",
+            "description": "ten_switch_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "eleven_switch",
+            "title": "Eleven Switch",
+            "description": "eleven_switch_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "twelve_switch",
+            "title": "Twelve Switch",
+            "description": "twelve_switch_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "thirteen_switch",
+            "title": "Thirteen Switch",
+            "description": "thirteen_switch_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "args_activity",
+      "method": "GET",
+      "path": "/android/ActivityShikigami/args",
+      "query": {},
+      "status": 200,
+      "body": {
+        "scheduler": [
+          {
+            "name": "enable",
+            "title": "Enable",
+            "description": "enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "next_run",
+            "title": "Next Run",
+            "description": "next_run_help",
+            "default": "2023-01-01T00:00:00",
+            "value": "2023-01-01 00:00:00",
+            "type": "date_time"
+          },
+          {
+            "name": "priority",
+            "title": "Priority",
+            "description": "priority_help",
+            "default": 5,
+            "value": 5,
+            "type": "integer"
+          },
+          {
+            "name": "success_interval",
+            "title": "Success Interval",
+            "description": "success_interval_help",
+            "default": "P1D",
+            "value": "01 00:00:00",
+            "type": "time_delta"
+          },
+          {
+            "name": "failure_interval",
+            "title": "Failure Interval",
+            "description": "failure_interval_help",
+            "default": "P1D",
+            "value": "01 00:00:00",
+            "type": "time_delta"
+          },
+          {
+            "name": "server_update",
+            "title": "Server Update",
+            "description": "server_update_help",
+            "default": "09:00:00",
+            "value": "09:00:00",
+            "type": "time"
+          },
+          {
+            "name": "delay_date",
+            "title": "Delay Date",
+            "description": "delay_date_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "float_time",
+            "title": "Float Time",
+            "description": "float_time_help",
+            "default": "00:00:00",
+            "value": "00:00:00",
+            "type": "time"
+          }
+        ],
+        "general_config": [
+          {
+            "name": "task_sequence",
+            "title": "Activity Task Sequence",
+            "description": "activity_task_sequence_help",
+            "default": [
+              "大富翁",
+              "伪神",
+              "爬塔",
+              "首领boss"
+            ],
+            "value": [
+              "大富翁",
+              "伪神",
+              "爬塔",
+              "首领boss"
+            ],
+            "type": "multi_enum",
+            "enumEnum": [
+              "探索",
+              "大富翁",
+              "伪神",
+              "爬塔",
+              "首领boss"
+            ]
+          },
+          {
+            "name": "climb_task_sequence",
+            "title": "Climb Task Sequence",
+            "description": "climb_task_sequence_help",
+            "default": [
+              "困难",
+              "简单",
+              "体力",
+              "百体"
+            ],
+            "value": [
+              "困难",
+              "简单",
+              "体力",
+              "百体"
+            ],
+            "type": "multi_enum",
+            "enumEnum": [
+              "体力",
+              "简单",
+              "困难",
+              "百体"
+            ]
+          },
+          {
+            "name": "throw_limit",
+            "title": "Throw Limit",
+            "default": 0,
+            "value": 0,
+            "type": "integer"
+          },
+          {
+            "name": "ap_limit",
+            "title": "Ap Limit",
+            "default": 0,
+            "value": 0,
+            "type": "integer"
+          },
+          {
+            "name": "pass_limit",
+            "title": "Pass Limit",
+            "description": "pass_limit_help",
+            "default": "0",
+            "value": "0",
+            "type": "string"
+          },
+          {
+            "name": "boss_limit",
+            "title": "Boss Limit",
+            "default": 0,
+            "value": 0,
+            "type": "integer"
+          },
+          {
+            "name": "ap100_limit",
+            "title": "Ap100 Limit",
+            "default": 0,
+            "value": 0,
+            "type": "integer"
+          },
+          {
+            "name": "fakegod_limit",
+            "title": "Fakegod Limit",
+            "default": 0,
+            "value": 0,
+            "type": "integer"
+          },
+          {
+            "name": "limit_time",
+            "title": "Activity Limit Time",
+            "description": "activity_limit_time_help",
+            "default": "01:30:00",
+            "value": "01:30:00",
+            "type": "time"
+          },
+          {
+            "name": "active_souls_clean",
+            "title": "Active Souls Clean",
+            "description": "active_souls_clean_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "random_sleep",
+            "title": "Activity Random Sleep",
+            "description": "activity_random_sleep_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "use_penta_pass",
+            "title": "Use Penta Pass",
+            "description": "use_penta_pass_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "climb_drink_break",
+            "title": "Climb Drink Break",
+            "description": "climb_drink_break_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "climb_drink_interval",
+            "title": "Climb Drink Interval",
+            "description": "climb_drink_interval_help",
+            "default": "60,120",
+            "value": "60,120",
+            "type": "string"
+          }
+        ],
+        "switch_soul_config": [
+          {
+            "name": "enable_switch_ap",
+            "title": "Enable Switch Ap",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "ap_group_team",
+            "title": "Ap Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_ap_by_name",
+            "title": "Enable Switch Ap By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "ap_group_team_name",
+            "title": "Ap Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_pass",
+            "title": "Enable Switch Pass",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "pass_group_team",
+            "title": "Pass Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_pass_by_name",
+            "title": "Enable Switch Pass By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "pass_group_team_name",
+            "title": "Pass Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_pass_hard",
+            "title": "Enable Switch Pass Hard",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "pass_hard_group_team",
+            "title": "Pass Hard Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_pass_hard_by_name",
+            "title": "Enable Switch Pass Hard By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "pass_hard_group_team_name",
+            "title": "Pass Hard Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_boss",
+            "title": "Enable Switch Boss",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "boss_group_team",
+            "title": "Boss Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_boss_by_name",
+            "title": "Enable Switch Boss By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "boss_group_team_name",
+            "title": "Boss Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_ap100",
+            "title": "Enable Switch Ap100",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "ap100_group_team",
+            "title": "Ap100 Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_ap100_by_name",
+            "title": "Enable Switch Ap100 By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "ap100_group_team_name",
+            "title": "Ap100 Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_exp_encounter",
+            "title": "Enable Switch Exp Encounter",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "exp_encounter_group_team",
+            "title": "Exp Encounter Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_exp_encounter_by_name",
+            "title": "Enable Switch Exp Encounter By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "exp_encounter_group_team_name",
+            "title": "Exp Encounter Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_rich_man",
+            "title": "Enable Switch Rich Man",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "rich_man_group_team",
+            "title": "Rich Man Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_rich_man_by_name",
+            "title": "Enable Switch Rich Man By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "rich_man_group_team_name",
+            "title": "Rich Man Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_fakegod",
+            "title": "Enable Switch Fakegod",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "fakegod_group_team",
+            "title": "Fakegod Group Team",
+            "description": "switch_group_team_help",
+            "default": "-1,-1",
+            "value": "-1,-1",
+            "type": "string"
+          },
+          {
+            "name": "enable_switch_fakegod_by_name",
+            "title": "Enable Switch Fakegod By Name",
+            "description": "enable_switch_by_name_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "fakegod_group_team_name",
+            "title": "Fakegod Group Team Name",
+            "default": "",
+            "value": "",
+            "type": "string"
+          }
+        ],
+        "rich_man_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "ap_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "pass_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "pass_hard_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "boss_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "ap100_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "fakegod_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ],
+        "exp_encounter_battle_conf": [
+          {
+            "name": "lock_team_enable",
+            "title": "Lock Team Enable",
+            "description": "lock_team_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_enable",
+            "title": "Preset Enable",
+            "description": "preset_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "preset_group",
+            "title": "Preset Group",
+            "description": "preset_group_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "preset_team",
+            "title": "Preset Team",
+            "description": "preset_team_help",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "green_enable",
+            "title": "Green Enable",
+            "description": "green_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "green_mark_type",
+            "title": "green_mark_type",
+            "default": "choose",
+            "value": "choose",
+            "type": "enum",
+            "enumEnum": [
+              "choose",
+              "name"
+            ]
+          },
+          {
+            "name": "green_mark",
+            "title": "green_mark",
+            "description": "green_mark_help",
+            "default": "green_left1",
+            "value": "green_left1",
+            "type": "enum",
+            "enumEnum": [
+              "green_left1",
+              "green_left2",
+              "green_left3",
+              "green_left4",
+              "green_left5",
+              "green_main"
+            ]
+          },
+          {
+            "name": "green_mark_name",
+            "title": "Green Mark Name",
+            "description": "green_mark_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "random_click_swipt_enable",
+            "title": "Random Click Swipt Enable",
+            "description": "random_click_swipt_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "battle_timeout",
+            "title": "Battle Timeout",
+            "description": "battle_timeout_help",
+            "default": -1,
+            "value": -1,
+            "type": "integer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "args_script",
+      "method": "GET",
+      "path": "/android/Script/args",
+      "query": {},
+      "status": 200,
+      "body": {
+        "device": [
+          {
+            "name": "emulator_control",
+            "title": "emulator_control",
+            "description": "emulator_control_help",
+            "default": "emulator",
+            "value": "emulator",
+            "type": "enum",
+            "enumEnum": [
+              "emulator",
+              "desktop"
+            ]
+          },
+          {
+            "name": "serial",
+            "title": "Serial",
+            "description": "serial_help",
+            "default": "auto",
+            "value": "android-shizuku",
+            "type": "string"
+          },
+          {
+            "name": "handle",
+            "title": "Handle",
+            "description": "handle_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "package_name",
+            "title": "Package Name",
+            "description": "package_name_help",
+            "default": "auto",
+            "value": "com.netease.onmyoji.na",
+            "type": "enum",
+            "enumEnum": [
+              "auto",
+              "com.netease.onmyoji.na"
+            ]
+          },
+          {
+            "name": "screenshot_method",
+            "title": "screenshot_method",
+            "description": "screenshot_method_help",
+            "default": "auto",
+            "value": "ADB",
+            "type": "enum",
+            "enumEnum": [
+              "auto",
+              "ADB",
+              "ADB_nc",
+              "uiautomator2",
+              "DroidCast",
+              "DroidCast_raw",
+              "scrcpy",
+              "window_background",
+              "nemu_ipc"
+            ]
+          },
+          {
+            "name": "control_method",
+            "title": "control_method",
+            "description": "control_method_help",
+            "default": "minitouch",
+            "value": "adb",
+            "type": "enum",
+            "enumEnum": [
+              "adb",
+              "uiautomator2",
+              "minitouch",
+              "window_message"
+            ]
+          },
+          {
+            "name": "adb_restart",
+            "title": "Adb Restart",
+            "description": "adb_restart_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "emulatorinfo_type",
+            "title": "emulatorinfo_type",
+            "description": "emulatorinfo_type_help",
+            "default": "auto",
+            "value": "auto",
+            "type": "enum",
+            "enumEnum": [
+              "auto",
+              "NoxPlayer",
+              "NoxPlayer64",
+              "BlueStacks4",
+              "BlueStacks5",
+              "BlueStacks4HyperV",
+              "BlueStacks5HyperV",
+              "LDPlayer3",
+              "LDPlayer4",
+              "LDPlayer9",
+              "MuMuPlayer",
+              "MuMuPlayerX",
+              "MuMuPlayer12",
+              "MEmuPlayer"
+            ]
+          },
+          {
+            "name": "emulatorinfo_name",
+            "title": "Emulatorinfo Name",
+            "description": "emulatorinfo_name_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "emulatorinfo_path",
+            "title": "Emulatorinfo Path",
+            "description": "emulatorinfo_path_help",
+            "default": "",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "name": "emulator_window_minimize",
+            "title": "Emulator Window Minimize",
+            "description": "emulator_window_minimize_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "run_background_only",
+            "title": "Run Background Only",
+            "description": "run_background_only_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          }
+        ],
+        "error": [
+          {
+            "name": "handle_error",
+            "title": "Handle Error",
+            "description": "handle_error_help",
+            "default": true,
+            "value": true,
+            "type": "boolean"
+          },
+          {
+            "name": "error_repeated",
+            "title": "Error Repeated",
+            "description": "error_repeated_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "save_error",
+            "title": "Save Error",
+            "description": "",
+            "default": true,
+            "value": true,
+            "type": "boolean"
+          },
+          {
+            "name": "screenshot_length",
+            "title": "Screenshot Length",
+            "description": "",
+            "default": 1,
+            "value": 1,
+            "type": "integer"
+          },
+          {
+            "name": "notify_enable",
+            "title": "Notify Enable",
+            "description": "",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "notify_config",
+            "title": "Notify Config",
+            "description": "notify_config_help",
+            "default": "provider: null",
+            "value": "provider: null",
+            "type": "multi_line"
+          }
+        ],
+        "optimization": [
+          {
+            "name": "screenshot_interval",
+            "title": "Screenshot Interval",
+            "description": "screenshot_interval_help",
+            "default": 0.3,
+            "value": 0.3,
+            "type": "number"
+          },
+          {
+            "name": "combat_screenshot_interval",
+            "title": "Combat Screenshot Interval",
+            "description": "combat_screenshot_interval_help",
+            "default": 1.0,
+            "value": 1.0,
+            "type": "number"
+          },
+          {
+            "name": "task_hoarding_duration",
+            "title": "Task Hoarding Duration",
+            "description": "task_hoarding_duration_help",
+            "default": 0,
+            "value": 0.0,
+            "type": "number"
+          },
+          {
+            "name": "when_task_queue_empty",
+            "title": "when_task_queue_empty",
+            "description": "when_task_queue_empty_help",
+            "default": "goto_main",
+            "value": "goto_main",
+            "type": "enum",
+            "enumEnum": [
+              "goto_main",
+              "close_game",
+              "close_emulator_or_goto_main",
+              "close_emulator_or_close_game"
+            ]
+          },
+          {
+            "name": "close_game_limit_time",
+            "title": "Close Game Limit Time",
+            "description": "close_game_limit_time_help",
+            "default": "00:30:00",
+            "value": "00:30:00",
+            "type": "time"
+          },
+          {
+            "name": "close_emulator_limit_time",
+            "title": "Close Emulator Limit Time",
+            "description": "close_emulator_limit_time_help",
+            "default": "00:30:00",
+            "value": "00:30:00",
+            "type": "time"
+          },
+          {
+            "name": "emulator_startup_lead_time",
+            "title": "Emulator Startup Lead Time",
+            "description": "emulator_startup_lead_time_help",
+            "default": "00:02:00",
+            "value": "00:02:00",
+            "type": "time"
+          },
+          {
+            "name": "schedule_rule",
+            "title": "schedule_rule",
+            "description": "schedule_rule_help",
+            "default": "Filter",
+            "value": "Filter",
+            "type": "enum",
+            "enumEnum": [
+              "Filter",
+              "FIFO",
+              "Priority"
+            ]
+          }
+        ],
+        "anti_ban": [
+          {
+            "name": "enable",
+            "title": "Enable",
+            "description": "antiban_enable_help",
+            "default": false,
+            "value": false,
+            "type": "boolean"
+          },
+          {
+            "name": "sleep_start",
+            "title": "Sleep Start",
+            "description": "sleep_start_help",
+            "default": "02:00:00",
+            "value": "02:00:00",
+            "type": "time"
+          },
+          {
+            "name": "sleep_end",
+            "title": "Sleep End",
+            "description": "sleep_end_help",
+            "default": "08:00:00",
+            "value": "08:00:00",
+            "type": "time"
+          },
+          {
+            "name": "daily_active_limit",
+            "title": "Daily Active Limit",
+            "description": "daily_active_limit_help",
+            "default": "PT0S",
+            "value": "00 00:00:00",
+            "type": "time_delta"
+          },
+          {
+            "name": "long_rest_duration",
+            "title": "Long Rest Duration",
+            "description": "long_rest_duration_help",
+            "default": "PT2H",
+            "value": "00 02:00:00",
+            "type": "time_delta"
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs_window",
+      "method": "GET",
+      "path": "/logs/android",
+      "query": {
+        "limit_lines": "10"
+      },
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "window": {
+          "from": {
+            "file_name": "{{today}}_android.txt",
+            "offset": 971,
+            "line_no": 21
+          },
+          "to": {
+            "file_name": "{{today}}_android.txt",
+            "offset": 1412,
+            "line_no": 30
+          }
+        },
+        "older_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJvbGRlciIsImZpbGVfbmFtZSI6IjIwMjYtMTItMTZfYW5kcm9pZC50eHQiLCJvZmZzZXQiOjk3MSwibGluZV9ubyI6MjF9",
+        "live_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJsaXZlIiwiZmlsZV9uYW1lIjoiMjAyNi0xMi0xNl9hbmRyb2lkLnR4dCIsIm9mZnNldCI6MTQ2MSwibGluZV9ubyI6MzF9",
+        "has_older": true,
+        "reached_start": false,
+        "limits": {
+          "limit_lines": 10,
+          "limit_bytes": 262144,
+          "max_line_bytes": 65536
+        },
+        "lines": [
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 21,
+            "offset": 971,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:21.000 | INFO | golden line 21",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 22,
+            "offset": 1020,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:22.000 | INFO | golden line 22",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 23,
+            "offset": 1069,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:23.000 | INFO | golden line 23",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 24,
+            "offset": 1118,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:24.000 | INFO | golden line 24",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 25,
+            "offset": 1167,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:25.000 | INFO | golden line 25",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 26,
+            "offset": 1216,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:26.000 | INFO | golden line 26",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 27,
+            "offset": 1265,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:27.000 | INFO | golden line 27",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 28,
+            "offset": 1314,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:28.000 | INFO | golden line 28",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 29,
+            "offset": 1363,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:29.000 | INFO | golden line 29",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 30,
+            "offset": 1412,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:30.000 | INFO | golden line 30",
+            "line_truncated": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs_window_older",
+      "method": "GET",
+      "path": "/logs/android",
+      "query": {
+        "limit_lines": "10",
+        "cursor": "{{cursor:logs_window.older_cursor}}"
+      },
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "window": {
+          "from": {
+            "file_name": "{{today}}_android.txt",
+            "offset": 481,
+            "line_no": 11
+          },
+          "to": {
+            "file_name": "{{today}}_android.txt",
+            "offset": 922,
+            "line_no": 20
+          }
+        },
+        "older_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJvbGRlciIsImZpbGVfbmFtZSI6IjIwMjYtMTItMTZfYW5kcm9pZC50eHQiLCJvZmZzZXQiOjQ4MSwibGluZV9ubyI6MTF9",
+        "live_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJsaXZlIiwiZmlsZV9uYW1lIjoiMjAyNi0xMi0xNl9hbmRyb2lkLnR4dCIsIm9mZnNldCI6MTQ2MSwibGluZV9ubyI6MzF9",
+        "has_older": true,
+        "reached_start": false,
+        "limits": {
+          "limit_lines": 10,
+          "limit_bytes": 262144,
+          "max_line_bytes": 65536
+        },
+        "lines": [
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 11,
+            "offset": 481,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:11.000 | INFO | golden line 11",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 12,
+            "offset": 530,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:12.000 | INFO | golden line 12",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 13,
+            "offset": 579,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:13.000 | INFO | golden line 13",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 14,
+            "offset": 628,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:14.000 | INFO | golden line 14",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 15,
+            "offset": 677,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:15.000 | INFO | golden line 15",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 16,
+            "offset": 726,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:16.000 | INFO | golden line 16",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 17,
+            "offset": 775,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:17.000 | INFO | golden line 17",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 18,
+            "offset": 824,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:18.000 | INFO | golden line 18",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 19,
+            "offset": 873,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:19.000 | INFO | golden line 19",
+            "line_truncated": false
+          },
+          {
+            "file_name": "{{today}}_android.txt",
+            "line_no": 20,
+            "offset": 922,
+            "byte_length": 49,
+            "text": "{{today}} 01:00:20.000 | INFO | golden line 20",
+            "line_truncated": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "logs_errors",
+      "method": "GET",
+      "path": "/logs/errors",
+      "query": {
+        "limit": "10"
+      },
+      "status": 200,
+      "body": {
+        "date": null,
+        "script_name": null,
+        "items": [
+          {
+            "id": "android_1700000000000",
+            "directory": "android_1700000000000",
+            "script_name": "android",
+            "timestamp_ms": 1700000000000,
+            "time": "2023-11-15T07:13:20.000+09:00",
+            "legacy": false,
+            "log_size": 13,
+            "image_count": 1
+          }
+        ],
+        "next_cursor": null,
+        "has_more": false
+      }
+    },
+    {
+      "name": "logs_error_detail",
+      "method": "GET",
+      "path": "/logs/errors/android_1700000000000",
+      "query": {},
+      "status": 200,
+      "body": {
+        "id": "android_1700000000000",
+        "directory": "android_1700000000000",
+        "script_name": "android",
+        "timestamp_ms": 1700000000000,
+        "time": "2023-11-15T07:13:20.000+09:00",
+        "legacy": false,
+        "log": {
+          "file_name": "log.txt",
+          "content": "golden boom\r\n",
+          "size": 13,
+          "limit_bytes": 262144,
+          "truncated": false
+        },
+        "images": [
+          {
+            "name": "shot.png",
+            "size": 15,
+            "modified_time": "{{modified_time}}",
+            "url": "/logs/errors/android_1700000000000/images/shot.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stats_dates",
+      "method": "GET",
+      "path": "/stats/android/dates",
+      "query": {},
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "dates": [
+          "{{today}}",
+          "2026-12-15"
+        ]
+      }
+    },
+    {
+      "name": "stats_day",
+      "method": "GET",
+      "path": "/stats/android",
+      "query": {
+        "date": "{{today}}"
+      },
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "total_runtime_seconds": 29.0,
+        "total_task_run_count": 0,
+        "total_battle_count": 0,
+        "tasks": {}
+      }
+    },
+    {
+      "name": "error_logs_bad_limit",
+      "method": "GET",
+      "path": "/logs/android",
+      "query": {
+        "limit_lines": "0"
+      },
+      "status": 422,
+      "body": [
+        {
+          "type": "greater_than_equal",
+          "loc": [
+            "query",
+            "limit_lines"
+          ],
+          "msg": "Input should be greater than or equal to 1",
+          "input": "0",
+          "ctx": {
+            "ge": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "error_stats_bad_date",
+      "method": "GET",
+      "path": "/stats/android",
+      "query": {
+        "date": "2026/01/01"
+      },
+      "status": 422,
+      "body": "Invalid date format, expected YYYY-MM-DD"
+    },
+    {
+      "name": "error_export_missing",
+      "method": "GET",
+      "path": "/config/export",
+      "query": {
+        "name": "missing"
+      },
+      "status": 404,
+      "body": "Config not found: missing"
+    }
+  ]
+}

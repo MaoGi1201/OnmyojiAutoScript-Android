@@ -218,7 +218,10 @@ def install(script_module, host):
     def _error_root():
         from module.logger import logger as _lg
         try:
-            return _lg.log_file.parent.parent / 'error'
+            # logger.log_file is <root>/log/<date>_<preset>.txt; error dirs live in
+            # the same log/ folder (log/error/<script>_<ts>).
+            from pathlib import Path as _Path
+            return _Path(str(_lg.log_file)).parent / 'error'
         except Exception:
             from pathlib import Path as _Path
             return _Path('./log/error')

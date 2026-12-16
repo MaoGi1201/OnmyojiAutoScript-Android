@@ -376,7 +376,7 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
 - [ ] `GET /{script}/start|stop` 与 `WS /ws/{script}` 等价状态通道（当前 `oas_router` 返回 501）：Step 2/3 `ScriptRegistry` + `ScriptSession` 改造
 - [ ] 日志/统计 SSE 等价增量推送（`stats_update` / 日志 `append` 事件）：Step 2/3
 - [ ] 现有 UI（`OasxArgsForm`/`TaskEditor`、`OasController`、日志页、统计页）改调 `OasApi`，替换旧自定义 RPC 与整表单保存：Step 4/5
-- [ ] 桌面 golden fixture 自动 diff（当前测试为结构/往返断言；`tools/contract_test.py` 已具备接入 fixture 的入口）
+- [x] 桌面 golden fixture 自动 diff（Step 7 已落地：`tools/golden_seed.py` + `tools/golden_diff.py` + `tools/golden_fixtures/oas_golden.json`，19 例对齐）
 
 ### Step 2/3（状态通道 + 审计遗留修复）— 2026-12-16
 
@@ -455,3 +455,24 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
   - `tools/contract_test.py` → **23 组通过**（新增 `GET /logs/{script}/stream (poll events)`：`ready` → 追加一行 → `append` 且 `cursor == next_cursor` → 无新行；非法 cursor 返回 `error` 事件。新增 `GET /stats/{script}/stream (poll events)`：`reset=1` 得 `snapshot` → 无变化空事件 → 追加日志后仍返回事件列表 → 非今日 400、缺 date 422）。
   - `:app:compileDebugKotlin --offline`、`:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装 `app-release.apk`：历史页显示“日志窗口 · 实时追加 / 500 行”并正常渲染窗口；统计页选中“今天”后右上角显示绿色“实时”点，数据与昨日对比轨正常；页面切换无崩溃。
 - **仍待完成**：桌面 golden fixture 自动 diff；清理 `bootstrap.py` 旧写接口与 `preset_bundle` 读适配器（改由 WS 调度帧驱动模型）；`EngineActivity` 调试页仍用 `task_config/save_task_config`。
+
+### Step 7（桌面 golden fixture 自动 diff + 日志单写修复）— 2026-12-16
+
+- **桌面 golden fixture 自动 diff**
+  - 新增 `tools/golden_seed.py`：在临时目录解压 `app/src/main/assets/runtime/oas-runtime.zip`，补齐 `runtime-manifest.json`（与 `TaskEngine.ensureLocked` 一致），写入确定性日志（今日 30 行 + 昨日 1 行）与 `log/error/android_1700000000000/{log.txt,shot.png}`，再用 Android 引擎生成 `config/android.json` + `config/template.json`；提供 19 个用例（script_menu / config_list / config_new_name / config_all / 导出与任务 JSON / args / logs window 与 older 游标 / errors / stats / 4 个错误用例）及 `normalize`（今日日期 → `{{today}}`、`modified_time` → `{{modified_time}}`、丢弃 pydantic `url`）。
+  - 新增 `tools/golden_diff.py`：
+    - `--update`：以子进程 cwd=种子根运行桌面 OAS FastAPI 路由（`script_app/stats_app/log_app`，ASGI 直接调用，无需 httpx；`os.chdir(root)` 抵消 `module/logger.py` 导入时的 chdir），把 `{status, body}` 写入 `tools/golden_fixtures/oas_golden.json`（导出成功时保留原始文本；4xx 取 `detail`）。
+    - 默认：重新种子化后逐例调用 `bootstrap.oas_call` 对比 fixture，递归比较（int/float 等价）；`{{cursor:case.field}}` 引用前序用例响应字段。
+  - diff 暴露并修复的差异：桌面 `log_router.py` 的 `Query(ge=, le=)` 校验返回 FastAPI 422 loc list；`oas_router.py` 用 `_int_query(query, key, default, ge=, le=)` 替换 `_as_int`，对 `logs window`（`limit_lines`/`limit_bytes`）、`logs/errors`（`limit`）、错误详情（`limit_bytes`）、`logs stream`（`limit_lines`/`limit_bytes`）输出同结构 422（`int_parsing` / `greater_than_equal` / `less_than_equal`，含 `ctx`）。
+- **日志双写与 `:config` 进程日志污染修复**
+  - `bootstrap.initialize()`：移除 `module.logger.logger` 上所有 `logging.FileHandler`/`RichFileHandler` 并关闭，只保留 `AndroidLog` 单写者；替换 `module.logger.set_file_logger` 与 `logger.set_file_logger` 为 `_android_set_file_logger`（清理残留 FileHandler、同步 `logger.log_file`、按需 `cleanup_logs`），`Script.loop()` 的轮转调用不再新增文件 handler。
+  - 规则行（`═/─`）只由 `_android_hr` 经 `_append_daily_log` 写入一次；移除 `RichFileHandler` 后 `module.logger.print()` 只落到 console `RichHandler`，不再写文件。
+  - 新增 `_preset_activated` 门闸：`:config` 进程未激活预设时 `_append_daily_log` 直接返回，避免配置进程日志污染预设日志；`:script` 进程 `_activate_preset_locked` 激活预设后开始写入。
+  - `AndroidLog.emit` 每条记录同步 `logger.log_file = <root>/log/<date>_<preset>.txt`；`android_host._error_root()` 改为 `Path(str(logger.log_file)).parent / 'error'`，错误现场元数据写回 `log/error/`。
+  - `_rich_tag` 补齐闭合标签 `[/bold]` 等剥离。
+  - `tools/contract_test.py`：解压后复制 `assets/runtime/manifest.json` → `runtime-manifest.json`（与真机一致）；新增 `single log writer + preset log gate` 组（`:config` 探针不落入预设日志、`:script` 激活后每条记录只写 1 次、`set_file_logger` 后无 FileHandler）。
+- **验证**
+  - `tools/golden_diff.py` → `GOLDEN DIFF PASSED: 19 cases match desktop OAS fixtures`
+  - `tools/contract_test.py` → **24 组通过**
+  - `:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装后启动 CDB-HJ 预设运行「结界蹭卡」：历史页显示“日志窗口 · 实时追加 / 536 行”，每条日志只出现一次（修复前为 AndroidLog + RichFileHandler 两份格式交替重复）；统计页显示“今天 / 实时 / 1m 4s / 3 任务”，无重复任务行；停止任务后 `:script` 进程退出。
+- **仍待完成**：清理 `bootstrap.py` 中已无 UI 调用的旧写接口（`set_task_*` / `quick_*` / `*_preset` / `task_config` / `save_task_config`）与 `preset_bundle` 读适配器（`OasController` dashboard、`FloatingOverlayController` 仍读它；改为 WS 调度帧驱动 `ScriptRegistry` 模型）；`EngineActivity` 调试页改走 `OasApi` / `oas_call` 契约接口。

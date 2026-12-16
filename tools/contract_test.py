@@ -62,6 +62,10 @@ def main() -> int:
     try:
         with zipfile.ZipFile(RUNTIME_ZIP) as archive:
             archive.extractall(root)
+        # TaskEngine.ensureLocked writes the asset manifest next to the unpacked tree;
+        # mirror it so routes that read runtime-manifest.json (catalog/dashboard) work.
+        shutil.copyfile(PROJECT / 'app/src/main/assets/runtime/manifest.json',
+                        root / 'runtime-manifest.json')
         (root / 'config').mkdir(exist_ok=True)
         (root / 'log').mkdir(exist_ok=True)
 
@@ -291,6 +295,27 @@ def main() -> int:
         fail(engine, 'GET', '/stats/android/stream', 400, query={'date': '2020-01-01'})
         fail(engine, 'GET', '/stats/android/stream', 422, query={})
         passed.append('GET /stats/{script}/stream (poll events)')
+
+        # ---- single log writer (no RichFileHandler double write) + preset gate
+        import logging as _logging
+        from module.logger import logger as oas_logger
+        assert not any(isinstance(h, _logging.FileHandler) for h in oas_logger.handlers), oas_logger.handlers
+        android_log = root / 'log' / f'{today}_android.txt'
+        before_text = android_log.read_text(encoding='utf-8')
+        # :config process (no preset activated): OAS config logs stay out of preset logs.
+        oas_logger.info('config-process probe line')
+        assert 'config-process probe line' not in android_log.read_text(encoding='utf-8')
+        # :script process: set_active_config activates the preset log; one line per record.
+        engine.set_active_config('android')
+        oas_logger.info('script-process probe A')
+        oas_logger.set_file_logger('android', do_cleanup=False)
+        oas_logger.info('script-process probe B')
+        after_text = android_log.read_text(encoding='utf-8')
+        assert after_text.count('script-process probe A') == 1, after_text[-400:]
+        assert after_text.count('script-process probe B') == 1, after_text[-400:]
+        assert not any(isinstance(h, _logging.FileHandler) for h in oas_logger.handlers)
+        assert oas_logger.log_file.endswith(f'{today}_android.txt'), oas_logger.log_file
+        passed.append('single log writer + preset log gate')
 
         # ---- runner-state guard (cross-process task lock)
         engine._write_runner_state('Orochi', 'android')

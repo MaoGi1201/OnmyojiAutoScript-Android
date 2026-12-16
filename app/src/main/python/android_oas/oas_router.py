@@ -61,14 +61,46 @@ def _required(query: Any, key: str) -> str:
     return str(value)
 
 
-def _as_int(query: Any, key: str, default: int) -> int:
-    value = _q(query, key, None)
-    if value is None:
+def _int_query(query: Any, key: str, default: int, *, ge: int | None = None,
+               le: int | None = None) -> int:
+    """FastAPI Query(int, ge=, le=) validation with the same 422 error shape.
+
+    Pydantic v2 reports out-of-range/parse failures as a loc list; the `url`
+    field (docs link tied to the installed pydantic version) is omitted.
+    """
+    raw = _q(query, key, None)
+    if raw is None:
         return default
-    try:
-        return int(value)
-    except (TypeError, ValueError) as error:
-        raise OasHttpError(422, f'{key}: {error}') from error
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        value = raw
+    else:
+        text = str(raw).strip()
+        try:
+            value = int(text)
+        except (TypeError, ValueError):
+            raise OasHttpError(422, [{
+                'type': 'int_parsing',
+                'loc': ['query', key],
+                'msg': 'Input should be a valid integer, unable to parse string as an integer',
+                'input': raw,
+            }]) from None
+    if ge is not None and value < ge:
+        raise OasHttpError(422, [{
+            'type': 'greater_than_equal',
+            'loc': ['query', key],
+            'msg': f'Input should be greater than or equal to {ge}',
+            'input': raw,
+            'ctx': {'ge': ge},
+        }])
+    if le is not None and value > le:
+        raise OasHttpError(422, [{
+            'type': 'less_than_equal',
+            'loc': ['query', key],
+            'msg': f'Input should be less than or equal to {le}',
+            'input': raw,
+            'ctx': {'le': le},
+        }])
+    return value
 
 
 def _androidize_config_data(data: Any, name: str) -> dict:
@@ -489,12 +521,16 @@ def _log_error(error) -> OasHttpError:
 
 def _logs_window(script_name: str, query: Any) -> dict:
     service, ls = _log_service()
+    limit_lines = _int_query(query, 'limit_lines', ls.DEFAULT_LIMIT_LINES,
+                             ge=1, le=ls.MAX_LIMIT_LINES)
+    limit_bytes = _int_query(query, 'limit_bytes', ls.DEFAULT_LIMIT_BYTES,
+                             ge=ls.MIN_LIMIT_BYTES, le=ls.MAX_LIMIT_BYTES)
     try:
         return service.read_window(
             unquote(script_name),
             cursor=(str(_q(query, 'cursor')) if _q(query, 'cursor') else None),
-            limit_lines=_as_int(query, 'limit_lines', 500),
-            limit_bytes=_as_int(query, 'limit_bytes', 262144),
+            limit_lines=limit_lines,
+            limit_bytes=limit_bytes,
         )
     except ls.LogServiceError as error:
         raise _log_error(error) from error
@@ -502,11 +538,13 @@ def _logs_window(script_name: str, query: Any) -> dict:
 
 def _logs_errors(query: Any) -> dict:
     service, ls = _log_service()
+    limit = _int_query(query, 'limit', ls.DEFAULT_ERROR_LIMIT,
+                       ge=1, le=ls.MAX_ERROR_LIMIT)
     try:
         return service.list_error_logs(
             date_text=(str(_q(query, 'date')) if _q(query, 'date') else None),
             script_name=(str(_q(query, 'script_name')) if _q(query, 'script_name') else None),
-            limit=_as_int(query, 'limit', 100),
+            limit=limit,
             cursor=(str(_q(query, 'cursor')) if _q(query, 'cursor') else None),
         )
     except ls.LogServiceError as error:
@@ -515,9 +553,10 @@ def _logs_errors(query: Any) -> dict:
 
 def _logs_error_detail(error_id: str, query: Any) -> dict:
     service, ls = _log_service()
+    log_limit_bytes = _int_query(query, 'log_limit_bytes', ls.DEFAULT_ERROR_LOG_LIMIT_BYTES,
+                                 ge=1, le=ls.MAX_ERROR_LOG_LIMIT_BYTES)
     try:
-        return service.get_error_detail(unquote(error_id),
-                                        log_limit_bytes=_as_int(query, 'log_limit_bytes', 262144))
+        return service.get_error_detail(unquote(error_id), log_limit_bytes=log_limit_bytes)
     except ls.LogServiceError as error:
         raise _log_error(error) from error
 
@@ -539,11 +578,13 @@ def _logs_stream_poll(script_name: str, query: Any) -> dict:
     rotate/heartbeat/error events produced by the shared log_service live helpers.
     """
     service, ls = _log_service()
+    limit_lines = _int_query(query, 'limit_lines', ls.DEFAULT_STREAM_LIMIT_LINES,
+                             ge=1, le=ls.MAX_STREAM_LIMIT_LINES)
+    limit_bytes = _int_query(query, 'limit_bytes', ls.DEFAULT_STREAM_LIMIT_BYTES,
+                             ge=ls.MIN_LIMIT_BYTES, le=ls.MAX_STREAM_LIMIT_BYTES)
     try:
         normalized = ls.normalize_script_name(unquote(script_name))
         cursor = _q(query, 'cursor')
-        limit_lines = _as_int(query, 'limit_lines', ls.DEFAULT_STREAM_LIMIT_LINES)
-        limit_bytes = _as_int(query, 'limit_bytes', ls.DEFAULT_STREAM_LIMIT_BYTES)
         service._validate_limits(limit_lines, limit_bytes,
                                  ls.MAX_STREAM_LIMIT_LINES, ls.MAX_STREAM_LIMIT_BYTES)
         state = service._build_live_state(normalized, str(cursor) if cursor else None)
