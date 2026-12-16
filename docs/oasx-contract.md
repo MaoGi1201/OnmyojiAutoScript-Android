@@ -476,3 +476,30 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
   - `tools/contract_test.py` → **24 组通过**
   - `:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装后启动 CDB-HJ 预设运行「结界蹭卡」：历史页显示“日志窗口 · 实时追加 / 536 行”，每条日志只出现一次（修复前为 AndroidLog + RichFileHandler 两份格式交替重复）；统计页显示“今天 / 实时 / 1m 4s / 3 任务”，无重复任务行；停止任务后 `:script` 进程退出。
 - **仍待完成**：清理 `bootstrap.py` 中已无 UI 调用的旧写接口（`set_task_*` / `quick_*` / `*_preset` / `task_config` / `save_task_config`）与 `preset_bundle` 读适配器（`OasController` dashboard、`FloatingOverlayController` 仍读它；改为 WS 调度帧驱动 `ScriptRegistry` 模型）；`EngineActivity` 调试页改走 `OasApi` / `oas_call` 契约接口。
+
+### Step 8（旧 RPC 清理 + 调度帧驱动任务页模型 + 退役调试页）— 2026-12-16
+
+- **后端 `bootstrap.py` 清理**（删除已无 UI 调用的自定义 RPC，写路径全部归契约路由）
+  - 删除：`preset_bundle`、`create_preset`、`rename_preset`、`delete_preset`、`export_preset`、`import_task_json`、`export_task_json`、`task_config`、`_task_config`、`_dashboard`、`set_task_enabled`、`set_task_next_run`、`quick_run_task`、`quick_wait_task`、`bulk_quick_schedule`、`_same_moment`、`save_task_config`、`_save_task_config`、`_served_file` / `_persist_served` / `_load_served` / `_served_scheduler`、`log_dates`、`read_log`、`delete_log`、`list_error_logs`、`_error_log_dir`、`get_error_log`、`stats_dates`、`stats_day`。
+  - 保留/调整本地读适配（供任务页模型与预设列表，非契约路由）：
+    - `list_presets(selected=None)`：返回 `[{name,active,running,preview{type,id,title,time}}]`（原无参版本扩展为可按 `selected` 指定当前预设）。
+    - `task_catalog()`：`catalog()` 静态元数据 + `ConfigMenu().menu` 分组顺序（`groupId` / `groupLabel` 取 `labels()` 翻译 / `menuOrder = groupOrder*1000 + taskOrder`）+ `hasScheduler = _has_scheduler_field(configKey)`，按 `menuOrder` 排序输出（对齐桌面 `GET /script_menu` 的菜单分组）。
+    - `set_active_config(name)` 返回改为 `{"active": name}`（不再拼 `preset_bundle`）。
+    - 仍保留：`schedule_view(preset)`（`settings.task=None; settings.update_scheduler(); settings.get_schedule_data()`，与桌面 WS `{schedule}` 帧同形）、`catalog`、`labels`、`oas_call`、`delete_error_log`、`income_*`、`config` 等。
+- **前端任务页模型改由「目录元数据 + 调度帧」驱动（对齐 OASX `ScriptModel`）**
+  - 新增 `engine/TaskDashboard.kt`：`rows(catalogRaw, frameRaw, runActive)` — `ScriptSnapshot.parse(frameRaw)` 得到 `runningTask/pending/waiting/times`，`enabled = id ∈ {runningTask} ∪ pending ∪ waiting`（OASX `enabledTaskNamesFor`），`nextRun = times[id]`，`running = runActive && id == runningTask`；其余字段（`label/runnable/deferred/hasScheduler/groupId/groupLabel`）取自 `task_catalog`。
+  - `OasController`：删除 `applyScheduleSnapshot` 与 `presetBundle`；新增 `taskCatalog()`（控制器级缓存，仅随运行时包变化）、`scheduleFrame(preset)`（本预设运行中且 live 非空 → `session.scheduleSnapshot`；否则 `engine.call("schedule_view", preset)`）、`dashboardRaw(preset)`、`loadPresetBundle(preset)`（`{active,presets:list_presets,dashboard:rows}` 组装，取代旧后端 `preset_bundle`）。`refresh()` 直接 `parseTasks(dashboardRaw(preset), preset)`，预设 `active` 由 `it.name == owner` 计算；`selectPreset/createPreset/renamePreset/deletePreset` 改调 `loadPresetBundle`。
+  - `FloatingOverlayController`：`loadTasksAsync` 改调 `overlayDashboard`（同一「目录 + 调度帧」逻辑，运行中 live / 空闲 `schedule_view`）+ `list_presets`；`quickScheduleTask` 改走 `OasApi`：`runNow` → `putScriptArg(preset, task, "scheduler", "next_run", "date_time", now-1d)`，否则 `syncScriptTaskNextRun(preset, task, "")`，完成后重算 `overlayDashboard` 刷新。
+  - `ConfigEngineClient`：移除 `SCHEDULE_METHODS` 及其调用后的 `SchedulerBridge.refresh()`（调度写入已由 `OasApi.putScriptArg` / `syncScriptTaskNextRun` 自行触发刷新）。
+- **退役调试页**
+  - 删除 `EngineActivity.java`、`engine/ConfigForm.java`（原走 `catalog/labels/task_config/save_task_config`）；`AndroidManifest.xml` 移除 `.EngineActivity`；`ToolsActivity` 移除「全部任务与完整配置」入口。
+- **验证**
+  - `tools/contract_test.py` → **25 组通过**（新增 `local task_catalog / schedule_view / list_presets`：`Orochi` runnable/hasScheduler/分组非空、`Script` 无 scheduler；`schedule_view('android')` 键为 `running/pending/waiting` 且禁用任务不在队列、启用后入队有 `next_run`、再禁用移除；`list_presets('android')` 的 `active` 与 `preview` 字段）。
+  - 跨天健壮性（复跑 golden diff 时跨过午夜暴露）：`tools/golden_seed.py` 的 `normalize` 增加 `{{yesterday}}`，并新增 `_normalize_cursor` / `_denormalize_cursor` 对游标 base64 载荷内的日志文件名日期做归一化/还原（保持后端原编码字节不变）；重生成 `tools/golden_fixtures/oas_golden.json` 后 `tools/golden_diff.py` → `GOLDEN DIFF PASSED: 19 cases match desktop OAS fixtures`（fixture 不再绑定生成当天日期）。
+  - `:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装 `app-release.apk` 实测：
+    - 任务页：CDB 预设启用 0；切到 CDB-HJ 显示 3 项（探索 21:12 逾期 / 个人突破 22:39 / 结界蹭卡 22:52）；
+    - 「立即运行」探索 → 时间变 `23:15` 且排首位（逾期排最前）；「置为等待」个人突破 → 时间变 `23:18` 并排到末尾；
+    - 总览页：「下一个 23:15 探索」「共 58 项 · 已启用 3」，分组 脚本 3 / 御魂副本 6 / 日常任务 13 / 肝帝专属 8 / 阴阳寮 9 / 每周任务 6 / 限时活动 13；展开御魂副本勾选八岐大蛇 → 「已启用 4」「下一个 00:00 八岐大蛇」、`content-desc` 变「禁用 八岐大蛇」，取消后恢复「已启用 3」；
+    - 全部预设页显示 CDB / CDB-HJ；「新增脚本预设」→ `oas1`（默认模板）创建并自动切换，「全部 3」，总览「下一个 00:00 重启」「共 58 项 · 已启用 1」，无错误日志。
+    - 末尾「打开脚本列表页确认 `oas1` 显示并删除」因 adb 设备断线未完成（仅遗留真机测试预设 `oas1`，不影响代码）。
+- **仍待完成**：`delete_error_log` / `income_*` / `labels` / `catalog` 仍为本地 RPC（桌面无对应删除路由，是否继续对齐可另议）。`docs/独立进程架构设计.md` 中 `EngineActivity` 与 `_served_scheduler` 的过时描述已同步更新。

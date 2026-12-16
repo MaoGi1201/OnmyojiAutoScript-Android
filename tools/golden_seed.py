@@ -11,6 +11,9 @@ before recording/comparing; `{{cursor:...}}` pulls a cursor from an earlier case
 """
 from __future__ import annotations
 
+import base64
+import datetime
+import json
 import sys
 import time
 import zipfile
@@ -115,7 +118,35 @@ def golden_cases() -> list[dict]:
     ]
 
 
+def _replace_dates(text: str, today: str, yesterday: str) -> str:
+    return text.replace(today, '{{today}}').replace(yesterday, '{{yesterday}}')
+
+
+def _normalize_cursor(text: str, today: str, yesterday: str) -> str:
+    """Log cursors are urlsafe-base64 JSON carrying the log file name (with its date).
+
+    Normalize the date *inside* the payload so a fixture recorded on one day still
+    matches on the next day; re-encode the modified bytes verbatim (no re-dump) to
+    keep the exact separators the backend used.
+    """
+    if not text or len(text) < 16 or not text.replace('-', '').replace('_', '').isalnum():
+        return text
+    try:
+        raw = base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+        decoded = raw.decode('utf-8')
+        payload = json.loads(decoded)
+    except Exception:
+        return text
+    if not isinstance(payload, dict) or 'file_name' not in payload:
+        return text
+    updated = _replace_dates(decoded, today, yesterday)
+    if updated == decoded:
+        return text
+    return base64.urlsafe_b64encode(updated.encode('utf-8')).decode('ascii').rstrip('=')
+
+
 def normalize(value, today: str):
+    yesterday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
     if isinstance(value, dict):
         out = {}
         for key, item in value.items():
@@ -129,12 +160,28 @@ def normalize(value, today: str):
     if isinstance(value, list):
         return [normalize(item, today) for item in value]
     if isinstance(value, str):
-        return value.replace(today, '{{today}}')
+        return _normalize_cursor(_replace_dates(value, today, yesterday), today, yesterday)
     return value
+
+
+def _denormalize_cursor(text: str, today: str, yesterday: str) -> str:
+    """Inverse of _normalize_cursor: put the real dates back before replaying a query."""
+    if not text or '{{' not in text:
+        return text
+    try:
+        raw = base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+        decoded = raw.decode('utf-8')
+    except Exception:
+        return text
+    restored = decoded.replace('{{today}}', today).replace('{{yesterday}}', yesterday)
+    if restored == decoded:
+        return text
+    return base64.urlsafe_b64encode(restored.encode('utf-8')).decode('ascii').rstrip('=')
 
 
 def resolve_query(query: dict | None, recorded: dict, today: str) -> dict:
     """Expands {{today}} and {{cursor:<case>.<field>}} against recorded cases."""
+    yesterday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
     resolved = {}
     for key, value in (query or {}).items():
         if value == '{{today}}':
@@ -147,7 +194,7 @@ def resolve_query(query: dict | None, recorded: dict, today: str) -> dict:
                 cursor = cursor.get(part) if isinstance(cursor, dict) else None
             if not cursor:
                 raise RuntimeError(f'cannot resolve {value}: missing {case_name}.{field}')
-            resolved[key] = cursor
+            resolved[key] = _denormalize_cursor(cursor, today, yesterday)
         else:
             resolved[key] = value
     return resolved

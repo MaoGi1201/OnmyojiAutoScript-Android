@@ -20,7 +20,6 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
-        <activity android:name=".EngineActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ToolsActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ProbeActivity" android:exported="true" android:permission="android.permission.DUMP"
             android:taskAffinity="com.oas.android.probe" android:excludeFromRecents="true" android:resizeableActivity="true" />

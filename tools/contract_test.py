@@ -228,6 +228,28 @@ def main() -> int:
         fail(engine, 'PUT', '/android/Orochi/sync_next_run', 422, query={'target_dt': 'not-a-date'})
         passed.append('PUT /{script}/{task}/sync_next_run')
 
+        # ---- local read adapters feeding the OASX task page model
+        catalog = json.loads(engine.task_catalog())
+        by_id = {item['id']: item for item in catalog}
+        assert by_id['Orochi']['runnable'] is True and by_id['Orochi']['hasScheduler'] is True
+        assert by_id['Orochi']['groupId'] != '' and by_id['Orochi']['groupLabel'] != ''
+        assert by_id['Script']['runnable'] is False and by_id['Script']['hasScheduler'] is False
+        view = json.loads(engine.schedule_view('android'))
+        assert set(view) == {'running', 'pending', 'waiting'}, view.keys()
+        assert view['running'] == {}, view
+        names = [item['name'] for item in view['pending'] + view['waiting']]
+        assert 'Orochi' not in names, names  # disabled above
+        assert put_value('/android/Orochi/scheduler/enable/value', 'boolean', 'true') is True
+        view = json.loads(engine.schedule_view('android'))
+        queued = {item['name']: item['next_run'] for item in view['pending'] + view['waiting']}
+        assert 'Orochi' in queued and queued['Orochi'], view
+        assert put_value('/android/Orochi/scheduler/enable/value', 'boolean', 'false') is True
+        presets = json.loads(engine.list_presets('android'))
+        by_preset = {item['name']: item for item in presets}
+        assert by_preset['android']['active'] is True and by_preset['imp1']['active'] is False
+        assert set(by_preset['android']['preview']) == {'type', 'id', 'title', 'time'}
+        passed.append('local task_catalog / schedule_view / list_presets')
+
         # ---- logs window + cursor + error logs
         today = time.strftime('%Y-%m-%d')
         log_file = root / 'log' / f'{today}_android.txt'

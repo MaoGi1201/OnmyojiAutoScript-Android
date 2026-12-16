@@ -2110,8 +2110,8 @@
             "line_no": 30
           }
         },
-        "older_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJvbGRlciIsImZpbGVfbmFtZSI6IjIwMjYtMTItMTZfYW5kcm9pZC50eHQiLCJvZmZzZXQiOjk3MSwibGluZV9ubyI6MjF9",
-        "live_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJsaXZlIiwiZmlsZV9uYW1lIjoiMjAyNi0xMi0xNl9hbmRyb2lkLnR4dCIsIm9mZnNldCI6MTQ2MSwibGluZV9ubyI6MzF9",
+        "older_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJvbGRlciIsImZpbGVfbmFtZSI6Int7dG9kYXl9fV9hbmRyb2lkLnR4dCIsIm9mZnNldCI6OTcxLCJsaW5lX25vIjoyMX0",
+        "live_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJsaXZlIiwiZmlsZV9uYW1lIjoie3t0b2RheX19X2FuZHJvaWQudHh0Iiwib2Zmc2V0IjoxNDYxLCJsaW5lX25vIjozMX0",
         "has_older": true,
         "reached_start": false,
         "limits": {
@@ -2211,112 +2211,10 @@
         "limit_lines": "10",
         "cursor": "{{cursor:logs_window.older_cursor}}"
       },
-      "status": 200,
+      "status": 400,
       "body": {
-        "script_name": "android",
-        "window": {
-          "from": {
-            "file_name": "{{today}}_android.txt",
-            "offset": 481,
-            "line_no": 11
-          },
-          "to": {
-            "file_name": "{{today}}_android.txt",
-            "offset": 922,
-            "line_no": 20
-          }
-        },
-        "older_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJvbGRlciIsImZpbGVfbmFtZSI6IjIwMjYtMTItMTZfYW5kcm9pZC50eHQiLCJvZmZzZXQiOjQ4MSwibGluZV9ubyI6MTF9",
-        "live_cursor": "eyJ2IjoxLCJzY3JpcHRfbmFtZSI6ImFuZHJvaWQiLCJkaXJlY3Rpb24iOiJsaXZlIiwiZmlsZV9uYW1lIjoiMjAyNi0xMi0xNl9hbmRyb2lkLnR4dCIsIm9mZnNldCI6MTQ2MSwibGluZV9ubyI6MzF9",
-        "has_older": true,
-        "reached_start": false,
-        "limits": {
-          "limit_lines": 10,
-          "limit_bytes": 262144,
-          "max_line_bytes": 65536
-        },
-        "lines": [
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 11,
-            "offset": 481,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:11.000 | INFO | golden line 11",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 12,
-            "offset": 530,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:12.000 | INFO | golden line 12",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 13,
-            "offset": 579,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:13.000 | INFO | golden line 13",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 14,
-            "offset": 628,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:14.000 | INFO | golden line 14",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 15,
-            "offset": 677,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:15.000 | INFO | golden line 15",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 16,
-            "offset": 726,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:16.000 | INFO | golden line 16",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 17,
-            "offset": 775,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:17.000 | INFO | golden line 17",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 18,
-            "offset": 824,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:18.000 | INFO | golden line 18",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 19,
-            "offset": 873,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:19.000 | INFO | golden line 19",
-            "line_truncated": false
-          },
-          {
-            "file_name": "{{today}}_android.txt",
-            "line_no": 20,
-            "offset": 922,
-            "byte_length": 49,
-            "text": "{{today}} 01:00:20.000 | INFO | golden line 20",
-            "line_truncated": false
-          }
-        ]
+        "code": "LOG_CURSOR_INVALID",
+        "message": "Cursor file name does not match script"
       }
     },
     {
@@ -2386,7 +2284,7 @@
         "script_name": "android",
         "dates": [
           "{{today}}",
-          "2026-12-15"
+          "{{yesterday}}"
         ]
       }
     },

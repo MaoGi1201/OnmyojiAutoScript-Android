@@ -55,7 +55,6 @@ public final class ToolsActivity extends Activity {
         text(root, "连接、虚拟屏与触控在设置的“设备”里配置。", 12, MUTED, false);
 
         LinearLayout tasks = card(root, "识别与任务");
-        button(tasks,"全部任务与完整配置",()->startActivity(new Intent(this,EngineActivity.class).putExtra("package",gamePackage())));
         text(tasks, "日常、战斗与副本都由引擎在脚本进程运行；在任务页配置与启动。", 13, MUTED, false);
         button(tasks, "识别画面文字", () -> startTask("ocr-text"));
         button(tasks, "识别当前页面", () -> {

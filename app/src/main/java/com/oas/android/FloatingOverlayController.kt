@@ -78,7 +78,9 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.oas.android.api.OasApi
 import com.oas.android.engine.PythonHost
+import com.oas.android.engine.TaskDashboard
 import com.oas.android.engine.TaskEngine
 import com.oas.android.engine.getTaskSummary
 import com.oas.android.engine.putTaskSummary
@@ -573,6 +575,15 @@ object FloatingOverlayController {
         )
     }
 
+    /** Dashboard rows for the overlay: catalog metadata + the scheduler frame. */
+    private fun overlayDashboard(engine: com.oas.android.engine.ConfigEngineClient, presetName: String): String {
+        val session = (appContext as? OasApp)?.session
+        val live = session?.scheduleSnapshot ?: ""
+        val runActive = session != null && session.taskActive.get() && session.runningPreset == presetName
+        val frame = if (runActive && live.isNotBlank()) live else engine.call("schedule_view", presetName).toString()
+        return TaskDashboard.rows(engine.call("task_catalog").toString(), frame, runActive).toString()
+    }
+
     private fun loadTasksAsync(presetName: String, previous: String) {
         val ctx = appContext ?: return
         val session = (ctx as? OasApp)?.session ?: return
@@ -580,10 +591,12 @@ object FloatingOverlayController {
         taskExecutor.submit {
             try {
                 val prefs = ctx.getSharedPreferences("MainActivity", 0)
-                val bundle = JSONObject(configEngine(ctx).call("preset_bundle", presetName))
-                val owner = bundle.getString("active")
-                val raw = bundle.getJSONArray("dashboard").toString()
-                val presetsRaw = bundle.getJSONArray("presets").toString()
+                val engine = configEngine(ctx)
+                val owner = presetName
+                // Same rows OASX derives: catalog metadata + scheduler frame (live while
+                // running, backend-computed queue while idle).
+                val raw = overlayDashboard(engine, presetName)
+                val presetsRaw = engine.call("list_presets", presetName).toString()
                 val parsed = parseOverlayTasks(raw, presetName, session.runningPreset, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     if (loadId == taskLoadId) {
@@ -624,8 +637,18 @@ object FloatingOverlayController {
         uiState = uiState.copy(busyTaskId = taskId)
         taskExecutor.submit {
             try {
-                val method = if (runNow) "quick_run_task" else "quick_wait_task"
-                val raw = configEngine(ctx).call(method, taskId, presetName)
+                val engine = configEngine(ctx)
+                val api = OasApi(engine)
+                if (runNow) {
+                    // OASX quickScheduleTask(runNow: true) -> putScriptArg scheduler.next_run = now - 1 day
+                    val target = java.time.LocalDateTime.now().withNano(0).minusDays(1)
+                        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                    api.putScriptArg(presetName, taskId, "scheduler", "next_run", "date_time", target)
+                } else {
+                    // OASX quickScheduleTask(runNow: false) -> PUT /{script}/{task}/sync_next_run
+                    api.syncScriptTaskNextRun(presetName, taskId, "")
+                }
+                val raw = overlayDashboard(engine, presetName)
                 val parsed = parseOverlayTasks(raw, presetName, session.runningPreset, session.taskActive.get(), session.scheduleSnapshot)
                 main.post {
                     prefs.edit().putTaskSummary(presetName, raw).apply()

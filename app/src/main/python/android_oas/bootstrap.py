@@ -129,7 +129,6 @@ def initialize(root,host):
         if not (_active or _schedule_active):_host=host
     if _ready:return
     _root=Path(str(root));os.chdir(_root);sys.path.insert(0,str(_root));sys.dont_write_bytecode=True
-    _load_served()
     _migrate_rule_line_prefixes()
     os.environ.setdefault('OPENBLAS_NUM_THREADS','2');os.environ.setdefault('OMP_NUM_THREADS','2')
     time.sleep=sleep
@@ -494,7 +493,7 @@ def set_active_config(name):
     with _config_lock:
         if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再切换脚本预设')
         _activate_preset_locked(name)
-        return preset_bundle()
+        return json.dumps(dict(active=_config_name),ensure_ascii=False)
 
 def _activate_preset_locked(preset):
     global _config_name,_preset_activated
@@ -502,15 +501,6 @@ def _activate_preset_locked(preset):
         _config_name=_validate_preset_name(preset)
         config(preset)
         _preset_activated=True
-
-def preset_bundle(preset=None):
-    # The UI polls this every couple of seconds. Nothing on this path may load a
-    # Config: _load_config normalizes device fields and saves, which bumps the
-    # config mtime and desynchronises :script's wait_until (idle GotoMain loop).
-    with _config_lock:
-        name=_config_name if preset is None else _validate_preset_name(preset)
-        return json.dumps(dict(active=name,presets=json.loads(_list_presets(name)),
-            dashboard=_dashboard(name)),ensure_ascii=False)
 
 def _preset_preview(raw,translations,key_to_task):
     from datetime import datetime
@@ -535,8 +525,10 @@ def _preset_preview(raw,translations,key_to_task):
         return dict(type='waiting',id=waiting[0][3],title=waiting[0][2],time=waiting[0][1])
     return dict(type='none',id='',title='',time='')
 
-def list_presets():
-    with _config_lock:return _list_presets(_config_name)
+def list_presets(selected=None):
+    with _config_lock:
+        name=_config_name if selected is None else _validate_preset_name(selected)
+        return _list_presets(name)
 
 def _list_presets(selected,settings=None):
     config_dir=_root/'config'
@@ -561,99 +553,6 @@ def _list_presets(selected,settings=None):
                 pass
         result.append(dict(name=stem,active=(stem==selected),running=(stem==_config_name and (_active or _schedule_active)),preview=preview))
     return json.dumps(result,ensure_ascii=False)
-
-
-def create_preset(name,source=None,import_json=None):
-    global _config_name
-    with _config_lock:
-        if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再新建预设')
-        clean=_validate_preset_name(name)
-        config_dir=_root/'config'
-        config_dir.mkdir(parents=True,exist_ok=True)
-        target=config_dir/f'{clean}.json'
-        if target.exists():raise ValueError('同名预设已存在：'+clean)
-        try:
-            if import_json is not None and str(import_json).strip():
-                raw=json.loads(str(import_json))
-                if not isinstance(raw,dict):raise ValueError('导入 JSON 顶层必须是对象')
-                raw['config_name']=clean
-                device=raw.setdefault('script',{}).setdefault('device',{})
-                device['control_method']='adb'
-                device['screenshot_method']='ADB'
-                device['serial']='android-shizuku'
-                target.write_text(json.dumps(raw,ensure_ascii=False,indent=2),encoding='utf-8')
-            elif source and str(source).strip() and str(source)!='__template__':
-                src_file=config_dir/f'{str(source).strip()}.json'
-                if not src_file.is_file():raise ValueError('来源预设不存在')
-                raw=json.loads(src_file.read_text(encoding='utf-8-sig'))
-                raw['config_name']=clean
-                target.write_text(json.dumps(raw,ensure_ascii=False,indent=2),encoding='utf-8')
-            settings=_load_config(clean)
-        except Exception:
-            if target.exists():target.unlink()
-            raise
-        _config_name=clean
-        return preset_bundle()
-
-def rename_preset(old_name,new_name,selected=None):
-    global _config_name
-    with _config_lock:
-        if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再重命名')
-        old_clean=_validate_preset_name(old_name)
-        new_clean=_validate_preset_name(new_name)
-        selected=_config_name if selected is None else _validate_preset_name(selected)
-        config_dir=_root/'config'
-        src=config_dir/f'{old_clean}.json'
-        dst=config_dir/f'{new_clean}.json'
-        if not src.is_file():raise ValueError('预设不存在')
-        if dst.exists():raise ValueError('名称已存在：'+new_clean)
-        raw=json.loads(src.read_text(encoding='utf-8-sig'))
-        raw['config_name']=new_clean
-        dst.write_text(json.dumps(raw,ensure_ascii=False,indent=2),encoding='utf-8')
-        src.unlink()
-        if _config_name==old_clean:_config_name=new_clean
-        return preset_bundle(new_clean if selected==old_clean else selected)
-
-def delete_preset(name,selected=None):
-    global _config_name
-    with _config_lock:
-        if _active or _schedule_active:raise RuntimeError('任务运行时请先停止再删除预设')
-        clean=_validate_preset_name(name)
-        selected=_config_name if selected is None else _validate_preset_name(selected)
-        presets=json.loads(list_presets())
-        remaining=[item['name'] for item in presets if item['name']!=clean]
-        if not remaining:raise ValueError('至少保留一个脚本预设')
-        target=_root/'config'/f'{clean}.json'
-        if target.is_file():target.unlink()
-        if _config_name==clean:_config_name=remaining[0]
-        return preset_bundle(remaining[0] if selected==clean else selected)
-
-def export_preset(name=None):
-    with _config_lock:
-        target_name=_validate_preset_name(name or _config_name)
-        # Export only reads the file; saving the cached snapshot here could revert
-        # scheduler.next_run for every task, so that write is gone.
-        path=_root/'config'/f'{target_name}.json'
-        if not path.is_file():raise ValueError('预设不存在')
-        return path.read_text(encoding='utf-8-sig')
-
-def import_task_json(name,json_text,preset=None):
-    with _config_lock:
-        preset=_config_name if preset is None else _validate_preset_name(preset)
-        if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，请稍后再导入')
-        settings=config(preset)
-        entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
-        key=entry['configKey']
-        if key is None:raise ValueError('该任务没有独立配置')
-        payload=json.loads(str(json_text))
-        if not isinstance(payload,dict):raise ValueError('导入 JSON 必须是对象')
-        if key in payload and isinstance(payload[key],dict):payload=payload[key]
-        definition=_save_task_config(name,json.dumps(payload,ensure_ascii=False),settings)
-        return json.dumps(dict(config=json.loads(definition),dashboard=_dashboard(preset,settings)),ensure_ascii=False)
-
-def export_task_json(name,preset=None):
-    data=json.loads(task_config(name,preset))['value']
-    return json.dumps(data,ensure_ascii=False,indent=2)
 
 _config_key_map_cache=None
 def _config_key_map():
@@ -701,98 +600,6 @@ def catalog(settings=None):
         result.append(dict(id=name,label=translations.get(name,name),configKey=key,runnable=False))
     return json.dumps(result,ensure_ascii=False)
 
-def task_config(name,preset=None):
-    with _config_lock:return _task_config(name,config(preset))
-
-def _task_config(name,settings):
-    entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
-    if entry['configKey'] is None:return json.dumps(dict(value={},schema=dict(type='object',properties={})))
-    model=getattr(settings.model,entry['configKey'])
-    # Some upstream defaults are stored as old aliases (e.g. green_mark_type).
-    # Normalize them with the real validator before presenting an editable form.
-    value=type(model).model_validate(model.model_dump()).model_dump(mode='json')
-    schema=type(model).model_json_schema()
-    # Options the Android adapter overwrites anyway (window screenshot / PostMessage click,
-    # model precision and engine); shown read-only would only invite a useless edit.
-    desktop_fields={}
-    if name=='Hyakkiyakou':
-        from android_oas.hyakkiyakou import DESKTOP_FIELDS
-        desktop_fields=DESKTOP_FIELDS
-    # Respect OAS dynamic_hide (0xABCDEF sentinel) and ui_hidden markers, matching desktop config_model.py.
-    try:
-        visible=model.model_dump(context={'hide':True})
-        defs=schema.get('$defs') or {}
-        top_props=schema.get('properties') or {}
-        for gkey in list(top_props.keys()):
-            gprop=top_props.get(gkey) or {}
-            if visible.get(gkey)==0xABCDEF or gprop.get('ui_hidden') is True:
-                top_props.pop(gkey,None)
-                continue
-            gval=visible.get(gkey)
-            if not isinstance(gval,dict):continue
-            ref=gprop.get('$ref')
-            if isinstance(ref,str) and ref.startswith('#/$defs/'):
-                dname=ref[len('#/$defs/'):]
-                target=defs.get(dname)
-                if isinstance(target,dict) and isinstance(target.get('properties'),dict):
-                    cloned=json.loads(json.dumps(target))
-                    sub_props=cloned['properties']
-                    hidden=desktop_fields.get(gkey,())
-                    for fkey in list(sub_props.keys()):
-                        fprop=sub_props.get(fkey) or {}
-                        if fkey in hidden or gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
-                            sub_props.pop(fkey,None)
-                    new_name=f'{dname}__{gkey}'
-                    defs[new_name]=cloned
-                    gprop['$ref']=f'#/$defs/{new_name}'
-            elif isinstance(gprop.get('properties'),dict):
-                sub_props=gprop['properties']
-                hidden=desktop_fields.get(gkey,())
-                for fkey in list(sub_props.keys()):
-                    fprop=sub_props.get(fkey) or {}
-                    if fkey in hidden or gval.get(fkey)==0xABCDEF or fprop.get('ui_hidden') is True:
-                        sub_props.pop(fkey,None)
-    except Exception:pass
-    # 手机端不提供桌面版（PC 客户端）那一组：窗口标题/绑定账号/窗口类名/PID 在安卓上没有意义，
-    # 「运行方式」也固定走 adb，所以连切换项一起隐藏。对应 OAS config_model.filter_items_by_mode。
-    try:
-        (schema.get('properties') or {}).pop('desktop',None)
-        defs=schema.get('$defs') or {}
-        defs.pop('Desktop',None)
-        defs.pop('DesktopAccountId',None)
-        holders=[defs.get('Device')]+[prop for prop in (schema.get('properties') or {}).values() if isinstance(prop,dict)]
-        for holder in holders:
-            props=holder.get('properties') if isinstance(holder,dict) else None
-            if isinstance(props,dict):
-                props.pop('emulator_control',None)
-    except Exception:pass
-    if name=='CustomTask':
-        from tasks.CustomTask.config import TASK_TYPES
-        variants=[];definitions=schema.setdefault('$defs',{})
-        def rewrite(node,prefix):
-            if isinstance(node,dict):
-                return {key:(value.replace('#/$defs/','#/$defs/'+prefix) if key=='$ref' else rewrite(value,prefix)) for key,value in node.items()}
-            if isinstance(node,list):return [rewrite(item,prefix) for item in node]
-            return node
-        for task,(label,kind) in TASK_TYPES.items():
-            child=kind.model_json_schema();prefix=task+'-'
-            definitions.update({prefix+key:rewrite(item,prefix) for key,item in child.pop('$defs',{}).items()})
-            child=rewrite(child,prefix);child['properties'].pop('scheduler',None)
-            variants.append(dict(type='object',title=label,properties={
-                'id':dict(type='string',**{'x-random-id':True}),
-                'type':dict(type='string',const=task,default=task),
-                'settings':child}))
-        schema['properties']['entries']['items']={'oneOf':variants}
-    try:
-        sched=(value or {}).get('scheduler') if isinstance(value,dict) else None
-        if isinstance(sched,dict):
-            _served_scheduler[(str(getattr(settings,'config_name',_config_name)),name)]=\
-                dict(next_run=sched.get('next_run'),enable=sched.get('enable'))
-            _persist_served()
-    except Exception:pass
-    return json.dumps(dict(value=value,schema=schema),ensure_ascii=False)
-
-
 def labels():
     from android_oas.task_titles import TITLES
     result=dict(TITLES)
@@ -808,39 +615,6 @@ def oas_call(request_json):
     from android_oas import oas_router
     return oas_router.dispatch(request_json)
 
-
-# Scheduler block last served to the editor, per (preset, task). Saving the form sends
-# that block back unchanged; the scheduler may have advanced it in the meantime, so
-# only a block that differs from what was served counts as a user edit.
-_served_scheduler={}
-
-def _served_file():
-    return _root/'served-scheduler.json'
-
-def _persist_served():
-    """Mirror the served map to disk so a :config restart does not lose it.
-
-    This map used to live only in memory. The editor page does not call the engine while
-    it sits open, so :config could idle out (5 min) and take the snapshot with it; the next
-    save then had nothing to compare against and silently kept the disk block, discarding
-    the time the user had just typed.
-    """
-    try:
-        with _config_lock:
-            data={f'{key[0]}|{key[1]}':value for key,value in _served_scheduler.items()}
-        path=_served_file();tmp=path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
-        tmp.replace(path)
-    except Exception:pass
-
-def _load_served():
-    try:
-        path=_served_file()
-        if not path.is_file():return
-        for key,value in json.loads(path.read_text(encoding='utf-8')).items():
-            preset,name=key.split('|',1)
-            _served_scheduler[(preset,name)]=value
-    except Exception:pass
 
 def _migrate_rule_line_prefixes():
     """Strip the timestamp older builds prepended to ══/── rule lines.
@@ -998,84 +772,32 @@ def _raw_scheduler(raw,key):
     scheduler=section.get('scheduler')
     return scheduler if isinstance(scheduler,dict) else None
 
-def _dashboard(preset,settings=None):
-    # Reads the config JSON straight off disk. It must never build a ConfigModel:
-    # the scheduler in :script watches this file's mtime (ConfigWatcher), so any
-    # save triggered from here looks like "the user changed the config", aborts
-    # wait_until() and makes the idle strategy run GotoMain again in a loop.
-    # `settings` is accepted for backwards compatibility and deliberately unused.
-    raw_config=_config_raw(preset)
+def task_catalog():
+    """Static task metadata for the catalog + scheduler merge (Android-local).
+
+    OASX builds its task catalog from GET /script_menu and learns enabled/next_run
+    from the WS schedule frame. Android needs the runtime flags the menu does not
+    carry (runnable / deferred / hasScheduler) and the menu placement, so this
+    route returns the same rows the old preset_bundle dashboard had minus every
+    per-preset field. Per-preset state comes only from the scheduler frame
+    (`schedule_view` while idle, the live `{schedule}` frame while running).
+    """
     from module.config.config_menu import ConfigMenu
-    result=[];translations=json.loads(labels());locations={}
+    translations=json.loads(labels());locations={}
     # OASX gets this exact menu from /script_menu. Preserve both levels of order.
     for group_order,(group,names) in enumerate(ConfigMenu().menu.items()):
         for task_order,name in enumerate(names):
             locations.setdefault(name,dict(groupId=group,groupLabel=translations.get(group,group),
                 menuOrder=group_order*1000+task_order))
+    result=[]
     for entry in json.loads(catalog()):
-        key=entry['configKey']
-        scheduler=_raw_scheduler(raw_config,key) if key else None
-        enabled=bool(scheduler.get('enable')) if scheduler else False
-        next_run=str(scheduler.get('next_run')) if scheduler and scheduler.get('next_run') else None
-        has_scheduler=_has_scheduler_field(key) if key else False
-        result.append(dict(entry,**locations.get(entry['id'],dict(groupId='',groupLabel='',menuOrder=1000000)),enabled=enabled,
-            hasScheduler=has_scheduler,nextRun=next_run,
-            running=_task_is_running(preset,entry['id'])))
-    return sorted(result,key=lambda entry:entry['menuOrder'])
-
-def set_task_enabled(name,enabled,preset=None):
-    with _config_lock:
-        preset=_config_name if preset is None else _validate_preset_name(preset)
-        if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
-        settings=config(preset)
-        entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
-        if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
-        model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
-        if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务只能单独运行')
-        model.scheduler.enable=bool(enabled);_save_config(settings,'enable '+name)
-        return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
-
-def set_task_next_run(name,next_run,enable=None,preset=None):
-    from datetime import datetime
-    with _config_lock:
-        preset=_config_name if preset is None else _validate_preset_name(preset)
-        if _task_is_running(preset,name):raise RuntimeError('当前任务正在运行中，暂不可调整调度时间')
-        settings=config(preset)
-        entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
-        if not entry['runnable']:raise ValueError('该入口不能加入任务计划')
-        model=getattr(settings.model,entry['configKey']) if entry['configKey'] else None
-        if model is None or not hasattr(model,'scheduler'):raise ValueError('该任务没有调度计划')
-        model.scheduler.next_run=datetime.fromisoformat(str(next_run).strip().replace(' ','T'))
-        if enable is not None:model.scheduler.enable=bool(enable)
-        _save_config(settings,'next_run '+name)
-        return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
-
-def quick_run_task(name,preset=None):
-    from datetime import datetime,timedelta
-    target=(datetime.now().replace(microsecond=0)-timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')
-    return set_task_next_run(name,target,enable=True,preset=preset)
-
-def quick_wait_task(name,preset=None):
-    from datetime import datetime,timedelta
-    target=(datetime.now().replace(microsecond=0)+timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')
-    return set_task_next_run(name,target,enable=True,preset=preset)
-
-def bulk_quick_schedule(run_now,preset=None):
-    from datetime import datetime,timedelta
-    target=datetime.now().replace(microsecond=0)+(timedelta(days=-1) if run_now else timedelta(days=1))
-    with _config_lock:
-        preset=_config_name if preset is None else _validate_preset_name(preset)
-        settings=config(preset);changed=False
-        for entry in json.loads(catalog(settings)):
-            if not entry['runnable'] or not entry['configKey']:continue
-            if _task_is_running(preset,entry['id']):continue
-            model=getattr(settings.model,entry['configKey'])
-            scheduler=getattr(model,'scheduler',None)
-            if scheduler is not None and scheduler.enable:
-                scheduler.next_run=target;changed=True
-        if changed:
-            _save_config(settings,'bulk '+('run-now' if run_now else 'tomorrow'))
-        return json.dumps(_dashboard(preset,settings),ensure_ascii=False)
+        key=entry.get('configKey')
+        row=dict(entry)
+        row.setdefault('deferred',False)
+        row['hasScheduler']=bool(_has_scheduler_field(key)) if key else False
+        row.update(locations.get(entry['id'],dict(groupId='',groupLabel='',menuOrder=1000000)))
+        result.append(row)
+    return json.dumps(sorted(result,key=lambda entry:entry['menuOrder']),ensure_ascii=False)
 
 def schedule_view(preset=None):
     """The same queue the scheduler would build, without running the script.
@@ -1093,118 +815,6 @@ def schedule_view(preset=None):
         settings.task=None
         settings.update_scheduler()
         return json.dumps(settings.get_schedule_data(),ensure_ascii=False,default=str)
-
-def _same_moment(left,right):
-    """Compare a datetime field across JSON (T-separated) and datetime repr."""
-    if left is None or right is None:
-        return left==right
-    from datetime import datetime
-    def parse(value):
-        if isinstance(value,datetime):return value.replace(tzinfo=None)
-        try:return datetime.fromisoformat(str(value).strip().replace('T',' ')[:19])
-        except Exception:return None
-    a,b=parse(left),parse(right)
-    if a is not None and b is not None:return a==b
-    return str(left)==str(right)
-
-def save_task_config(name,data,preset=None):
-    with _config_lock:
-        return _save_task_config(name,data,config(_config_name if preset is None else _validate_preset_name(preset)))
-
-def _save_task_config(name,data,settings):
-    entry=next(item for item in json.loads(catalog(settings)) if item['id']==name)
-    if entry['configKey'] is None:
-        if json.loads(str(data)):raise ValueError('该任务没有独立配置')
-        return _task_config(name,settings)
-    old=getattr(settings.model,entry['configKey'])
-    replacement=type(old).model_validate(json.loads(str(data)))
-    # 表单 payload 里带着"打开页面那一刻"的 scheduler.next_run/enable。整段覆盖会把
-    # 这期间调度器推进过的时间写回旧值（表现为某个任务时间被重置）。调度只由
-    # set_task_enabled / set_task_next_run 改，保存参数时一律沿用磁盘上的调度块。
-    disk_scheduler=getattr(old,'scheduler',None)
-    if disk_scheduler is not None and hasattr(replacement,'scheduler'):
-        try:
-            # Keep the disk block only when the form did not touch it. A time the user
-            # changed in the editor must win, otherwise "保存" silently does nothing.
-            served=_served_scheduler.get((str(getattr(settings,'config_name',_config_name)),name))
-            form_run=getattr(replacement.scheduler,'next_run',None)
-            form_enable=str(getattr(replacement.scheduler,'enable',None))
-            if served is None:
-                # Snapshot missing (process restarted before the map was persisted, or a
-                # fresh install). Compare against disk: equal means untouched, different
-                # means the user edited it, and then the form has to win.
-                edited=(not _same_moment(form_run,getattr(disk_scheduler,'next_run',None))
-                        or form_enable!=str(getattr(disk_scheduler,'enable',None)))
-            else:
-                edited=(not _same_moment(form_run,served.get('next_run'))
-                        or form_enable!=str(served.get('enable')))
-            if not edited:
-                replacement.scheduler=disk_scheduler
-            # The editor page checks session.taskActive, but that flag lives in the UI
-            # process and is lost if it restarts while :script keeps running. Refuse only the
-            # enable flip: editing combat settings during a run stays allowed, as in OASX.
-            if _task_is_running(str(getattr(settings,'config_name',_config_name)),name) \
-                    and str(getattr(replacement.scheduler,'enable',None))!=str(getattr(disk_scheduler,'enable',None)):
-                raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
-        except RuntimeError:
-            # The broad `pass` below used to swallow this guard, so the editor could
-            # disable a running task even when _task_is_running() worked.
-            raise
-        except Exception:
-            pass
-    if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
-        raise ValueError('手机版大神签到使用无需 Root 的界面领取模式，请保持“手动领取”开启')
-    setattr(settings.model,entry['configKey'],replacement);_save_config(settings,'task '+name)
-    return _task_config(name,settings)
-
-
-def log_dates(preset=None):
-    """Days that have a daily log for this preset, newest first.
-
-    AndroidLog._append_daily_log writes `<YYYY-MM-DD>_<preset>.txt` into log/, the same
-    layout the desktop produces, so the history is already on disk - it only had no
-    reader. OASX reaches this file through GET /logs/{script_name}.
-    """
-    log_dir=_root/'log'
-    if not log_dir.is_dir():return '[]'
-    preset=_config_name if preset is None else _validate_preset_name(preset)
-    suffix='_'+str(preset)+'.txt'
-    days=set()
-    for path in log_dir.glob('*'+suffix):
-        day=path.name[:len(path.name)-len(suffix)]
-        if len(day)==10 and day[4]=='-' and day[7]=='-':days.add(day)
-    return json.dumps(sorted(days,reverse=True),ensure_ascii=False)
-
-def read_log(day, limit=200, skip=0, preset=None):
-    """One window of a day's log, counted from the end.
-
-    skip=0 returns the newest `limit` lines, skip=limit the window before it, so the UI
-    can page upwards without having to know the file length first.
-    """
-    preset=_config_name if preset is None else _validate_preset_name(preset)
-    path=_root/'log'/f'{str(day)}_{preset}.txt'
-    if not path.is_file():
-        return json.dumps(dict(day=str(day),lines=[],total=0,start=0,skip=0),ensure_ascii=False)
-    lines=path.read_text(encoding='utf-8',errors='replace').splitlines()
-    total=len(lines)
-    limit=max(1,min(int(limit),2000));skip=max(0,int(skip))
-    end=max(0,total-skip);start=max(0,end-limit)
-    return json.dumps(dict(day=str(day),lines=lines[start:end],total=total,start=start,skip=skip),
-                      ensure_ascii=False)
-
-def delete_log(day, preset=None):
-    """Delete one day's log file and report the days that are left.
-
-    Only the daily file is touched; the error-log folders under log/error are a separate
-    store with their own delete path.
-    """
-    preset=_config_name if preset is None else _validate_preset_name(preset)
-    path=_root/'log'/f'{str(day)}_{preset}.txt'
-    try:
-        if path.is_file():path.unlink()
-    except Exception as error:
-        raise RuntimeError(f'删除失败：{error}')
-    return log_dates(preset)
 
 def list_error_logs(limit=30):
     err_root=_root/'log'/'error'
@@ -1238,17 +848,6 @@ def _error_log_dir(error_id):
     if not folder.is_dir():raise ValueError('错误记录不存在')
     return clean,folder
 
-def get_error_log(error_id):
-    clean,folder=_error_log_dir(error_id)
-    meta_file=folder/'meta.json'
-    meta=json.loads(meta_file.read_text(encoding='utf-8')) if meta_file.is_file() else dict(
-        id=clean,timeText=clean,task='',taskLabel='异常记录',summary='',imageCount=0)
-    log_file=folder/'log.txt'
-    log_text=log_file.read_text(encoding='utf-8') if log_file.is_file() else ''
-    images=[str(p) for p in sorted(folder.glob('*.png'))]
-    meta['imageCount']=len(images)
-    return json.dumps(dict(meta=meta,logText=log_text,imagePaths=images),ensure_ascii=False)
-
 def delete_error_log(error_id=None):
     import shutil
     err_root=_root/'log'/'error'
@@ -1265,20 +864,6 @@ def _stats_service():
     from module.server import log_stats
     log_stats.LOG_ROOT=(_root/'log').resolve()
     return log_stats.log_stats_service
-
-def stats_dates(script_name=None):
-    name=str(script_name or _config_name).strip() or _config_name
-    payload=_stats_service().list_available_dates(name)
-    return json.dumps(payload,ensure_ascii=False)
-
-def stats_day(date_text=None,script_name=None):
-    from datetime import date,datetime
-    name=str(script_name or _config_name).strip() or _config_name
-    raw_date=str(date_text or '').strip()
-    target_day=datetime.strptime(raw_date,'%Y-%m-%d').date() if raw_date else date.today()
-    payload=_stats_service().build_stats(name,target_day)
-    payload['date']=target_day.isoformat()
-    return json.dumps(payload,ensure_ascii=False)
 
 def _income_mod():
     from module import log_income

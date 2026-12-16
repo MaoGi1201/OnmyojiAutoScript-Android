@@ -13,6 +13,7 @@ import com.oas.android.api.OasLogLine
 import com.oas.android.api.OasStatsDay
 import com.oas.android.api.OasStatsUpdate
 import com.oas.android.api.OasTaskStats
+import com.oas.android.engine.TaskDashboard
 import com.oas.android.engine.getTaskSummary
 import com.oas.android.engine.putTaskSummary
 import com.oas.android.engine.removeTaskSummary
@@ -252,17 +253,40 @@ class OasController(private val activity: Activity) {
      * {"running":{"name","next_run"},"pending":[{"name","next_run"}],"waiting":[...]}
      * Only nextRun/running are taken; labels/enabled stay DB-authoritative.
      */
-    private fun applyScheduleSnapshot(tasks: List<TaskItem>, preset: String): List<TaskItem> {
-        // Only the live state channel may say a task is running or when it runs next.
-        if(!session.taskActive.get() || preset != activePreset) return tasks
-        val frame = com.oas.android.engine.ScriptSnapshot.parse(session.scheduleSnapshot)
-        if(frame.times.isEmpty() && frame.runningTask.isBlank()) return tasks
-        return tasks.map { task ->
-            val nextRun = frame.times[task.id] ?: task.nextRun
-            val isRunning = task.id == frame.runningTask
-            if(nextRun == task.nextRun && isRunning == task.running) task
-            else task.copy(nextRun = nextRun, running = isRunning)
-        }
+    /**
+     * Static catalog metadata (menu placement + runnable/deferred/hasScheduler flags),
+     * fetched once per controller: it only changes with the runtime pack.
+     */
+    @Volatile private var taskCatalogCache: String? = null
+    private fun taskCatalog(module: com.oas.android.engine.ConfigEngineClient): String =
+        taskCatalogCache ?: module.call("task_catalog").toString().also { taskCatalogCache = it }
+
+    /**
+     * Scheduler frame, same shape OASX receives over WS: while this preset runs the
+     * live `{schedule}` frame pushed by :script; otherwise the queue the backend
+     * computes from disk (OAS `get_schedule_data`, Android adapter `schedule_view`).
+     */
+    private fun scheduleFrame(module: com.oas.android.engine.ConfigEngineClient, preset: String): String {
+        val live = session.scheduleSnapshot
+        return if(session.taskActive.get() && preset == session.runningPreset && live.isNotBlank()) live
+            else module.call("schedule_view", preset).toString()
+    }
+
+    /** Dashboard rows built like OASX: catalog metadata + schedule frame (never config state). */
+    private fun dashboardRaw(preset: String): String {
+        val module = engine()
+        val runActive = session.taskActive.get() && preset == session.runningPreset
+        return TaskDashboard.rows(taskCatalog(module), scheduleFrame(module, preset), runActive).toString()
+    }
+
+    /** Preset list + dashboard rows for one preset (replaces the old backend preset_bundle). */
+    private fun loadPresetBundle(preset: String): JSONObject {
+        val module = engine()
+        val presetsRaw = module.call("list_presets", preset).toString()
+        val dashRaw = dashboardRaw(preset)
+        return JSONObject().put("active", preset)
+            .put("presets", JSONArray(presetsRaw))
+            .put("dashboard", JSONArray(dashRaw))
     }
     fun sync() {
         val wasActive = active
@@ -301,15 +325,14 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 val module = engine()
-                val bundle = JSONObject(module.call("preset_bundle", preset).toString())
-                val owner = bundle.getString("active")
-                val raw = bundle.getJSONArray("dashboard").toString()
-                val presetsRaw = bundle.getJSONArray("presets").toString()
-                // The scheduler runs in :script, so the DB next_run can lag behind.
-                // Overlay the live schedule frame (same shape OASX consumes) before
-                // rendering, so the home list matches what is actually queued.
-                val values = applyScheduleSnapshot(parseTasks(raw, owner), owner)
-                val presetList = parsePresets(presetsRaw)
+                // Same data OASX consumes: catalog from the menu metadata, enabled /
+                // next_run / running only from the scheduler frame (live WS-equivalent
+                // frame while running, backend-computed queue while idle).
+                val owner = preset
+                val raw = dashboardRaw(preset)
+                val presetsRaw = module.call("list_presets", preset).toString()
+                val values = parseTasks(raw, owner)
+                val presetList = parsePresets(presetsRaw).map { it.copy(active = it.name == owner) }
                 val translations = JSONObject(module.call("labels").toString())
                 ui {
                     if (owner == selectedPreset()) {
@@ -343,7 +366,7 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再切换预设")
-                val res = JSONObject(engine().call("preset_bundle", name).toString())
+                val res = loadPresetBundle(name)
                 applyPresetBundle(res, previous) { selected -> if(selected) onDone() }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "切换预设失败") } }
         }
@@ -354,14 +377,6 @@ class OasController(private val activity: Activity) {
         while("oas$i" in used) i++
         return "oas$i"
     }
-    /** Android adapter for the dashboard view: contract has no dashboard route (OASX
-     *  derives its task list from the WS schedule frame), so the UI reads the preset
-     *  bundle through the local bridge while every write goes through OasApi. */
-    private fun presetBundle(selected: String): JSONObject =
-        JSONObject(engine().call("preset_bundle", selected).toString())
-
-    private fun dashboardRaw(preset: String): String =
-        presetBundle(preset).getJSONArray("dashboard").toString()
 
     fun createPreset(name: String, source: String?, importJson: String?, onCreated: (String) -> Unit) {
         if(active || presetBusy) return
@@ -378,7 +393,7 @@ class OasController(private val activity: Activity) {
                 } else {
                     oasApi.configCopy(name, "template")
                 }
-                val res = presetBundle(name)
+                val res = loadPresetBundle(name)
                 applyPresetBundle(res, previous) { selected ->
                     notify("已创建预设：$name")
                     if(selected) onCreated(name)
@@ -396,7 +411,7 @@ class OasController(private val activity: Activity) {
                 // PUT /config?old_name=&new_name=
                 if(!oasApi.renameConfig(oldName, newName)) error("重命名失败")
                 val selected = if(previous == oldName) newName else previous
-                val res = presetBundle(selected)
+                val res = loadPresetBundle(selected)
                 applyPresetBundle(res, previous, oldName) { notify("已重命名为 $newName"); onDone() }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "重命名失败") } }
         }
@@ -412,7 +427,7 @@ class OasController(private val activity: Activity) {
                 oasApi.deleteConfig(name)
                 val remaining = oasApi.getConfigList()
                 val selected = if(previous == name) remaining.firstOrNull() ?: "android" else previous
-                val res = presetBundle(selected)
+                val res = loadPresetBundle(selected)
                 applyPresetBundle(res, previous, name) { notify("已删除预设：$name") }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "删除失败") } }
         }
