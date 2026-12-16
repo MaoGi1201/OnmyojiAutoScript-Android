@@ -4,6 +4,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import com.oas.android.IDeviceBridge;
 import com.oas.android.IScriptCallback;
+import org.json.JSONObject;
 
 /**
  * Script-process device session.
@@ -12,6 +13,11 @@ import com.oas.android.IScriptCallback;
  * virtual display, or touch the UI. It only holds the IDeviceBridge binder
  * handed over by the main process, so every device operation still goes
  * through the same privileged shell process as before.
+ *
+ * State channel contract (docs/oasx-contract.md §4.6): only two frame kinds are
+ * forwarded — {"state": 0..3} and {"schedule": {...}} — plus one-shot {"result"}
+ * events. Nothing is merged into a sticky snapshot: a result must fire once, not
+ * again on every following log line.
  */
 public final class ScriptSession implements com.oas.android.engine.PythonHostContext {
     private final IDeviceBridge bridge;
@@ -44,59 +50,36 @@ public final class ScriptSession implements com.oas.android.engine.PythonHostCon
         try { if (callback != null) callback.onLog(line); } catch (RemoteException ignored) { }
     }
 
+    /** PythonHost.log() entry: forward the line once through onLog. */
     public void update(String text) {
         message = text;
         log(text);
-        notifyStateChanged();
     }
 
     /**
-     * One state channel, one complete snapshot. Every publisher merges its fields
-     * into the same object and sends the whole thing once - the desktop
-     * ScriptProcess.state_queue / broadcast_state contract.
+     * Kept for PythonHostContext. The script process no longer owns the running
+     * state (main-process ScriptRegistry does), and log lines already arrive via
+     * onLog, so this must not emit a frame on every log line.
      */
-    private volatile String snapshot = "{}";
+    public void notifyStateChanged() { }
 
-    public void notifyStateChanged() {
-        mergeAndPush("{\"state\":\"running\",\"message\":" + quote(message)
-            + ",\"package\":" + quote(gamePackage) + "}");
-    }
-
-    @Override public void publishState(String json) { mergeAndPush(json); }
-
-    private void mergeAndPush(String patch) {
+    /**
+     * One-shot event channel: forwards only the keys present in this payload.
+     * No sticky snapshot — `result` is delivered exactly once.
+     */
+    @Override public void publishState(String json) {
         try {
-            org.json.JSONObject merged = new org.json.JSONObject(snapshot);
-            org.json.JSONObject fields = new org.json.JSONObject(patch);
-            java.util.Iterator<String> keys = fields.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                merged.put(key, fields.get(key));
-            }
-            snapshot = merged.toString();
-            if (callback != null) callback.onState(snapshot);
+            JSONObject fields = new JSONObject(json);
+            JSONObject out = new JSONObject();
+            if (fields.has("schedule")) out.put("schedule", fields.get("schedule"));
+            if (fields.has("result")) out.put("result", fields.get("result"));
+            if (fields.has("state")) out.put("state", fields.get("state"));
+            if (out.length() == 0) return;
+            if (callback != null) callback.onState(out.toString());
         } catch (Exception ignored) { }
     }
 
     public void reportError(String message, String traceback) {
         try { if (callback != null) callback.onError(message, traceback); } catch (RemoteException ignored) { }
-    }
-
-    private static String quote(String value) {
-        if (value == null) return "\"\"";
-        StringBuilder out = new StringBuilder(value.length() + 2).append('"');
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '"': out.append("\\\""); break;
-                case '\\': out.append("\\\\"); break;
-                case '\n': out.append("\\n"); break;
-                case '\r': out.append("\\r"); break;
-                default:
-                    if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
-                    else out.append(c);
-            }
-        }
-        return out.append('"').toString();
     }
 }

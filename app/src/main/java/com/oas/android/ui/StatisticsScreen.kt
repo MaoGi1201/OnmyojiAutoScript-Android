@@ -194,6 +194,10 @@ fun StatisticsPanel(controller: OasController) {
         focusedTask = ""
         controller.loadStats()
     }
+    // Today follows the Binder form of GET /stats/{script}/stream; stop it when leaving the page.
+    DisposableEffect(Unit) {
+        onDispose { controller.stopStatisticsStream() }
+    }
 
     val day = controller.statsDay
     val compareDay = controller.statsCompareDay
@@ -253,7 +257,7 @@ fun StatisticsPanel(controller: OasController) {
                 dates = controller.statsDates,
                 selected = controller.statsSelectedDate,
                 isToday = controller.statsSelectedDate == LocalDate.now().toString(),
-                live = controller.active,
+                live = controller.statsLive,
                 onSelect = { controller.loadStats(it) }
             )
             Spacer(Modifier.height(10.dp))
@@ -461,7 +465,7 @@ private fun StatsDateRow(
             val dotColor = if(live) oasxTeal() else oasxText3()
             Box(Modifier.size(6.dp).clip(RoundedCornerShape(999.dp)).background(dotColor))
             Spacer(Modifier.width(5.dp))
-            Text(if(live) "实时" else "未运行", fontSize = 10.sp, color = oasxText3(), maxLines = 1)
+            Text(if(live) "实时" else "离线", fontSize = 10.sp, color = oasxText3(), maxLines = 1)
         }
     }
 }

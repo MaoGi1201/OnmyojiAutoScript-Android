@@ -1,4 +1,8 @@
 // OASX args/index.dart, argument_view.dart & task_parameter_panel.dart adapted for native Android.
+//
+// Data source: GET /{script}/{task}/args (ConfigModel.script_task) and per-field
+// PUT /{script}/{task}/{group}/{arg}/value (script_set_arg). No whole-form save and no
+// schema round-trip any more — see docs/oasx-contract.md §3/§4.1.
 package com.oas.android.ui
 
 import android.content.res.Configuration
@@ -11,8 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,143 +29,119 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oas.android.R
-import org.json.JSONArray
+import com.oas.android.api.OasArgument
 import org.json.JSONObject
-import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.UUID
 
-class OasxFormModel(
-    val rootSchema: JSONObject,
-    initialValue: JSONObject,
-    val labels: JSONObject
+/** One pending per-field edit: PUT /{script}/{task}/{group}/{arg}/value. */
+data class OasArgChange(val group: String, val name: String, val type: String, val value: Any?)
+
+/**
+ * Draft state for the task parameter panel (OASX ArgsController draft mode):
+ * edits stay local until "保存配置", then only the touched fields are PUT.
+ */
+class OasArgsDraftModel(
+    val groups: Map<String, List<OasArgument>>,
+    val labels: JSONObject,
+    val revision: Int,
+    hiddenGroups: Set<String> = emptySet(),
+    hiddenFields: Map<String, Set<String>> = emptyMap(),
 ) {
-    private var initialSnapshot = JSONObject(initialValue.toString())
-    val working: JSONObject = JSONObject(initialValue.toString())
+    val groupNames: List<String> = groups.keys.filter { it !in hiddenGroups }
+    val hiddenFields: Map<String, Set<String>> = hiddenFields
+    val dirty = mutableStateMapOf<String, Any?>()
+    val invalid = mutableStateMapOf<String, String>()
     var version by mutableIntStateOf(0)
         private set
-    val dirtyPaths = mutableStateMapOf<String, Boolean>()
-    val invalidPaths = mutableStateMapOf<String, String>()
 
     fun label(key: String): String {
-        val translated = labels.optString(key, key)
-        return translated.ifBlank { key }
+        if (key.isEmpty()) return key
+        val direct = labels.optString(key, "")
+        if (direct.isNotBlank() && direct != key) return direct
+        // OAS titles are display forms ("Next Run") while the i18n table uses
+        // snake_case keys ("next_run"), same lookup OASX's `.tr` performs.
+        val snake = key.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        if (snake.isNotEmpty()) {
+            val translated = labels.optString(snake, "")
+            if (translated.isNotBlank() && translated != snake) return translated
+        }
+        return direct.ifBlank { key }
     }
 
-    fun markDirty(path: String) {
-        invalidPaths.remove(path)
-        dirtyPaths[path] = true
+    fun descriptionOf(arg: OasArgument): String? {
+        val raw = arg.description?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val translated = labels.optString(raw, "").trim()
+        if (translated.isEmpty() || translated == raw || translated.endsWith("_help")) return null
+        return translated
+    }
+
+    fun key(group: String, name: String) = "$group.$name"
+
+    fun valueOf(group: String, arg: OasArgument): Any? {
+        val k = key(group, arg.name)
+        return if (dirty.containsKey(k)) dirty[k] else arg.value
+    }
+
+    fun errorOf(group: String, name: String): String? = invalid[key(group, name)]
+
+    fun stage(group: String, arg: OasArgument, value: Any?) {
+        val k = key(group, arg.name)
+        invalid.remove(k)
+        if (jsonEquivalent(arg.value, value)) dirty.remove(k) else dirty[k] = value
         version++
     }
 
-    fun markInvalid(path: String, reason: String) {
-        invalidPaths[path] = reason
-        dirtyPaths[path] = true
+    fun markInvalid(group: String, name: String, reason: String) {
+        val k = key(group, name)
+        if (invalid[k] != reason) invalid[k] = reason
         version++
     }
 
-    fun commitSaved() {
-        initialSnapshot = JSONObject(working.toString())
-        dirtyPaths.clear()
-        invalidPaths.clear()
-        version++
+    fun clearInvalid(group: String, name: String) {
+        if (invalid.remove(key(group, name)) != null) version++
     }
 
     fun discard() {
-        val fresh = JSONObject(initialSnapshot.toString())
-        val keys = working.keys().asSequence().toList()
-        keys.forEach { working.remove(it) }
-        fresh.keys().forEach { k -> working.put(k, fresh.get(k)) }
-        dirtyPaths.clear()
-        invalidPaths.clear()
-        version++
+        dirty.clear(); invalid.clear(); version++
     }
 
-    fun resolve(schema: JSONObject): JSONObject {
-        if(schema.has("\$ref")) {
-            var cur = rootSchema
-            val parts = schema.getString("\$ref").substring(2).split("/")
-            for(part in parts) {
-                cur = cur.getJSONObject(part.replace("~1", "/").replace("~0", "~"))
-            }
-            return cur
-        }
-        val anyOf = schema.optJSONArray("anyOf")
-        if(anyOf != null) {
-            for(i in 0 until anyOf.length()) {
-                val item = anyOf.getJSONObject(i)
-                if(item.optString("type") != "null") return resolve(item)
+    fun commit() {
+        dirty.clear(); invalid.clear(); version++
+    }
+
+    /** Dirty fields in display order; throws when a field failed client-side validation. */
+    fun changes(): List<OasArgChange> {
+        if (invalid.isNotEmpty()) throw IllegalArgumentException(invalid.values.first())
+        val out = mutableListOf<OasArgChange>()
+        for (group in groupNames) {
+            val hidden = hiddenFields[group].orEmpty()
+            for (arg in groups[group].orEmpty()) {
+                if (arg.name in hidden) continue
+                val k = key(group, arg.name)
+                if (dirty.containsKey(k)) out += OasArgChange(group, arg.name, arg.type, dirty[k])
             }
         }
-        return schema
-    }
-
-    fun resolveForData(schema: JSONObject, data: Any?): JSONObject {
-        val choices = schema.optJSONArray("anyOf") ?: schema.optJSONArray("oneOf")
-        if(choices != null) {
-            for(i in 0 until choices.length()) {
-                val candidate = resolve(choices.getJSONObject(i))
-                val type = candidate.optString("type")
-                if(data is JSONObject && type == "object") {
-                    val props = candidate.optJSONObject("properties")
-                    var fits = true
-                    if(props != null) {
-                        val names = props.keys()
-                        while(names.hasNext()) {
-                            val propName = names.next()
-                            val prop = props.getJSONObject(propName)
-                            if(prop.has("const") && prop.get("const").toString() != data.opt(propName)?.toString()) {
-                                fits = false
-                            }
-                        }
-                    }
-                    if(fits) return candidate
-                }
-                if((data is String && type == "string") ||
-                    (data is Boolean && type == "boolean") ||
-                    (data is Number && (type == "number" || type == "integer")) ||
-                    (data is JSONArray && type == "array")
-                ) {
-                    return candidate
-                }
-            }
-        }
-        return resolve(schema)
-    }
-
-    fun defaultValue(schema: JSONObject): Any {
-        if(schema.optBoolean("x-random-id")) return UUID.randomUUID().toString().replace("-", "")
-        if(schema.has("default")) return cloneJson(schema.get("default"))
-        val resolved = resolve(schema)
-        if(resolved.has("default")) return cloneJson(resolved.get("default"))
-        return when(resolved.optString("type")) {
-            "object" -> JSONObject()
-            "array" -> JSONArray()
-            "boolean" -> false
-            "integer" -> 0
-            "number" -> 0.0
-            else -> ""
-        }
-    }
-
-    private fun cloneJson(value: Any?): Any = when(value) {
-        is JSONObject -> JSONObject(value.toString())
-        is JSONArray -> JSONArray(value.toString())
-        null -> JSONObject.NULL
-        else -> value
-    }
-
-    fun validatedCopy(): JSONObject {
-        if(invalidPaths.isNotEmpty()) {
-            throw IllegalArgumentException(invalidPaths.values.first())
-        }
-        return JSONObject(working.toString())
+        return out
     }
 }
+
+private fun jsonEquivalent(a: Any?, b: Any?): Boolean {
+    val aNull = a == null || a == JSONObject.NULL
+    val bNull = b == null || b == JSONObject.NULL
+    if (aNull || bNull) return aNull && bNull
+    if (a is Collection<*> && b is Collection<*>) {
+        if (a.size != b.size) return false
+        return a.zip(b).all { (x, y) -> x.toString() == y.toString() }
+    }
+    if (a is Number && b is Number) return a.toDouble() == b.toDouble()
+    return a.toString() == b.toString()
+}
+
+private val TIME_PATTERN = Regex("^\\d{1,2}:\\d{2}:\\d{2}$")
+private val TIME_DELTA_PATTERN = Regex("^\\d{2} \\d{2}:\\d{2}:\\d{2}$")
+private val DATE_TIME_PATTERN = Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$")
 
 @Composable
 fun OasxTaskParameterPanel(
@@ -172,28 +150,28 @@ fun OasxTaskParameterPanel(
     onBack: () -> Unit,
     showTopTitleBar: Boolean
 ) {
-    val definition = controller.definition
+    val definitionGroups = controller.argGroups
+    val revision = controller.editorRevision
     val task = controller.tasks.find { it.id == id }
-    val title = task?.title ?: when(id) { "GlobalGame" -> "游戏设置"; "Script" -> "脚本与调度"; else -> id }
-    val form = remember(id, definition) {
-        definition?.let {
-            try {
-                OasxFormModel(it.getJSONObject("schema"), it.getJSONObject("value"), controller.labels)
-            } catch(_: Throwable) { null }
-        }
+    val title = task?.title ?: when(id) { "GlobalGame" -> "全局配置"; "Script" -> "脚本"; else -> id }
+    val hiddenGroups = if(id == "Script") setOf("device") else emptySet()
+    val hiddenFields = if(id == "Script") mapOf("optimization" to setOf("close_emulator_limit_time", "emulator_startup_lead_time")) else emptyMap()
+    val model = remember(id, definitionGroups, revision) {
+        if(definitionGroups.isEmpty()) null
+        else OasArgsDraftModel(definitionGroups, controller.labels, revision, hiddenGroups, hiddenFields)
     }
-    var localError by remember(id, definition) { mutableStateOf("") }
+    var localError by remember(id) { mutableStateOf("") }
     var showImportDialog by remember { mutableStateOf(false) }
-    val scrollTrigger = form?.version ?: 0
-    val dirtyCount = remember(form, scrollTrigger) { form?.dirtyPaths?.size ?: 0 }
+    val version = model?.version ?: 0
+    val dirtyCount = remember(model, version) { model?.dirty?.size ?: 0 }
 
     fun save(runAfter: Boolean) {
-        val currentForm = form ?: return
+        val currentModel = model ?: return
         try {
             localError = ""
-            val payload = currentForm.validatedCopy().toString()
-            controller.saveEditor(id, payload, runAfter) {
-                currentForm.commitSaved()
+            val changes = currentModel.changes()
+            controller.saveEditorArgs(id, changes, runAfter) {
+                currentModel.commit()
                 if(runAfter) onBack()
             }
         } catch(problem: Throwable) {
@@ -238,13 +216,13 @@ fun OasxTaskParameterPanel(
             if(dirtyCount > 0) {
                 TextButton(
                     onClick = { save(false) },
-                    enabled = form != null && !controller.editorBusy
+                    enabled = model != null && !controller.editorBusy
                 ) { Text("保存") }
             }
             if(task?.runnable == true) {
                 FilledTonalButton(
                     onClick = { save(true) },
-                    enabled = form != null && !controller.active && !controller.busy && !controller.editorBusy && controller.connected && controller.environmentReady,
+                    enabled = model != null && !controller.active && !controller.busy && !controller.editorBusy && controller.connected && controller.environmentReady,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
@@ -263,58 +241,26 @@ fun OasxTaskParameterPanel(
                 color = MaterialTheme.colorScheme.error
             )
         }
-        if(definition == null && error.isBlank()) {
+        if(model == null && error.isBlank()) {
             Box(Modifier.weight(1f).fillMaxWidth()) { LoadingPanel("正在载入配置…") }
-        } else if(form != null) {
-            val props = form.rootSchema.optJSONObject("properties")
-            val hiddenTopKeys = if(id == "Script") setOf("device") else emptySet()
-            val hiddenSubKeys = if(id == "Script") mapOf("optimization" to setOf("close_emulator_limit_time", "emulator_startup_lead_time")) else emptyMap()
-            val topKeys = remember(id, definition) {
-                props?.keys()?.asSequence()?.filter { it !in hiddenTopKeys }?.toList().orEmpty()
-            }
+        } else if(model != null) {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(topKeys, key = { "$id-$it" }) { key ->
-                    val propSchema = props!!.getJSONObject(key)
-                    val resolved = form.resolveForData(propSchema, form.working.opt(key))
-                    if(resolved.optString("type") == "object" && resolved.has("properties")) {
-                        OasxGroupCard(
-                            model = form,
-                            groupKey = key,
-                            groupSchema = resolved,
-                            data = getOrCreateObject(form.working, key, form, propSchema),
-                            hiddenFields = hiddenSubKeys[key].orEmpty()
-                        )
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.24f)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                OasxSchemaField(
-                                    model = form,
-                                    schema = propSchema,
-                                    path = key,
-                                    name = key,
-                                    currentValue = if(form.working.has(key)) form.working.get(key) else form.defaultValue(propSchema),
-                                    onUpdate = { next ->
-                                        form.working.put(key, next)
-                                        form.markDirty(key)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                items(model.groupNames, key = { "$id-$revision-$it" }) { groupName ->
+                    OasxArgGroupCard(
+                        model = model,
+                        groupName = groupName,
+                        args = definitionGroups[groupName].orEmpty()
+                    )
                 }
             }
         }
 
-        // OASX ArgsDraftBar when changes are staged, or subtle save prompt
-        if(dirtyCount > 0 && form != null) {
+        // OASX ArgsDraftBar when changes are staged
+        if(dirtyCount > 0 && model != null) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -330,7 +276,7 @@ fun OasxTaskParameterPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    TextButton(onClick = { form.discard() }) { Text("取消") }
+                    TextButton(onClick = { model.discard(); localError = "" }) { Text("取消") }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = { save(false) },
@@ -397,20 +343,15 @@ private fun TaskJsonImportDialog(
 }
 
 @Composable
-private fun OasxGroupCard(
-    model: OasxFormModel,
-    groupKey: String,
-    groupSchema: JSONObject,
-    data: JSONObject,
-    hiddenFields: Set<String> = emptySet()
+private fun OasxArgGroupCard(
+    model: OasArgsDraftModel,
+    groupName: String,
+    args: List<OasArgument>
 ) {
-    // OASX ExpansionTile defaults initiallyExpanded = true with secondaryContainer 0.24 alpha & Divider.
-    var expanded by remember(groupKey) { mutableStateOf(true) }
-    val version = model.version
-    val properties = groupSchema.optJSONObject("properties") ?: return
-    val memberKeys = remember(groupSchema.toString(), hiddenFields) {
-        properties.keys().asSequence().filter { it !in hiddenFields }.toList()
-    }
+    // OASX ExpansionTile defaults initiallyExpanded = true.
+    var expanded by remember(groupName) { mutableStateOf(true) }
+    val hidden = model.hiddenFields[groupName].orEmpty()
+    val visible = remember(args, hidden) { args.filter { it.name !in hidden } }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -426,7 +367,7 @@ private fun OasxGroupCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    model.label(groupKey),
+                    model.label(groupName),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
@@ -448,24 +389,10 @@ private fun OasxGroupCard(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    memberKeys.forEach { memberKey ->
-                        val propSchema = properties.getJSONObject(memberKey)
-                        val memberPath = "$groupKey.$memberKey"
-                        val current = remember(version, memberKey) {
-                            if(data.has(memberKey)) data.get(memberKey)
-                            else model.defaultValue(propSchema).also { data.put(memberKey, it) }
+                    visible.forEach { arg ->
+                        key(arg.name) {
+                            OasxArgField(model = model, group = groupName, arg = arg)
                         }
-                        OasxSchemaField(
-                            model = model,
-                            schema = propSchema,
-                            path = memberPath,
-                            name = memberKey,
-                            currentValue = current,
-                            onUpdate = { next ->
-                                data.put(memberKey, next)
-                                model.markDirty(memberPath)
-                            }
-                        )
                     }
                 }
             }
@@ -474,385 +401,182 @@ private fun OasxGroupCard(
 }
 
 @Composable
-private fun OasxSchemaField(
-    model: OasxFormModel,
-    schema: JSONObject,
-    path: String,
-    name: String,
-    currentValue: Any?,
-    onUpdate: (Any) -> Unit
+private fun OasxArgField(
+    model: OasArgsDraftModel,
+    group: String,
+    arg: OasArgument
 ) {
     val version = model.version
-    val liveValue = remember(version, currentValue) { currentValue }
-
-    // 1. Handle oneOf multi-variant schemas (e.g. CustomTask entries)
-    val oneOf = schema.optJSONArray("oneOf")
-    if(oneOf != null && oneOf.length() > 1) {
-        val currentObj = liveValue as? JSONObject ?: JSONObject()
-        val matched = model.resolveForData(schema, currentObj)
-        val titles = (0 until oneOf.length()).map { idx ->
-            model.resolve(oneOf.getJSONObject(idx)).optString("title", "选项 ${idx + 1}")
-        }
-        val selectedIndex = (0 until oneOf.length()).indexOfFirst { idx ->
-            model.resolve(oneOf.getJSONObject(idx)) == matched
-        }.coerceAtLeast(0)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OasxEnumDropdown(
-                selectedLabel = titles[selectedIndex],
-                options = titles.mapIndexed { idx, label -> idx.toString() to label },
-                onSelect = { chosen ->
-                    val idx = chosen.toInt()
-                    val fresh = model.defaultValue(oneOf.getJSONObject(idx))
-                    onUpdate(fresh)
-                }
-            )
-            OasxSchemaField(
-                model = model,
-                schema = oneOf.getJSONObject(selectedIndex),
-                path = path,
-                name = "",
-                currentValue = liveValue,
-                onUpdate = onUpdate
-            )
-        }
-        return
-    }
-
-    // 2. Handle nullable anyOf [T, null]
-    val anyOf = schema.optJSONArray("anyOf")
-    val isNullable = remember(schema.toString()) {
-        anyOf != null && (0 until anyOf.length()).any { anyOf.getJSONObject(it).optString("type") == "null" }
-    }
-    if(isNullable) {
-        val isNull = liveValue == null || liveValue == JSONObject.NULL
-        val nonNullSchema = model.resolve(schema)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = isNull,
-                    onCheckedChange = { checked ->
-                        onUpdate(if(checked) JSONObject.NULL else model.defaultValue(nonNullSchema))
-                    }
-                )
-                Text("${model.label(name)} · 不设置", style = MaterialTheme.typography.bodyMedium)
-            }
-            if(!isNull) {
-                Box(Modifier.padding(start = 12.dp)) {
-                    OasxSchemaField(
-                        model = model,
-                        schema = nonNullSchema,
-                        path = path,
-                        name = name,
-                        currentValue = liveValue,
-                        onUpdate = onUpdate
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    val resolved = model.resolveForData(schema, liveValue)
-    val inferred = when(liveValue) {
-        is JSONObject -> "object"
-        is JSONArray -> "array"
-        is Boolean -> "boolean"
-        is Int, is Long -> "integer"
-        is Number -> "number"
-        else -> "string"
-    }
-    val type = resolved.optString("type", inferred)
-
-    if(resolved.has("const")) {
-        if(name.isNotEmpty()) {
-            OasxArgumentLayout(
-                title = model.label(name),
-                description = descriptionOf(model, resolved),
-                control = {
-                    Text(
-                        model.label(resolved.get("const").toString()),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            )
-        }
-        return
-    }
-
-    if(type == "object") {
-        val obj = liveValue as? JSONObject ?: JSONObject()
-        val props = resolved.optJSONObject("properties")
-        if(props != null) {
-            val childKeys = remember(resolved.toString()) { props.keys().asSequence().toList() }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if(name.isNotEmpty()) {
-                    Text(model.label(name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        childKeys.forEach { childKey ->
-                            val childSchema = props.getJSONObject(childKey)
-                            val childPath = "$path.$childKey"
-                            val childVal = if(obj.has(childKey)) obj.get(childKey) else model.defaultValue(childSchema)
-                            if(!obj.has(childKey)) obj.put(childKey, childVal)
-                            OasxSchemaField(
-                                model = model,
-                                schema = childSchema,
-                                path = childPath,
-                                name = childKey,
-                                currentValue = childVal,
-                                onUpdate = { next ->
-                                    obj.put(childKey, next)
-                                    onUpdate(obj)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            return
-        }
-        // Dynamic dictionary (additionalProperties)
-        val itemSchema = resolved.optJSONObject("additionalProperties") ?: JSONObject()
-        val entries = obj.keys().asSequence().toList()
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if(name.isNotEmpty()) Text(model.label(name), style = MaterialTheme.typography.bodyMedium)
-            entries.forEach { entryKey ->
-                var keyText by remember(entryKey, version) { mutableStateOf(entryKey) }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = keyText,
-                                onValueChange = { nextKey ->
-                                    keyText = nextKey
-                                    val trimmed = nextKey.trim()
-                                    if(trimmed.isNotEmpty() && trimmed != entryKey && !obj.has(trimmed)) {
-                                        val v = obj.remove(entryKey)
-                                        obj.put(trimmed, v)
-                                        onUpdate(obj)
-                                    }
-                                },
-                                label = { Text("键名") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            IconButton(onClick = { obj.remove(entryKey); onUpdate(obj) }) {
-                                Icon(Icons.Default.Close, "删除条目")
-                            }
-                        }
-                        OasxSchemaField(
-                            model = model,
-                            schema = itemSchema,
-                            path = "$path.$entryKey",
-                            name = "",
-                            currentValue = obj.opt(entryKey),
-                            onUpdate = { nextVal ->
-                                obj.put(entryKey, nextVal)
-                                onUpdate(obj)
-                            }
-                        )
-                    }
-                }
-            }
-            OutlinedButton(
-                onClick = {
-                    var idx = entries.size + 1
-                    while(obj.has("item_$idx")) idx++
-                    obj.put("item_$idx", model.defaultValue(itemSchema))
-                    onUpdate(obj)
-                },
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("添加条目")
-            }
-        }
-        return
-    }
-
-    if(type == "array") {
-        val arr = liveValue as? JSONArray ?: JSONArray()
-        val itemSchema = resolved.optJSONObject("items")
-            ?: resolved.optJSONArray("prefixItems")?.optJSONObject(0)
-            ?: JSONObject()
-        // 数组元素是枚举 → 后端 `List[Enum]`，桌面 OASX 渲染成多选面板（顺序即执行顺序）。
-        // 这里同样走多选控件，而不是给每个元素摆一个下拉 + 增删按钮。
-        val itemEnum = model.resolve(itemSchema).optJSONArray("enum")
-        if(itemEnum != null && itemEnum.length() > 0) {
-            val options = (0 until itemEnum.length()).map { itemEnum.get(it).toString() }
-            val picked = parseMultiSelectValue(liveValue)
-            OasxArgumentLayout(
-                title = if(name.isNotEmpty()) model.label(name) else "",
-                description = descriptionOf(model, resolved),
-                control = {
-                    OasxMultiEnumField(
-                        selected = picked,
-                        options = options,
-                        labelOf = { model.label(it) },
-                        onCommit = { values ->
-                            val next = JSONArray()
-                            values.forEach { next.put(it) }
-                            onUpdate(next)
-                        }
-                    )
-                }
-            )
-            return
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if(name.isNotEmpty()) {
-                Text(model.label(name), style = MaterialTheme.typography.bodyMedium)
-            }
-            descriptionOf(model, resolved)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            for(i in 0 until arr.length()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f)) {
-                            OasxSchemaField(
-                                model = model,
-                                schema = itemSchema,
-                                path = "$path[$i]",
-                                name = "",
-                                currentValue = arr.get(i),
-                                onUpdate = { nextVal ->
-                                    arr.put(i, nextVal)
-                                    onUpdate(arr)
-                                }
-                            )
-                        }
-                        IconButton(onClick = {
-                            val replacement = JSONArray()
-                            for(j in 0 until arr.length()) if(j != i) replacement.put(arr.get(j))
-                            onUpdate(replacement)
-                        }) {
-                            Icon(Icons.Default.Close, "删除这一项")
-                        }
-                    }
-                }
-            }
-            OutlinedButton(
-                onClick = {
-                    arr.put(model.defaultValue(itemSchema))
-                    onUpdate(arr)
-                },
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("添加一项")
-            }
-        }
-        return
-    }
-
-    // Scalar leaves rendered with OASX ArgumentView layout (column in portrait, split row in landscape)
-    val titleText = if(name.isNotEmpty()) model.label(name) else ""
-    val descText = descriptionOf(model, resolved)
-    val enumOptions = resolved.optJSONArray("enum")
+    val current = model.valueOf(group, arg)
+    val title = model.label(arg.title)
+    val description = model.descriptionOf(arg)
+    val error = model.errorOf(group, arg.name)
 
     OasxArgumentLayout(
-        title = titleText,
-        description = descText,
+        title = title,
+        description = description,
         control = {
-            when {
-                enumOptions != null -> {
-                    val options = (0 until enumOptions.length()).mapNotNull { idx ->
-                        val rawOpt = enumOptions.get(idx).toString()
-                        if(name == "when_task_queue_empty" && rawOpt == "close_emulator_or_goto_main") return@mapNotNull null
-                        val label = if(name == "when_task_queue_empty" && rawOpt == "close_emulator_or_close_game") {
-                            "关闭游戏并释放虚拟屏"
-                        } else {
-                            model.label(rawOpt)
-                        }
-                        rawOpt to label
-                    }
-                    val currentStr = liveValue?.toString().orEmpty()
-                    val selectedLabel = options.firstOrNull { it.first == currentStr }?.second ?: currentStr
+            when(arg.type) {
+                "boolean" -> {
+                    Checkbox(
+                        checked = current == true,
+                        onCheckedChange = { checked -> model.stage(group, arg, checked) }
+                    )
+                }
+                "enum" -> {
+                    val options = arg.enumEnum.orEmpty().map { it to model.label(it) }
+                    val currentStr = current?.toString().orEmpty()
+                    val selectedLabel = options.firstOrNull { it.first == currentStr }?.second ?: model.label(currentStr)
                     OasxEnumDropdown(
                         selectedLabel = selectedLabel,
                         options = options,
-                        onSelect = { rawStr ->
-                            val typed: Any = (0 until enumOptions.length())
-                                .map { enumOptions.get(it) }
-                                .firstOrNull { it.toString() == rawStr } ?: rawStr
-                            onUpdate(typed)
-                        }
+                        onSelect = { raw -> model.stage(group, arg, raw) }
                     )
                 }
-                type == "boolean" -> {
-                    Checkbox(
-                        checked = liveValue == true,
-                        onCheckedChange = { checked -> onUpdate(checked) }
+                "multi_enum" -> {
+                    val options = arg.enumEnum.orEmpty()
+                    OasxMultiEnumField(
+                        selected = parseMultiSelectValue(current),
+                        options = options,
+                        labelOf = { model.label(it) },
+                        onCommit = { values -> model.stage(group, arg, values) }
                     )
                 }
-                resolved.optString("format") == "date-time" || name == "next_run" -> {
-                    OasxDateTimeInput(
-                        value = liveValue?.toString().orEmpty(),
-                        onUpdate = onUpdate
-                    )
+                "date_time" -> {
+                    OasxArgDateTimeField(model, group, arg, current?.toString().orEmpty())
                 }
                 else -> {
-                    val initialText = if(liveValue == null || liveValue == JSONObject.NULL) "" else liveValue.toString()
-                    var text by remember(path, version) { mutableStateOf(initialText) }
-                    var inputError by remember(path, version) { mutableStateOf<String?>(null) }
-                    val isPassword = name.lowercase().matches(Regex(".*(password|token|secret).*"))
-                    val isMultiLine = type == "multi_line"
-                    val keyboardType = when(type) {
-                        "integer", "number" -> KeyboardType.Number
-                        else -> KeyboardType.Text
-                    }
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { next ->
-                            text = next
-                            when(type) {
-                                "integer" -> {
-                                    val parsed = next.trim().toLongOrNull()
-                                    if(parsed == null) { inputError = "请输入整数"; model.markInvalid(path, "${model.label(name)} 需为整数") }
-                                    else { inputError = null; onUpdate(parsed) }
-                                }
-                                "number" -> {
-                                    val parsed = next.trim().toDoubleOrNull()
-                                    if(parsed == null) { inputError = "请输入数字"; model.markInvalid(path, "${model.label(name)} 需为数字") }
-                                    else { inputError = null; onUpdate(parsed) }
-                                }
-                                else -> {
-                                    inputError = null
-                                    onUpdate(next)
-                                }
-                            }
-                        },
-                        isError = inputError != null,
-                        supportingText = inputError?.let { msg -> { Text(msg) } },
-                        singleLine = !isMultiLine,
-                        minLines = if(isMultiLine) 3 else 1,
-                        visualTransformation = if(isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OasxArgTextField(model, group, arg, current, error, version)
                 }
             }
         }
     )
+}
+
+@Composable
+private fun OasxArgTextField(
+    model: OasArgsDraftModel,
+    group: String,
+    arg: OasArgument,
+    current: Any?,
+    error: String?,
+    version: Int
+) {
+    val initialText = if(current == null || current == JSONObject.NULL) "" else current.toString()
+    var text by remember(model.revision, group, arg.name) { mutableStateOf(initialText) }
+    // External value changes (save reload, enum switch) refresh the box.
+    LaunchedEffect(initialText) {
+        if(initialText != text) text = initialText
+    }
+    val isPassword = arg.name.lowercase().matches(Regex(".*(password|token|secret).*"))
+    val isMultiLine = arg.type == "multi_line"
+    val keyboardType = when(arg.type) {
+        "integer", "number" -> KeyboardType.Number
+        else -> KeyboardType.Text
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { next ->
+            text = next
+            when(arg.type) {
+                "integer" -> {
+                    val parsed = next.trim().toLongOrNull()
+                    if(parsed == null) model.markInvalid(group, arg.name, "${model.label(arg.title)} 需为整数")
+                    else {
+                        val min = (arg.minimum as? Number)?.toLong()
+                        val max = (arg.maximum as? Number)?.toLong()
+                        if((min != null && parsed < min) || (max != null && parsed > max)) {
+                            model.markInvalid(group, arg.name, "${model.label(arg.title)} 超出范围")
+                        } else {
+                            model.clearInvalid(group, arg.name)
+                            model.stage(group, arg, parsed)
+                        }
+                    }
+                }
+                "number" -> {
+                    val parsed = next.trim().toDoubleOrNull()
+                    if(parsed == null) model.markInvalid(group, arg.name, "${model.label(arg.title)} 需为数字")
+                    else {
+                        model.clearInvalid(group, arg.name)
+                        model.stage(group, arg, parsed)
+                    }
+                }
+                "time" -> {
+                    if(!TIME_PATTERN.matches(next.trim())) model.markInvalid(group, arg.name, "时间格式应为 HH:mm:ss")
+                    else { model.clearInvalid(group, arg.name); model.stage(group, arg, next.trim()) }
+                }
+                "time_delta" -> {
+                    if(!TIME_DELTA_PATTERN.matches(next.trim())) model.markInvalid(group, arg.name, "格式应为 DD HH:mm:ss")
+                    else { model.clearInvalid(group, arg.name); model.stage(group, arg, next.trim()) }
+                }
+                else -> {
+                    model.clearInvalid(group, arg.name)
+                    model.stage(group, arg, next)
+                }
+            }
+        },
+        isError = error != null,
+        supportingText = error?.let { msg -> { Text(msg) } },
+        singleLine = !isMultiLine,
+        minLines = if(isMultiLine) 3 else 1,
+        visualTransformation = if(isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun OasxArgDateTimeField(
+    model: OasArgsDraftModel,
+    group: String,
+    arg: OasArgument,
+    value: String
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    var text by remember(model.revision, group, arg.name) { mutableStateOf(value) }
+    LaunchedEffect(value) { if(value != text && DATE_TIME_PATTERN.matches(value)) text = value }
+    val error = model.errorOf(group, arg.name)
+    OutlinedTextField(
+        value = text,
+        onValueChange = { next ->
+            text = next
+            if(!DATE_TIME_PATTERN.matches(next.trim())) {
+                model.markInvalid(group, arg.name, "格式应为 yyyy-MM-dd HH:mm:ss")
+            } else {
+                model.clearInvalid(group, arg.name)
+                model.stage(group, arg, next.trim())
+            }
+        },
+        isError = error != null,
+        supportingText = error?.let { msg -> { Text(msg) } },
+        singleLine = true,
+        shape = RoundedCornerShape(8.dp),
+        trailingIcon = {
+            IconButton(onClick = { showPicker = true }) {
+                Icon(painterResource(R.drawable.ic_oasx_schedule), "选择日期时间", modifier = Modifier.size(20.dp))
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
+    if(showPicker) {
+        val initial = remember(text) {
+            try { LocalDateTime.parse(text.trim().replace(' ', 'T')) }
+            catch(_: Exception) { LocalDateTime.now() }
+        }
+        OasxWheelDateTimeSheet(
+            initial = initial,
+            title = "选择执行时间",
+            onDismiss = { showPicker = false },
+            onConfirm = { picked ->
+                val formatted = picked.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                text = formatted
+                model.clearInvalid(group, arg.name)
+                model.stage(group, arg, formatted)
+                showPicker = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -934,55 +658,4 @@ private fun OasxEnumDropdown(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OasxDateTimeInput(value: String, onUpdate: (Any) -> Unit) {
-    var showPicker by remember { mutableStateOf(false) }
-    var text by remember(value) { mutableStateOf(value) }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it; onUpdate(it) },
-        singleLine = true,
-        shape = RoundedCornerShape(8.dp),
-        trailingIcon = {
-            IconButton(onClick = { showPicker = true }) {
-                Icon(painterResource(R.drawable.ic_oasx_schedule), "选择日期时间", modifier = Modifier.size(20.dp))
-            }
-        },
-        modifier = Modifier.fillMaxWidth()
-    )
-    if(showPicker) {
-        val initial = remember(text) {
-            try { LocalDateTime.parse(text.trim().replace(' ', 'T')) }
-            catch(_: Exception) { LocalDateTime.now() }
-        }
-        OasxWheelDateTimeSheet(
-            initial = initial,
-            title = "选择执行时间",
-            onDismiss = { showPicker = false },
-            onConfirm = { picked ->
-                val formatted = picked.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
-                text = formatted
-                onUpdate(formatted)
-                showPicker = false
-            }
-        )
-    }
-}
-
-private fun descriptionOf(model: OasxFormModel, schema: JSONObject): String? {
-    val raw = schema.optString("description")
-    if(raw.isBlank() || !model.labels.has(raw)) return null
-    val translated = model.label(raw).trim()
-    return if(translated.isBlank() || translated == raw || translated.endsWith("_help")) null else translated
-}
-
-private fun getOrCreateObject(parent: JSONObject, key: String, model: OasxFormModel, schema: JSONObject): JSONObject {
-    val existing = parent.opt(key)
-    if(existing is JSONObject) return existing
-    val created = model.defaultValue(schema) as? JSONObject ?: JSONObject()
-    parent.put(key, created)
-    return created
 }

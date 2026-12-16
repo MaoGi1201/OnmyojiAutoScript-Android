@@ -9,12 +9,18 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.*
 import com.oas.android.*
+import com.oas.android.api.OasLogLine
+import com.oas.android.api.OasStatsDay
+import com.oas.android.api.OasStatsUpdate
+import com.oas.android.api.OasTaskStats
 import com.oas.android.engine.getTaskSummary
 import com.oas.android.engine.putTaskSummary
 import com.oas.android.engine.removeTaskSummary
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
 data class TaskItem(val id: String, val title: String, val enabled: Boolean, val runnable: Boolean,
@@ -45,6 +51,9 @@ class OasController(private val activity: Activity) {
     val session = (activity.application as OasApp).session
     private val preferences = activity.getSharedPreferences("MainActivity", 0)
     private val executor = Executors.newSingleThreadExecutor()
+    // Stream loops run on their own threads so a slow Binder poll never blocks task/schedule writes.
+    private val logStreamExecutor = Executors.newSingleThreadExecutor()
+    private val statsStreamExecutor = Executors.newSingleThreadExecutor()
     private var disposed = false
     private var refreshQueued = false
     var tasks by mutableStateOf<List<TaskItem>>(emptyList()); private set
@@ -105,7 +114,9 @@ class OasController(private val activity: Activity) {
     var pending by mutableStateOf(setOf<String>()); private set
     var bulkMode by mutableStateOf("none"); private set
     var deviceEpoch by mutableIntStateOf(0); private set
-    var definition by mutableStateOf<JSONObject?>(null); private set
+    /** GET /{script}/{task}/args result for the open parameter panel. */
+    var argGroups by mutableStateOf<Map<String, List<com.oas.android.api.OasArgument>>>(emptyMap()); private set
+    var editorRevision by mutableIntStateOf(0); private set
     var labels by mutableStateOf(JSONObject()); private set
     var editorError by mutableStateOf(""); private set
     var editing by mutableStateOf(""); private set
@@ -176,6 +187,8 @@ class OasController(private val activity: Activity) {
     // never learned about it.
     private val configEngine by lazy { com.oas.android.engine.ConfigEngineClient(activity) }
     private fun engine(): com.oas.android.engine.ConfigEngineClient = configEngine
+    // Contract layer (docs/oasx-contract.md): routes go through oas_call on the same engine.
+    private val oasApi by lazy { com.oas.android.api.OasApi(configEngine) }
     private fun selectedPreset() = preferences.getString("activePreset", "android") ?: "android"
     private fun cachedTasks(preset: String) =
         runCatching { preferences.getTaskSummary(preset)?.let { parseTasks(it, preset) } }.getOrNull().orEmpty()
@@ -185,6 +198,15 @@ class OasController(private val activity: Activity) {
         if (selected == activePreset) return
         activePreset = selected
         tasks = cachedTasks(selected)
+        // Log/stats streams are bound to one script; switching presets drops the old binding.
+        stopHistoryStream()
+        stopStatisticsStream()
+        historyLines = emptyList()
+        historyLineKeys.clear()
+        historyOlderCursor = null
+        historyHasOlder = false
+        historyLiveCursor = null
+        historyStreamError = ""
     }
 
     private fun displayTasks(preset: String, values: List<TaskItem>) {
@@ -198,7 +220,7 @@ class OasController(private val activity: Activity) {
         val values = JSONArray(raw)
         // ScriptState is owned by the main process (desktop ScriptProcess.start/stop).
         val runActive = session.taskActive.get()
-        val current = activePreset
+        val runningPreset = session.runningPreset
         return (0 until values.length()).map { index ->
             val item = values.getJSONObject(index)
             val preview = item.optJSONObject("preview") ?: JSONObject()
@@ -206,7 +228,7 @@ class OasController(private val activity: Activity) {
             PresetItem(
                 name = name,
                 active = item.optBoolean("active"),
-                running = runActive && name == current,
+                running = runActive && name == runningPreset,
                 previewType = preview.optString("type", "none"),
                 previewId = preview.optString("id", ""),
                 previewTitle = preview.optString("title", ""),
@@ -332,6 +354,15 @@ class OasController(private val activity: Activity) {
         while("oas$i" in used) i++
         return "oas$i"
     }
+    /** Android adapter for the dashboard view: contract has no dashboard route (OASX
+     *  derives its task list from the WS schedule frame), so the UI reads the preset
+     *  bundle through the local bridge while every write goes through OasApi. */
+    private fun presetBundle(selected: String): JSONObject =
+        JSONObject(engine().call("preset_bundle", selected).toString())
+
+    private fun dashboardRaw(preset: String): String =
+        presetBundle(preset).getJSONArray("dashboard").toString()
+
     fun createPreset(name: String, source: String?, importJson: String?, onCreated: (String) -> Unit) {
         if(active || presetBusy) return
         val previous = selectedPreset()
@@ -339,7 +370,15 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再新建预设")
-                val res = JSONObject(engine().call("create_preset", name, source, importJson).toString())
+                // POST /config/import for JSON text, otherwise POST /config_copy?file=&template=
+                if(!importJson.isNullOrBlank()) {
+                    oasApi.importConfig(name, importJson)
+                } else if(!source.isNullOrBlank() && source != "__template__") {
+                    oasApi.configCopy(name, source)
+                } else {
+                    oasApi.configCopy(name, "template")
+                }
+                val res = presetBundle(name)
                 applyPresetBundle(res, previous) { selected ->
                     notify("已创建预设：$name")
                     if(selected) onCreated(name)
@@ -354,7 +393,10 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再重命名")
-                val res = JSONObject(engine().call("rename_preset", oldName, newName, previous).toString())
+                // PUT /config?old_name=&new_name=
+                if(!oasApi.renameConfig(oldName, newName)) error("重命名失败")
+                val selected = if(previous == oldName) newName else previous
+                val res = presetBundle(selected)
                 applyPresetBundle(res, previous, oldName) { notify("已重命名为 $newName"); onDone() }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "重命名失败") } }
         }
@@ -366,7 +408,11 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 if(session.taskActive.get()) error("任务运行中，请先停止再删除")
-                val res = JSONObject(engine().call("delete_preset", name, previous).toString())
+                // DELETE /config?name=
+                oasApi.deleteConfig(name)
+                val remaining = oasApi.getConfigList()
+                val selected = if(previous == name) remaining.firstOrNull() ?: "android" else previous
+                val res = presetBundle(selected)
                 applyPresetBundle(res, previous, name) { notify("已删除预设：$name") }
             } catch(problem: Throwable) { ui { presetBusy = false; notify(problem.message ?: "删除失败") } }
         }
@@ -374,7 +420,8 @@ class OasController(private val activity: Activity) {
     fun exportPreset(name: String) {
         executor.submit {
             try {
-                val jsonText = engine().call("export_preset", name).toString()
+                // GET /config/export?name= (redacted JSON text)
+                val jsonText = oasApi.exportConfig(name)
                 val bytes = jsonText.toByteArray(Charsets.UTF_8)
                 ui {
                     val saver = onSaveJsonFile
@@ -389,16 +436,17 @@ class OasController(private val activity: Activity) {
         editorBusy = true; editorError = ""
         executor.submit {
             try {
-                val res = JSONObject(engine().call("import_task_json", taskId, jsonText, preset).toString())
-                val defObj = res.getJSONObject("config")
-                val dashRaw = res.getJSONArray("dashboard").toString()
-                val values = parseTasks(dashRaw, preset)
+                // POST /config/task/import (OAS ConfigManager.import_task_json)
+                val result = oasApi.importTaskJson(preset, taskId, jsonText = jsonText)
+                val groups = oasApi.getScriptTask(preset, taskId)
                 val translations = JSONObject(engine().call("labels").toString())
                 ui {
-                    preferences.edit().putTaskSummary(preset, dashRaw).apply()
-                    if(editing == taskId && editorPreset == preset) definition = defObj
-                    displayTasks(preset, values)
-                    labels = translations; editorBusy = false; notify("任务配置已导入")
+                    if(editing == taskId && editorPreset == preset) {
+                        argGroups = groups; editorRevision++
+                    }
+                    labels = translations; editorBusy = false
+                    notify(if(result.updated) "任务配置已导入" else "任务配置已导入（覆盖）")
+                    refresh()
                 }
             } catch(problem: Throwable) { ui { editorBusy = false; notify(problem.message ?: "导入失败") } }
         }
@@ -407,7 +455,8 @@ class OasController(private val activity: Activity) {
         val preset = editorPreset
         executor.submit {
             try {
-                val jsonText = engine().call("export_task_json", taskId, preset).toString()
+                // GET /config/task/export (redacted JSON text)
+                val jsonText = oasApi.exportTaskJson(preset, taskId)
                 ui {
                     if(copyOnly) {
                         val cm = activity.getSystemService(android.content.ClipboardManager::class.java)
@@ -465,35 +514,57 @@ class OasController(private val activity: Activity) {
             } catch(_: Throwable) { ui { environmentReady = false; screenLabel = "等待连接" } }
         }
     }
+    /** OASX quick-schedule timestamps: run-now sets next_run to yesterday, wait to tomorrow. */
+    private fun quickTargetTime(runNow: Boolean): String =
+        (if(runNow) LocalDateTime.now().withNano(0).minusDays(1) else LocalDateTime.now().withNano(0).plusDays(1))
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+
     fun setEnabled(task: TaskItem, enabled: Boolean) = mutateSchedule(task) {
-        engine().call("set_task_enabled", task.id, enabled, task.preset).toString()
+        // PUT /{script}/{task}/scheduler/enable/value (OASX updateScriptTask)
+        oasApi.putScriptArg(task.preset, task.id, "scheduler", "enable", "boolean", enabled)
     }
     fun quickRun(task: TaskItem) = mutateSchedule(task, "已设为立即运行", "run") {
-        engine().call("quick_run_task", task.id, task.preset).toString()
+        // OASX quickScheduleTask(runNow: true) -> updateTaskNextRun(now - 1 day)
+        oasApi.putScriptArg(task.preset, task.id, "scheduler", "next_run", "date_time",
+            quickTargetTime(true))
     }
     fun quickWait(task: TaskItem) = mutateSchedule(task, "已设为等待中", "wait") {
-        engine().call("quick_wait_task", task.id, task.preset).toString()
+        // OASX quickScheduleTask(runNow: false) -> PUT /{script}/{task}/sync_next_run?target_dt=
+        oasApi.syncScriptTaskNextRun(task.preset, task.id, "")
     }
     fun setNextRun(task: TaskItem, nextRun: String) = mutateSchedule(task, "执行时间已更新") {
-        engine().call("set_task_next_run", task.id, nextRun, null, task.preset).toString()
+        // PUT /{script}/{task}/scheduler/next_run/value (OASX updateScriptTaskNextRun)
+        oasApi.putScriptArg(task.preset, task.id, "scheduler", "next_run", "date_time", nextRun)
     }
     fun bulkQuickSchedule(runNow: Boolean) {
         if(bulkMode != "none") return
         val preset = activePreset
+        val targets = tasks.filter { it.enabled && it.runnable && it.schedulable && !it.running }
         bulkMode = if(runNow) "runNow" else "waitNow"
         executor.submit {
             try {
-                val raw = engine().call("bulk_quick_schedule", runNow, preset).toString()
+                val target = quickTargetTime(runNow)
+                var failure: Throwable? = null
+                for (task in targets) {
+                    try {
+                        if(runNow) oasApi.putScriptArg(preset, task.id, "scheduler", "next_run", "date_time", target)
+                        else oasApi.syncScriptTaskNextRun(preset, task.id, "")
+                    } catch (problem: Throwable) { if(failure == null) failure = problem }
+                }
+                val raw = dashboardRaw(preset)
                 val values = parseTasks(raw, preset)
                 ui {
                     preferences.edit().putTaskSummary(preset, raw).apply()
                     displayTasks(preset, values)
-                    bulkMode = "none"; notify(if(runNow) "已将启用任务全部设为立即运行" else "已将启用任务全部设为等待")
+                    bulkMode = "none"
+                    val failed = failure
+                    if(failed != null) notify("部分任务调度失败：${failed.message}")
+                    else notify(if(runNow) "已将启用任务全部设为立即运行" else "已将启用任务全部设为等待")
                 }
             } catch(problem: Throwable) { ui { bulkMode = "none"; notify(problem.message ?: "批量调度失败") } }
         }
     }
-    private fun mutateSchedule(task: TaskItem, doneText: String? = null, action: String? = null, call: () -> String) {
+    private fun mutateSchedule(task: TaskItem, doneText: String? = null, action: String? = null, call: () -> Unit) {
         val id = task.id
         // Was a silent return: the button just looked dead. Say why instead.
         if(task.running) { notify("「${task.title}」正在运行中，结束后才能调整"); return }
@@ -502,7 +573,9 @@ class OasController(private val activity: Activity) {
         pending = pending + id
         executor.submit {
             try {
-                val raw = call()
+                call()
+                // Re-read the dashboard adapter so enabled/next_run reflect the write.
+                val raw = dashboardRaw(task.preset)
                 val values = parseTasks(raw, task.preset)
                 ui {
                     preferences.edit().putTaskSummary(task.preset, raw).apply()
@@ -524,127 +597,195 @@ class OasController(private val activity: Activity) {
         logLines = emptyList()
     }
 
-    // ---- history log (the daily file on disk; OASX reads it through /logs/{name}) ----
-    var logDates by mutableStateOf<List<String>>(emptyList()); private set
-    var historyDay by mutableStateOf(""); private set
+    // ---- history log: GET /logs/{script_name} cursor window + /stream live append ----
+    // Binder form of the desktop SSE stream (docs/oasx-contract.md §4.2): the loop polls
+    // with the previous live_cursor and applies the same ready/append/rotate/heartbeat/error
+    // events, so lines append while the tab is open without a socket.
     var historyLines by mutableStateOf<List<String>>(emptyList()); private set
-    var historyTotal by mutableStateOf(0); private set
-    private var historySkip = 0
+    var historyHasOlder by mutableStateOf(false); private set
+    var historyLoading by mutableStateOf(false); private set
+    var historyStreaming by mutableStateOf(false); private set
+    var historyStreamError by mutableStateOf(""); private set
+    private var historyOlderCursor: String? = null
+    @Volatile private var historyLiveCursor: String? = null
+    private var historyStreamToken = 0
+    /** Dedupe keys (file:line:offset) of lines currently shown, mirrors OASX `_lineKeys`. */
+    private val historyLineKeys = LinkedHashSet<String>()
+    private fun rememberHistoryKey(key: String): Boolean {
+        if (!historyLineKeys.add(key)) return false
+        if (historyLineKeys.size > 5000) {
+            val iterator = historyLineKeys.iterator()
+            repeat(historyLineKeys.size - 4000) { if (iterator.hasNext()) { iterator.next(); iterator.remove() } }
+        }
+        return true
+    }
+    private fun sleepQuietly(ms: Long): Boolean = try { Thread.sleep(ms); true } catch(_: InterruptedException) { false }
 
-    /** Lists the days that have a log on disk, then loads the newest window. */
+    /** Opens the newest window (tail of the live log file, crossing rotated files). */
     fun openHistory() {
         val preset = activePreset
-        // Captured before the worker starts: ui {} posts to the main thread, so reading
-        // historyDay after it inside the same block would race with its own write.
-        val previous = historyDay
+        val token = ++historyStreamToken
+        historyStreaming = false
+        historyStreamError = ""
+        historyLoading = true
         executor.submit {
             try {
-                val arr = JSONArray(engine().call("log_dates", preset))
-                val dates = (0 until arr.length()).map { arr.getString(it) }
-                val day = previous.takeIf { it.isNotBlank() && it in dates } ?: dates.firstOrNull().orEmpty()
+                val window = oasApi.getScriptLogWindow(preset, cursor = null, limitLines = 500, limitBytes = 262144)
                 ui {
-                    logDates = dates
-                    historyDay = day
-                    historyLines = emptyList(); historyTotal = 0; historySkip = 0
+                    if (token != historyStreamToken) return@ui
+                    historyLines = window.lines.map { it.text }
+                    historyLineKeys.clear()
+                    window.lines.forEach { historyLineKeys.add(it.key) }
+                    historyOlderCursor = window.olderCursor
+                    historyHasOlder = window.hasOlder && !window.reachedStart
+                    historyLiveCursor = window.liveCursor.takeIf { it.isNotBlank() }
+                    historyLoading = false
+                    startHistoryStream(preset, token)
                 }
-                if(day.isNotBlank()) loadHistory(day, 0)
-            } catch(problem: Throwable) { ui { notify(problem.message ?: "读取日志日期失败") } }
+            } catch(problem: Throwable) {
+                ui {
+                    if (token == historyStreamToken) {
+                        historyLoading = false
+                        notify(problem.message ?: "读取日志失败")
+                    }
+                }
+            }
         }
     }
 
-    fun selectHistoryDay(day: String) {
-        historyDay = day; historyLines = emptyList(); historyTotal = 0; historySkip = 0
-        loadHistory(day, 0)
-    }
-
-    /** Pulls the next window upwards; skip counts from the end of the file. */
+    /** Pulls the next older window upwards using `older_cursor`. */
     fun loadMoreHistory() {
-        val day = historyDay
-        if(day.isBlank() || historySkip >= historyTotal) return
-        loadHistory(day, historySkip)
-    }
-
-    private fun loadHistory(day: String, skip: Int) {
+        val cursor = historyOlderCursor ?: return
+        if(historyLoading) return
         val preset = activePreset
+        val token = historyStreamToken
+        historyLoading = true
         executor.submit {
             try {
-                val obj = JSONObject(engine().call("read_log", day, 200, skip, preset))
-                val arr = obj.optJSONArray("lines") ?: JSONArray()
-                val lines = (0 until arr.length()).map { arr.getString(it) }
+                val window = oasApi.getScriptLogWindow(preset, cursor = cursor, limitLines = 500, limitBytes = 262144)
                 ui {
-                    historyLines = if(skip == 0) lines else lines + historyLines
-                    historyTotal = obj.optInt("total", 0)
-                    historySkip = skip + lines.size
+                    if (token == historyStreamToken) {
+                        val fresh = window.lines.filter { rememberHistoryKey(it.key) }
+                        historyLines = fresh.map { it.text } + historyLines
+                        historyOlderCursor = window.olderCursor
+                        historyHasOlder = window.hasOlder && !window.reachedStart
+                    }
+                    historyLoading = false
                 }
-            } catch(problem: Throwable) { ui { notify(problem.message ?: "读取日志失败") } }
+            } catch(problem: Throwable) { ui { historyLoading = false; notify(problem.message ?: "读取日志失败") } }
         }
     }
 
-    /** Deletes the selected day's log file, then falls back to the newest remaining day. */
-    fun deleteHistoryLog() {
-        val day = historyDay
-        if(day.isBlank()) return
-        val preset = activePreset
-        executor.submit {
-            try {
-                val arr = JSONArray(engine().call("delete_log", day, preset))
-                val dates = (0 until arr.length()).map { arr.getString(it) }
-                val next = dates.firstOrNull().orEmpty()
-                ui {
-                    logDates = dates
-                    historyDay = next
-                    historyLines = emptyList(); historyTotal = 0; historySkip = 0
-                    notify("已删除 $day 的日志")
+    /** Stops the live log poll loop (tab closed, preset switched, screen disposed). */
+    fun stopHistoryStream() {
+        historyStreamToken++
+        ui { historyStreaming = false }
+    }
+
+    private fun startHistoryStream(preset: String, token: Int) {
+        historyStreaming = true
+        logStreamExecutor.submit {
+            while (!disposed && token == historyStreamToken) {
+                try {
+                    val poll = oasApi.pollScriptLogStream(preset, historyLiveCursor, limitLines = 500, limitBytes = 262144)
+                    val appended = mutableListOf<String>()
+                    val appendedKeys = mutableListOf<String>()
+                    val errors = mutableListOf<String>()
+                    var cursor = poll.cursor ?: historyLiveCursor
+                    for (event in poll.events) {
+                        val data = event.data
+                        when (event.event) {
+                            "ready", "heartbeat", "rotate" ->
+                                data.optString("cursor").takeIf { it.isNotBlank() }?.let { cursor = it }
+                            "append" -> {
+                                val lines = data.optJSONArray("lines")
+                                if (lines != null) for (index in 0 until lines.length()) {
+                                    val line = OasLogLine.fromJson(lines.optJSONObject(index) ?: continue)
+                                    appended.add(line.text)
+                                    appendedKeys.add(line.key)
+                                }
+                                data.optString("next_cursor").takeIf { it.isNotBlank() }?.let { cursor = it }
+                            }
+                            "error" -> errors.add(data.optString("message").ifBlank { "日志流错误" })
+                        }
+                    }
+                    ui {
+                        if (token != historyStreamToken) return@ui
+                        if (cursor != null) historyLiveCursor = cursor
+                        if (appended.isNotEmpty()) {
+                            val fresh = appended.filterIndexed { index, _ -> rememberHistoryKey(appendedKeys[index]) }
+                            if (fresh.isNotEmpty()) {
+                                historyLines = (historyLines + fresh).takeLast(HISTORY_LIVE_MAX_LINES)
+                            }
+                        }
+                        if (errors.isNotEmpty()) {
+                            historyStreamError = errors.last()
+                            // Invalid/expired cursor: re-resolve the live position on the next tick.
+                            historyLiveCursor = null
+                        } else if (historyStreamError.isNotEmpty()) historyStreamError = ""
+                    }
+                } catch (problem: Throwable) {
+                    ui { if (token == historyStreamToken) historyStreamError = problem.message ?: "日志流中断" }
+                    if (!sleepQuietly(2000)) break
+                    continue
                 }
-                if(next.isNotBlank()) loadHistory(next, 0)
-            } catch(problem: Throwable) { ui { notify(problem.message ?: "删除日志失败") } }
+                if (!sleepQuietly(1000)) break
+            }
+            ui { if (token == historyStreamToken) historyStreaming = false }
         }
     }
 
-    private fun parseErrorLogs(raw: String): List<ErrorLogItem> {
-        val arr = JSONArray(raw)
-        return (0 until arr.length()).map { idx ->
-            val obj = arr.getJSONObject(idx)
-            ErrorLogItem(
-                id = obj.optString("id"),
-                timeText = obj.optString("timeText"),
-                config = obj.optString("config"),
-                task = obj.optString("task"),
-                taskLabel = obj.optString("taskLabel", obj.optString("task")),
-                summary = obj.optString("summary"),
-                imageCount = obj.optInt("imageCount", 0)
-            )
-        }
-    }
+    private fun toErrorLogItem(entry: com.oas.android.api.OasErrorLogItem): ErrorLogItem = ErrorLogItem(
+        id = entry.id,
+        timeText = entry.time.ifBlank { entry.id },
+        config = entry.scriptName.orEmpty(),
+        task = "",
+        taskLabel = entry.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
+        summary = "",
+        imageCount = entry.imageCount
+    )
+
     fun refreshErrorLogs() {
         if(errorLogsLoading) return
         errorLogsLoading = true
         executor.submit {
             try {
-                val list = parseErrorLogs(engine().call("list_error_logs", 30).toString())
-                ui { errorLogs = list; errorLogsLoading = false }
+                val list = oasApi.getScriptErrorLogs(limit = 100)
+                val items = list.items.map { toErrorLogItem(it) }
+                ui { errorLogs = items; errorLogsLoading = false }
             } catch(_: Throwable) { ui { errorLogsLoading = false } }
         }
     }
+
     fun openErrorLog(id: String) {
         errorLogsLoading = true
         executor.submit {
             try {
-                val res = JSONObject(engine().call("get_error_log", id).toString())
-                val m = res.getJSONObject("meta")
+                // GET /logs/errors/{id}
+                val detail = oasApi.getScriptErrorLogDetail(id)
                 val item = ErrorLogItem(
-                    id = m.optString("id", id),
-                    timeText = m.optString("timeText", id),
-                    config = m.optString("config"),
-                    task = m.optString("task"),
-                    taskLabel = m.optString("taskLabel", m.optString("task")),
-                    summary = m.optString("summary"),
-                    imageCount = m.optInt("imageCount", 0)
+                    id = detail.id,
+                    timeText = detail.time.ifBlank { id },
+                    config = detail.scriptName.orEmpty(),
+                    task = "",
+                    taskLabel = detail.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
+                    summary = "",
+                    imageCount = detail.images.size
                 )
-                val pathsArr = res.optJSONArray("imagePaths") ?: JSONArray()
-                val paths = (0 until pathsArr.length()).map { pathsArr.getString(it) }
-                val detail = ErrorLogDetail(item, res.optString("logText"), paths)
-                ui { selectedError = detail; errorLogsLoading = false }
+                // Images are fetched via GET /logs/errors/{id}/images/{name} and cached
+                // locally so the existing preview UI can keep taking file paths.
+                val cacheDir = java.io.File(activity.cacheDir, "error_images/${detail.id}")
+                val paths = detail.images.mapNotNull { image ->
+                    runCatching {
+                        val bytes = oasApi.getScriptErrorImage(detail.id, image.name)
+                        if(!cacheDir.exists()) cacheDir.mkdirs()
+                        val file = java.io.File(cacheDir, image.name)
+                        file.writeBytes(bytes)
+                        file.absolutePath
+                    }.getOrNull()
+                }
+                val result = ErrorLogDetail(item, detail.log.content, paths)
+                ui { selectedError = result; errorLogsLoading = false }
             } catch(problem: Throwable) { ui { errorLogsLoading = false; notify(problem.message ?: "读取错误详情失败") } }
         }
     }
@@ -652,9 +793,13 @@ class OasController(private val activity: Activity) {
     fun deleteErrorLog(id: String? = null) {
         executor.submit {
             try {
-                val list = parseErrorLogs(engine().call("delete_error_log", id).toString())
+                // OAS has no delete route for error logs yet; keep the local cleanup RPC
+                // and re-read the list through the contract afterwards.
+                engine().call("delete_error_log", id)
+                val list = oasApi.getScriptErrorLogs(limit = 100)
+                val items = list.items.map { toErrorLogItem(it) }
                 ui {
-                    errorLogs = list
+                    errorLogs = items
                     if(id == null || selectedError?.item?.id == id) selectedError = null
                     notify(if(id == null) "已清空报错记录" else "已删除该报错记录")
                 }
@@ -664,13 +809,12 @@ class OasController(private val activity: Activity) {
     fun loadStats(targetDate: String? = null) {
         if(statsLoading) return
         statsLoading = true; statsError = ""
+        stopStatisticsStream()
         val scriptName = activePreset
         executor.submit {
             try {
-                val mod = engine()
-                val datesObj = JSONObject(mod.call("stats_dates", scriptName).toString())
-                val datesArr = datesObj.optJSONArray("dates") ?: JSONArray()
-                val dates = (0 until datesArr.length()).map { datesArr.getString(it) }
+                // GET /stats/{script_name}/dates
+                val dates = oasApi.getScriptStatisticsDates(scriptName).dates
                 val today = java.time.LocalDate.now().toString()
                 val chosen = when {
                     !targetDate.isNullOrBlank() -> targetDate
@@ -678,23 +822,26 @@ class OasController(private val activity: Activity) {
                     dates.isNotEmpty() -> dates.first()
                     else -> today
                 }
-                val dayData = readStatsDay(mod, chosen, scriptName)
+                val dayData = readStatsDay(chosen, scriptName)
                 // The hour track draws the previous day underneath today's for comparison;
                 // a missing previous day simply hides that track.
                 val previousDate = runCatching {
                     java.time.LocalDate.parse(chosen).minusDays(1).toString()
                 }.getOrNull()
                 val previousDay = previousDate?.let { date ->
-                    runCatching { readStatsDay(mod, date, scriptName) }
+                    runCatching { readStatsDay(date, scriptName) }
                         .getOrNull()
                         ?.takeIf { it.totalRuntimeSeconds > 0.0 || it.tasks.isNotEmpty() }
                 }
                 ui {
+                    if (scriptName != activePreset) { statsLoading = false; return@ui }
                     statsDates = if(chosen in dates) dates else (listOf(chosen) + dates).distinct()
                     statsSelectedDate = chosen
                     statsDay = dayData
                     statsCompareDay = previousDay
                     statsLoading = false
+                    // Today follows the live stream (GET /stats/{script}/stream), like OASX.
+                    if (chosen == today) startStatisticsStream(scriptName, chosen)
                 }
             } catch(problem: Throwable) {
                 ui { statsError = problem.message ?: "统计加载失败"; statsLoading = false }
@@ -702,48 +849,97 @@ class OasController(private val activity: Activity) {
         }
     }
 
-    /** Reads one `/stats` day snapshot; shared by the selected day and its comparison day. */
-    private fun readStatsDay(mod: com.oas.android.engine.ConfigEngineClient, date: String, scriptName: String): StatsDayData {
-        val snap = JSONObject(mod.call("stats_day", date, scriptName).toString())
-        val tasksObj = snap.optJSONObject("tasks") ?: JSONObject()
-        val taskList = mutableListOf<StatsTaskSummary>()
-        val keys = tasksObj.keys()
-        while(keys.hasNext()) {
-            val key = keys.next()
-            val t = tasksObj.getJSONObject(key)
-            val tb = t.optJSONObject("battle")
-            val runsArr = t.optJSONArray("runs") ?: JSONArray()
-            val runs = (0 until runsArr.length()).map { idx ->
-                val r = runsArr.getJSONObject(idx)
-                val rb = r.optJSONObject("battle")
-                StatsTaskRun(
-                    startTime = r.optString("start_time", ""),
-                    endTime = r.optString("end_time", ""),
-                    durationSeconds = r.optDouble("duration_seconds", 0.0),
-                    battleCount = rb?.optInt("count", 0) ?: 0,
-                    battleAvgDurationSeconds = rb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0
-                )
+    // ---- live stats stream: Binder form of GET /stats/{script_name}/stream (today only) ----
+    // Mirrors OASX HomeStatisticsController: first poll (reset=1) yields `snapshot`, later
+    // polls yield `update` (StatsUpdateResponse) merged into statsDay when the log changed.
+    var statsLive by mutableStateOf(false); private set
+    @Volatile private var statsStreamToken = 0
+
+    /** Stops the live stats poll loop (leaving the page, selecting another day, switching preset). */
+    fun stopStatisticsStream() {
+        statsStreamToken++
+        ui { statsLive = false }
+    }
+
+    private fun startStatisticsStream(scriptName: String, dateKey: String) {
+        val token = ++statsStreamToken
+        statsStreamExecutor.submit {
+            var reset = true
+            while (!disposed && token == statsStreamToken) {
+                if (java.time.LocalDate.now().toString() != dateKey) break
+                try {
+                    val poll = oasApi.pollScriptStatisticsStream(scriptName, dateKey, reset = reset)
+                    reset = false
+                    ui {
+                        if (token != statsStreamToken) return@ui
+                        for (event in poll.events) {
+                            when (event.event) {
+                                "snapshot" -> statsDay = toStatsDay(OasStatsDay.fromJson(event.data), scriptName, dateKey)
+                                "update" -> statsDay?.let { current ->
+                                    statsDay = applyStatsUpdate(current, OasStatsUpdate.fromJson(event.data))
+                                }
+                            }
+                        }
+                        statsLive = true
+                        statsError = ""
+                    }
+                } catch (problem: Throwable) {
+                    ui { if (token == statsStreamToken) statsLive = false }
+                    val message = problem.message.orEmpty()
+                    // Non-today dates are rejected with 400 by the desktop route; stop retrying.
+                    if (message.contains("Only today's date")) break
+                    if (!sleepQuietly(3000)) break
+                    continue
+                }
+                if (!sleepQuietly(2000)) break
             }
-            taskList.add(
-                StatsTaskSummary(
-                    taskName = key,
-                    runCount = t.optInt("run_count", 0),
-                    totalDurationSeconds = t.optDouble("total_duration_seconds", 0.0),
-                    battleCount = tb?.optInt("count", 0) ?: 0,
-                    battleAvgDurationSeconds = tb?.optDouble("avg_duration_seconds", 0.0) ?: 0.0,
-                    runs = runs
-                )
-            )
+            ui { if (token == statsStreamToken) statsLive = false }
         }
-        return StatsDayData(
-            scriptName = snap.optString("script_name", scriptName),
-            date = snap.optString("date", date),
-            totalRuntimeSeconds = snap.optDouble("total_runtime_seconds", 0.0),
-            totalTaskRunCount = snap.optInt("total_task_run_count", 0),
-            totalBattleCount = snap.optInt("total_battle_count", 0),
-            tasks = taskList
+    }
+
+    /** Applies one StatsUpdateResponse to the rendered day (OASX ScriptStatisticsDay.applyUpdate). */
+    private fun applyStatsUpdate(current: StatsDayData, update: OasStatsUpdate): StatsDayData {
+        val merged = LinkedHashMap<String, StatsTaskSummary>()
+        for (task in current.tasks) merged[task.taskName] = task
+        for (taskName in update.removedTasks) merged.remove(taskName)
+        for ((taskName, task) in update.changedTasks) merged[taskName] = toTaskSummary(taskName, task)
+        return current.copy(
+            totalRuntimeSeconds = update.totalRuntimeSeconds,
+            totalTaskRunCount = update.totalTaskRunCount,
+            totalBattleCount = update.totalBattleCount,
+            tasks = merged.values.toList()
         )
     }
+
+    private fun toTaskSummary(taskName: String, task: OasTaskStats): StatsTaskSummary = StatsTaskSummary(
+        taskName = taskName,
+        runCount = task.runCount,
+        totalDurationSeconds = task.totalDurationSeconds,
+        battleCount = task.battle?.count ?: 0,
+        battleAvgDurationSeconds = task.battle?.avgDurationSeconds ?: 0.0,
+        runs = task.runs.map { run ->
+            StatsTaskRun(
+                startTime = run.startTime,
+                endTime = run.endTime,
+                durationSeconds = run.durationSeconds,
+                battleCount = run.battle?.count ?: 0,
+                battleAvgDurationSeconds = run.battle?.avgDurationSeconds ?: 0.0
+            )
+        }
+    )
+
+    private fun toStatsDay(snap: OasStatsDay, scriptName: String, date: String): StatsDayData = StatsDayData(
+        scriptName = snap.scriptName.ifBlank { scriptName },
+        date = date,
+        totalRuntimeSeconds = snap.totalRuntimeSeconds,
+        totalTaskRunCount = snap.totalTaskRunCount,
+        totalBattleCount = snap.totalBattleCount,
+        tasks = snap.tasks.map { (key, task) -> toTaskSummary(key, task) }
+    )
+
+    /** Reads one GET /stats/{script_name}?date= snapshot; shared by selected/compare day. */
+    private fun readStatsDay(date: String, scriptName: String): StatsDayData =
+        toStatsDay(oasApi.getScriptStatisticsDay(scriptName, date), scriptName, date)
     fun loadIncome(targetDate: String? = null, days: Int = incomeHistoryDays) {
         if(incomeLoading) return
         incomeLoading = true; incomeError = ""; incomeHistoryDays = days
@@ -822,23 +1018,45 @@ class OasController(private val activity: Activity) {
     fun loadEditor(id: String) {
         val preset = activePreset
         editorPreset = preset
-        editing = id; definition = null; editorError = ""
+        editing = id; argGroups = emptyMap(); editorError = ""
         executor.submit {
             try {
-                val module = engine(); val value = JSONObject(module.call("task_config", id, preset).toString())
-                val translations = JSONObject(module.call("labels").toString())
-                ui { if(editing == id && editorPreset == preset) { definition = value; labels = translations } }
+                // GET /{script}/{task}/args (ConfigModel.script_task)
+                val groups = oasApi.getScriptTask(preset, id)
+                val translations = JSONObject(engine().call("labels").toString())
+                ui {
+                    if(editing == id && editorPreset == preset) {
+                        argGroups = groups; labels = translations; editorRevision++
+                    }
+                }
             } catch(problem: Throwable) { ui { if(editing == id && editorPreset == preset) editorError = problem.message ?: "配置加载失败" } }
         }
     }
-    fun saveEditor(id: String, value: String, run: Boolean, onSaved: () -> Unit) {
+    /**
+     * Saves staged fields one by one (PUT /{script}/{task}/{group}/{arg}/value), the
+     * desktop script_set_arg path. No whole-form overwrite, so the scheduler can
+     * advance `next_run` while the panel is open without being clobbered.
+     */
+    fun saveEditorArgs(id: String, changes: List<OasArgChange>, run: Boolean, onSaved: () -> Unit) {
         if(editorBusy) return
         val preset = editorPreset
         editorBusy = true; editorError = ""
         executor.submit {
             try {
-                engine().call("save_task_config", id, value, preset)
-                ui { editorBusy = false; notify("配置已保存"); refresh(); onSaved(); if(run && !active) start(id, preset) }
+                for (change in changes) {
+                    oasApi.putScriptArg(preset, id, change.group, change.name, change.type, change.value)
+                }
+                val groups = runCatching { oasApi.getScriptTask(preset, id) }.getOrNull()
+                ui {
+                    editorBusy = false
+                    if(groups != null && editing == id && editorPreset == preset) {
+                        argGroups = groups; editorRevision++
+                    }
+                    notify(if(changes.isEmpty()) "已启动任务" else "配置已保存")
+                    refresh()
+                    onSaved()
+                    if(run && !active) start(id, preset)
+                }
             } catch(problem: Throwable) { ui { editorBusy = false; editorError = problem.message ?: "配置校验失败" } }
         }
     }
@@ -870,7 +1088,11 @@ class OasController(private val activity: Activity) {
         // onto every other preset - after the stop.
         session.scheduleSnapshot = ""
         tasks = tasks.map { if(it.running) it.copy(running = false) else it }
+        val running = session.runningPreset
         session.taskActive.set(false)
+        session.runningPreset = ""
+        if(running.isNotBlank()) com.oas.android.script.ScriptRegistry.setState(
+            running, com.oas.android.api.OasScriptState.INACTIVE)
         session.notifyStateChanged()
     }
     fun connect() { session.connect(); sync() }
@@ -1312,8 +1534,10 @@ class OasController(private val activity: Activity) {
         return detectPackage()
     }
     private fun detectPackage(): String = candidates.firstOrNull { isInstalled(it) } ?: "auto"
-    fun dispose() { disposed = true; session.removeListener(listener); com.oas.android.FloatingOverlayController.removeVisibilityListener(overlayListener); executor.shutdownNow() }
+    fun dispose() { disposed = true; historyStreamToken++; statsStreamToken++; session.removeListener(listener); com.oas.android.FloatingOverlayController.removeVisibilityListener(overlayListener); logStreamExecutor.shutdownNow(); statsStreamExecutor.shutdownNow(); executor.shutdownNow() }
     companion object {
+        /** Upper bound for lines kept while the history tab follows the live stream. */
+        const val HISTORY_LIVE_MAX_LINES = 2000
         // Japan client only: the bundled OAS build (fix-jp) accepts "auto" or com.netease.onmyoji.na.
         val candidates = listOf("com.netease.onmyoji.na")
         /** Picker entries: package name to the label used when the app is not installed. */

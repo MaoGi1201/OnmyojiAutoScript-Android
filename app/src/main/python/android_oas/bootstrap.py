@@ -86,7 +86,7 @@ def refresh_schedule():
             except Exception:pass
             return False
     try:
-        _host.publishState(json.dumps(dict(state='running',schedule=data),
+        _host.publishState(json.dumps(dict(schedule=data),
                                       ensure_ascii=False,default=str))
     except Exception:
         return False
@@ -762,6 +762,12 @@ def labels():
         if path.is_file():result.update(json.loads(path.read_text(encoding='utf-8-sig')))
     return json.dumps(result,ensure_ascii=False)
 
+def oas_call(request_json):
+    """Route-identical OAS HTTP contract adapter (see docs/oasx-contract.md)."""
+    from android_oas import oas_router
+    return oas_router.dispatch(request_json)
+
+
 # Scheduler block last served to the editor, per (preset, task). Saving the form sends
 # that block back unchanged; the scheduler may have advanced it in the meantime, so
 # only a block that differs from what was served counts as a user edit.
@@ -837,14 +843,26 @@ def _migrate_rule_line_prefixes():
 _RUNNING_STATE_FILE='runner-state.json'
 
 def _write_runner_state(name='',preset=''):
-    """Cross-process: :script publishes the current task; the UI process reads it."""
+    """Cross-process: :script publishes the current task; the :config process reads it.
+
+    Written atomically (tmp + replace): :config polls this file on every dashboard
+    render and must never observe a half-written JSON.
+    """
     try:
         path=_root/'state'/_RUNNING_STATE_FILE
         path.parent.mkdir(parents=True,exist_ok=True)
-        path.write_text(json.dumps(dict(task=name or '',preset=preset or '',
-            at=time.time()),ensure_ascii=False),encoding='utf-8')
+        tmp=path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(task=name or '',preset=preset or '',
+            at=time.time(),pid=os.getpid()),ensure_ascii=False),encoding='utf-8')
+        tmp.replace(path)
     except Exception:
         pass
+
+def _record_executing(name):
+    """Called by android_host around Script.run(): task start publishes the task
+    name, task end clears it. Without this the state file only saw the empty
+    `_android_executing` at get_next_task() time and the write guard never fired."""
+    _write_runner_state(str(name or ''),_config_name if name else '')
 
 def _read_runner_state():
     try:
@@ -853,28 +871,69 @@ def _read_runner_state():
     except Exception:
         return {}
 
-def _task_is_running(preset,name):
-    if preset!=_config_name:
-        return False
-    if _active and _running_task==name:
-        return True
-    # The scheduler lives in :script now, so the in-process flags above are never
-    # set here. Fall back to the state file the scheduler publishes.
-    state=_read_runner_state()
+def _pid_alive(pid):
+    """True when `pid` is a live process. Uses /proc or os.kill on POSIX (Android)
+    and OpenProcess on Windows so tests never terminate anything with signal 0."""
     try:
-        alive=bool(_host is not None and _host.isRunning())
+        pid=int(pid)
     except Exception:
-        alive=False
-    if not alive:
         return False
-    # The file is refreshed on every scheduler frame. A timestamp that has not moved for
-    # half an hour means :script died before its finally-block could clear the file; without
-    # this check a killed run would block every future edit of that task.
-    try:
-        if time.time()-float(state.get('at') or 0)>1800:
+    if pid<=0:
+        return False
+    if os.name=='nt':
+        try:
+            import ctypes
+            handle=ctypes.windll.kernel32.OpenProcess(0x1000,False,pid)
+            if not handle:
+                return False
+            try:
+                code=ctypes.c_ulong()
+                if not ctypes.windll.kernel32.GetExitCodeProcess(handle,ctypes.byref(code)):
+                    return False
+                return code.value==259  # STILL_ACTIVE
+            finally:
+                ctypes.windll.kernel32.CloseHandle(handle)
+        except Exception:
             return False
+    try:
+        os.kill(pid,0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
     except Exception:
-        pass
+        try:
+            return Path(f'/proc/{pid}').exists()
+        except Exception:
+            return False
+
+def _task_is_running(preset,name):
+    """Cross-process running-task guard.
+
+    :config never calls set_active_config(), so its own _config_name is always
+    'android'; the state file written by :script is the only authority. It is
+    updated by android_host._mark_executing() when Script.run() starts/ends a
+    task, so the task name is present for the whole task (not just at scheduler
+    frame boundaries). Liveness uses the publisher pid: a long task stays valid
+    no matter how long it runs, and a killed :script stops blocking edits
+    immediately instead of waiting for a timestamp TTL.
+    """
+    state=_read_runner_state()
+    if not isinstance(state,dict) or not state:
+        return False
+    pid=state.get('pid')
+    if pid:
+        if not _pid_alive(pid):
+            return False
+    else:
+        # Old state files written before pid was recorded: fall back to the
+        # original 30-minute timestamp window.
+        try:
+            if time.time()-float(state.get('at') or 0)>1800:
+                return False
+        except Exception:
+            return False
     return str(state.get('preset',''))==preset and str(state.get('task',''))==name
 
 
@@ -1046,6 +1105,10 @@ def _save_task_config(name,data,settings):
             if _task_is_running(str(getattr(settings,'config_name',_config_name)),name) \
                     and str(getattr(replacement.scheduler,'enable',None))!=str(getattr(disk_scheduler,'enable',None)):
                 raise RuntimeError('当前任务正在运行中，暂不可修改其启用状态')
+        except RuntimeError:
+            # The broad `pass` below used to swallow this guard, so the editor could
+            # disable a running task even when _task_is_running() worked.
+            raise
         except Exception:
             pass
     if name=='AutoCheckinBigGod' and not replacement.checkin_config.manual_claim:
@@ -1366,7 +1429,7 @@ def start_scheduler(root,host,preset='android'):
                                         _config_name)
                 except Exception:
                     pass
-                host.publishState(json.dumps(dict(state='running',schedule=schedule),
+                host.publishState(json.dumps(dict(schedule=schedule),
                                             ensure_ascii=False,default=str))
             except Exception:pass
     script.state_queue=_StateQueue()

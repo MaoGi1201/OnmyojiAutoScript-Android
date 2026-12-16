@@ -201,7 +201,7 @@ internal fun ConfigCollectionPanel(
     var deletingTarget by remember { mutableStateOf<String?>(null) }
 
     fun isPresetRunning(preset: PresetItem): Boolean =
-        preset.running || (controller.active && preset.name == controller.activePreset)
+        preset.running || (controller.active && preset.name == controller.runningPreset)
 
     fun presetState(preset: PresetItem): ScriptStateFilter = when {
         isPresetRunning(preset) -> ScriptStateFilter.RUNNING
@@ -945,8 +945,6 @@ private fun LogCenterPanel(controller: OasController) {
     // [连接] diagnostics that DeviceSession emits along the whole connect path.
     var connOnly by rememberSaveable { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
-    // Set when the user taps delete on a history day; the dialog asks before the file goes.
-    var confirmDeleteDay by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
@@ -961,10 +959,14 @@ private fun LogCenterPanel(controller: OasController) {
         }
     }
     LaunchedEffect(logTab) {
-        // Tab 1 reads the daily log file on disk (OASX: GET /logs/{script_name}), tab 2 the
-        // error records. Both only load when opened, never in the background.
-        if(logTab == 1) controller.openHistory()
+        // Tab 1 reads the log cursor window (OASX: GET /logs/{script_name}) and then follows
+        // the live append stream (Binder form of /logs/{script}/stream); tab 2 the error
+        // records (GET /logs/errors). Both only load when opened.
+        if(logTab == 1) controller.openHistory() else controller.stopHistoryStream()
         if(logTab == 2) controller.refreshErrorLogs()
+    }
+    DisposableEffect(Unit) {
+        onDispose { controller.stopHistoryStream() }
     }
 
     val selectedError = controller.selectedError
@@ -1027,17 +1029,10 @@ private fun LogCenterPanel(controller: OasController) {
                     }
                 )
             }
-            // Info tab has no delete button: the toolbar is already tight and the live log
-            // is a rolling buffer that clears itself. History owns a file, so delete lives there.
+            // Info tab has no delete button (rolling buffer); History follows OASX
+            // (read-only cursor window); only error records can be deleted.
             when(logTab) {
-                0 -> Unit
-                1 -> LogIconButton(
-                    iconRes = R.drawable.ic_oasx_delete,
-                    tooltip = "删除该日日志",
-                    active = false,
-                    enabled = controller.historyDay.isNotBlank(),
-                    onClick = { confirmDeleteDay = controller.historyDay }
-                )
+                0, 1 -> Unit
                 else -> LogIconButton(
                     iconRes = R.drawable.ic_oasx_delete,
                     tooltip = if(selectedError != null) "删除这条报错记录" else "删除全部报错记录",
@@ -1096,100 +1091,85 @@ private fun LogCenterPanel(controller: OasController) {
         ErrorImagePreviewDialog(path = path, onDismiss = { previewImagePath = null })
     }
 
-    confirmDeleteDay?.let { day ->
-        AlertDialog(
-            onDismissRequest = { confirmDeleteDay = null },
-            title = { Text("删除历史日志") },
-            text = { Text("确定删除 $day 的日志文件？删除后无法恢复。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDeleteDay = null; controller.deleteHistoryLog() }) {
-                    Text("删除")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteDay = null }) { Text("取消") }
-            }
-        )
-    }
 }
 
 /**
- * History tab: the daily log file on disk, one day at a time.
- *
- * OASX renders the same data from GET /logs/{script_name}. Android wrote the file but had
- * no reader, so anything older than the in-memory ring was unreachable after a restart.
+ * History tab: GET /logs/{script_name} cursor window plus the live append stream
+ * (Binder form of GET /logs/{script}/stream, docs/oasx-contract.md §4.2).
+ * Opening loads the newest tail; "加载更早的日志" follows `older_cursor` backwards while
+ * the poll loop keeps appending ready/append/rotate events like the desktop SSE.
  */
 @Composable
 private fun HistoryLogPanel(controller: OasController, wrapLines: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val atBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            info.visibleItemsInfo.isEmpty() || info.visibleItemsInfo.last().index >= info.totalItemsCount - 1
+        }
+    }
+    val followBottom = atBottom
+    LaunchedEffect(controller.historyLines.size) {
+        if(controller.historyLines.isNotEmpty() && followBottom) {
+            val offset = if(controller.historyHasOlder) 1 else 0
+            listState.scrollToItem(controller.historyLines.lastIndex + offset)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box {
-                Surface(
-                    onClick = { expanded = true },
-                    shape = RoundedCornerShape(999.dp),
-                    color = oasxSurface2(),
-                    border = BorderStroke(1.dp, oasxBorder())
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            controller.historyDay.ifBlank { "选择日期" },
-                            fontSize = 12.sp,
-                            color = oasxText2()
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            null,
-                            modifier = Modifier.size(16.dp),
-                            tint = oasxText3()
-                        )
-                    }
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    controller.logDates.forEach { day ->
-                        DropdownMenuItem(
-                            text = { Text(day, fontSize = 12.sp) },
-                            onClick = { expanded = false; controller.selectHistoryDay(day) }
-                        )
-                    }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        controller.historyLoading -> "正在读取日志…"
+                        controller.historyStreaming -> "日志窗口 · 实时追加"
+                        else -> "日志窗口"
+                    },
+                    fontSize = 12.sp,
+                    color = oasxText2()
+                )
+                if(controller.historyStreamError.isNotBlank()) {
+                    Text(
+                        controller.historyStreamError,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            Spacer(Modifier.weight(1f))
             Text(
-                "${controller.historyLines.size} / ${controller.historyTotal}",
+                "${controller.historyLines.size} 行",
                 fontSize = 11.sp,
                 color = oasxText3()
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
             when {
-                controller.historyDay.isBlank() ->
+                controller.historyLines.isEmpty() && controller.historyLoading ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("没有历史日志文件", style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LoadingPanel("正在读取日志…")
                     }
                 controller.historyLines.isEmpty() ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("该日期没有日志", style = MaterialTheme.typography.bodyMedium,
+                        Text("暂无日志文件", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 else -> SelectionContainer {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         // Older windows load upwards, so the button sits at the top.
-                        if(controller.historyLines.size < controller.historyTotal) {
+                        if(controller.historyHasOlder) {
                             item {
                                 TextButton(
                                     onClick = { controller.loadMoreHistory() },
+                                    enabled = !controller.historyLoading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("加载更早的日志", fontSize = 12.sp) }
                             }

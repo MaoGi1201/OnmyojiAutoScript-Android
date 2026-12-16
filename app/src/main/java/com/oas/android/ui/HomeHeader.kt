@@ -54,7 +54,7 @@ import com.oas.android.R
 
 /** OASX ScriptState mapping: running = green, warning = yellow, idle = grey. */
 internal fun presetRunning(controller: OasController, preset: PresetItem): Boolean =
-    preset.running || (controller.active && preset.name == controller.activePreset)
+    preset.running || (controller.active && preset.name == controller.runningPreset)
 
 /**
  * 只有「配置在跑、但设备桥已断开」才算异常。未连接 Shizuku 的待跑配置属于常态，

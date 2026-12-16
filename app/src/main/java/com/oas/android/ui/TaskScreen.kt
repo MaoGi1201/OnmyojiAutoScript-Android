@@ -204,7 +204,9 @@ private fun TaskStatusRow(
         ) {
             // 15dp glyph padded to a 25dp hit area — the icon alone is too small to tap.
             Box(
-                Modifier.size(25.dp).clickable(enabled = !locked, onClick = onToggleEnabled),
+                // Always clickable: mutateSchedule() explains why a running/pending/bulk
+                // task cannot be toggled instead of the tap looking dead (OASX parity).
+                Modifier.size(25.dp).clickable(onClick = onToggleEnabled),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -233,7 +235,7 @@ private fun TaskStatusRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if(locked) {
+                if(task.running) {
                     Surface(
                         shape = RoundedCornerShape(5.dp),
                         color = oasxStateGreen().copy(alpha = 0.12f),

@@ -144,6 +144,13 @@ def install(script_module, host):
                     script._android_executing = str(name or '')
                 except Exception:
                     pass
+                # Keep the cross-process runner-state file in sync with the task that
+                # actually runs (not the empty value at get_next_task() time).
+                try:
+                    from android_oas import bootstrap as _bootstrap
+                    _bootstrap._record_executing(name)
+                except Exception:
+                    pass
 
             def run(self, command, *args, **kwargs):
                 try:

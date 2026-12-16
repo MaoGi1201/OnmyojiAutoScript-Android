@@ -48,6 +48,7 @@ public final class MonitorService extends Service {
         String action = intent == null ? "" : intent.getAction();
         if ("stop".equals(action)) {
             running.set(false);
+            markInactive(null);
             // Stopping the scheduler is now a process kill, not a GIL-cooperative
             // signal. This is the desktop ScriptProcess.terminate() semantic.
             if (scriptProcess != null) scriptProcess.stop();
@@ -72,6 +73,14 @@ public final class MonitorService extends Service {
         String preset = requestedPreset != null ? requestedPreset
             : getSharedPreferences("MainActivity", 0).getString("activePreset", "android");
         session.runningPreset = preset;
+        if ("engine".equals(action) || "engine-schedule".equals(action)) {
+            // Desktop ScriptProcess.start(): set state RUNNING and broadcast {state:1}
+            // before the child process starts publishing schedule frames.
+            session.scheduleSnapshot = "";
+            com.oas.android.script.ScriptRegistry.INSTANCE.clearSchedule(preset);
+            com.oas.android.script.ScriptRegistry.INSTANCE.setState(preset,
+                com.oas.android.api.OasScriptState.RUNNING);
+        }
         worker.submit(() -> execute(action, packageName, engineTask, preset));
         return START_NOT_STICKY;
     }
@@ -250,13 +259,12 @@ public final class MonitorService extends Service {
                                 lastState[0] = json;
                                 try {
                                     org.json.JSONObject frame = new org.json.JSONObject(json);
-                                    // ScriptSession.update(text) sets message=text and then pushes a
-                                    // frame, while PythonHost.log() calls that same update(). So the
-                                    // frame's "message" is always a copy of the line already sent via
-                                    // onLog. Writing it here made every log line appear twice.
+                                    // Contract frames (docs/oasx-contract.md §4.6): {schedule}
+                                    // and one-shot {result}; log lines arrive through onLog.
                                     org.json.JSONObject schedule = frame.optJSONObject("schedule");
                                     if (schedule != null) {
                                         session.scheduleSnapshot = schedule.toString();
+                                        com.oas.android.script.ScriptRegistry.INSTANCE.publishSchedule(preset, schedule);
                                         // Only changes are logged: enough to see whether the
                                         // scheduler retires a running task and when.
                                         if (!session.scheduleSnapshot.equals(lastScheduleLogged)) {
@@ -278,6 +286,8 @@ public final class MonitorService extends Service {
                                 if (line != null) session.update(line);
                             }
                             @Override public void onError(String message, String traceback) {
+                                com.oas.android.script.ScriptRegistry.INSTANCE.setState(preset,
+                                    com.oas.android.api.OasScriptState.WARNING);
                                 session.update("脚本进程错误：" + message);
                                 android.util.Log.e("OAS_SCRIPT", message + "\n" + traceback);
                             }
@@ -325,6 +335,10 @@ public final class MonitorService extends Service {
         } finally {
             watchdogHandler.removeCallbacks(stuckProbe);
             running.set(false);
+            if ("engine".equals(action) || "engine-schedule".equals(action)) {
+                com.oas.android.script.ScriptRegistry.INSTANCE.setState(preset,
+                    com.oas.android.api.OasScriptState.INACTIVE);
+            }
             session.taskActive.set(false); session.runningPreset = "";
             session.notifyStateChanged();
             if ("engine".equals(action) || "engine-schedule".equals(action)) {
@@ -349,6 +363,21 @@ public final class MonitorService extends Service {
             }
             stopSelf();
         }
+    }
+    /** Broadcast {state:0} for the given preset (or whichever preset is RUNNING). */
+    private void markInactive(String preset) {
+        try {
+            if (preset != null && !preset.isEmpty()) {
+                com.oas.android.script.ScriptRegistry.INSTANCE.setState(preset,
+                    com.oas.android.api.OasScriptState.INACTIVE);
+            } else {
+                String current = com.oas.android.script.ScriptRegistry.INSTANCE.runningPreset();
+                if (current != null) {
+                    com.oas.android.script.ScriptRegistry.INSTANCE.setState(current,
+                        com.oas.android.api.OasScriptState.INACTIVE);
+                }
+            }
+        } catch (Throwable ignored) { }
     }
     private String recognize(ScreenRecognizer recognizer) throws Exception {
         Bitmap frame = session.screenshot();
@@ -383,6 +412,7 @@ public final class MonitorService extends Service {
         com.oas.android.script.SchedulerBridge.detach(scriptProcess);
         scriptDone.countDown();
         worker.shutdownNow();
+        markInactive(null);
         session.taskActive.set(false); session.runningPreset = "";
         session.notifyStateChanged();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
