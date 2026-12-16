@@ -22,6 +22,7 @@ import base64
 import copy
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -570,6 +571,31 @@ def _logs_error_image(error_id: str, image_name: str) -> str:
         raise _log_error(error) from error
 
 
+def _logs_error_delete(error_id: str | None) -> dict:
+    """DELETE /logs/errors/{error_id} and DELETE /logs/errors (Android extension).
+
+    Desktop OAS only exposes list/detail/image; Android keeps its delete button and
+    routes the cleanup through the same envelope so it shares id validation and error
+    shapes with the other error-log routes. Returns the remaining list (ErrorLogList).
+    """
+    service, ls = _log_service()
+    try:
+        if error_id is None:
+            root = Path(ls.ERROR_LOG_ROOT)
+            if root.is_dir():
+                for child in root.iterdir():
+                    if child.is_dir():
+                        shutil.rmtree(child, ignore_errors=True)
+                    else:
+                        child.unlink(missing_ok=True)
+        else:
+            info = service._get_error_info(unquote(error_id))
+            shutil.rmtree(info.path, ignore_errors=True)
+        return service.list_error_logs()
+    except ls.LogServiceError as error:
+        raise _log_error(error) from error
+
+
 def _logs_stream_poll(script_name: str, query: Any) -> dict:
     """Binder form of one SSE tick of GET /logs/{script_name}/stream.
 
@@ -684,6 +710,45 @@ def _stats_stream_poll(script_name: str, query: Any) -> dict:
     return {'events': [{'event': 'update', 'data': payload}]}
 
 
+# --------------------------------------------------------------------- android extension routes
+# Not part of the desktop OAS/OASX contract (see docs/oasx-contract.md §6): the
+# income (resource tracking) panel only exists on Android, so its routes live under
+# /android/income/* and reuse the local bootstrap implementation.
+def _income_dates(script_name: str) -> dict:
+    return json.loads(_bootstrap().income_dates(unquote(script_name)))
+
+
+def _income_day(script_name: str, query: Any) -> dict:
+    date_text = _q(query, 'date')
+    if date_text:
+        try:
+            datetime.strptime(str(date_text), '%Y-%m-%d')
+        except ValueError as error:
+            raise OasHttpError(422, 'Invalid date format, expected YYYY-MM-DD') from error
+    return json.loads(_bootstrap().income_day(str(date_text) if date_text else None,
+                                              unquote(script_name)))
+
+
+def _income_history(script_name: str, query: Any) -> dict:
+    days = _int_query(query, 'days', 30, ge=1, le=3650)
+    return json.loads(_bootstrap().income_history(days, unquote(script_name)))
+
+
+def _income_delete(script_name: str, query: Any) -> dict:
+    date_text = _q(query, 'date')
+    if date_text:
+        for part in str(date_text).split(','):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                datetime.strptime(part, '%Y-%m-%d')
+            except ValueError as error:
+                raise OasHttpError(422, 'Invalid date format, expected YYYY-MM-DD') from error
+    return json.loads(_bootstrap().income_delete(str(date_text) if date_text else None,
+                                                 unquote(script_name)))
+
+
 # --------------------------------------------------------------------- dispatch
 _SCRIPT_START_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<action>start|stop)$')
 _ARGS_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<task>[^/]+)/args$')
@@ -696,6 +761,10 @@ _LOGS_WINDOW_RE = re.compile(r'^/logs/(?P<script>[^/]+)$')
 _STATS_STREAM_RE = re.compile(r'^/stats/(?P<script>[^/]+)/stream$')
 _STATS_DATES_RE = re.compile(r'^/stats/(?P<script>[^/]+)/dates$')
 _STATS_DAY_RE = re.compile(r'^/stats/(?P<script>[^/]+)$')
+_ANDROID_INCOME_DATES_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/dates$')
+_ANDROID_INCOME_DAY_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/day$')
+_ANDROID_INCOME_HISTORY_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/history$')
+_ANDROID_INCOME_DAYS_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/days$')
 
 
 def _dispatch(method: str, path: str, query: Any, body: Any):
@@ -737,12 +806,16 @@ def _dispatch(method: str, path: str, query: Any, body: Any):
     # ---- logs (specific before generic)
     if method == 'GET' and path == '/logs/errors':
         return 200, _logs_errors(query)
+    if method == 'DELETE' and path == '/logs/errors':
+        return 200, _logs_error_delete(None)
     matched = _LOGS_ERROR_IMAGE_RE.match(path)
     if method == 'GET' and matched:
         return 200, _logs_error_image(matched.group('error_id'), matched.group('image'))
     matched = _LOGS_ERROR_DETAIL_RE.match(path)
     if method == 'GET' and matched:
         return 200, _logs_error_detail(matched.group('error_id'), query)
+    if method == 'DELETE' and matched:
+        return 200, _logs_error_delete(matched.group('error_id'))
     matched = _LOGS_STREAM_RE.match(path)
     if method == 'GET' and matched:
         return 200, _logs_stream_poll(matched.group('script'), query)
@@ -760,6 +833,20 @@ def _dispatch(method: str, path: str, query: Any, body: Any):
     matched = _STATS_DAY_RE.match(path)
     if method == 'GET' and matched:
         return 200, _stats_day(matched.group('script'), query)
+
+    # ---- android extension: income panel
+    matched = _ANDROID_INCOME_DATES_RE.match(path)
+    if method == 'GET' and matched:
+        return 200, _income_dates(matched.group('script'))
+    matched = _ANDROID_INCOME_DAY_RE.match(path)
+    if method == 'GET' and matched:
+        return 200, _income_day(matched.group('script'), query)
+    matched = _ANDROID_INCOME_HISTORY_RE.match(path)
+    if method == 'GET' and matched:
+        return 200, _income_history(matched.group('script'), query)
+    matched = _ANDROID_INCOME_DAYS_RE.match(path)
+    if method == 'DELETE' and matched:
+        return 200, _income_delete(matched.group('script'), query)
 
     # ---- dynamic script routes
     matched = _ARGS_RE.match(path)

@@ -294,6 +294,72 @@ def main() -> int:
         fail(engine, 'GET', '/logs/errors/missing', 404)
         passed.append('GET /logs/errors*')
 
+        # ---- error log delete (Android extension routes; desktop has no delete route)
+        err_dir2 = root / 'log' / 'error' / f'android_{int(time.time() * 1000) + 1}'
+        err_dir2.mkdir(parents=True)
+        (err_dir2 / 'log.txt').write_text('boom2\n', encoding='utf-8')
+        remaining = ok(engine, 'DELETE', f'/logs/errors/{err_dir2.name}')
+        assert all(item['id'] != err_dir2.name for item in remaining['items']), remaining
+        assert not err_dir2.exists()
+        fail(engine, 'DELETE', '/logs/errors/missing', 404)
+        cleared = ok(engine, 'DELETE', '/logs/errors')
+        assert cleared['items'] == [], cleared
+        assert not err_dir.exists()
+        passed.append('DELETE /logs/errors* (android extension)')
+
+        # ---- android income routes (/android/income/*), backed by module.log_income
+        # The bundled runtime pack does not ship module/log_income.py, so stub it here
+        # to exercise the route contract (validation, shapes, delete round-trip).
+        import datetime as _dt
+        import types
+        module_pkg = __import__('module')
+        fake_income = types.ModuleType('module.log_income')
+        fake_income.INCOME_LOG_DIR = root / 'log'
+        fake_income.INCOME_STORE_DIR = root / 'log' / 'income'
+        stored = {'2026-12-16': {'gold': 100, 'jade': 5}, '2026-12-17': {'gold': 120}}
+        fake_income.income_dates = lambda name: sorted(_dt.date.fromisoformat(d) for d in stored)
+
+        def _income_report(name, day):
+            key = day.isoformat()
+            if key not in stored:
+                return None
+            return {'script_name': name, 'date': key, 'collected_at': f'{key}T12:00:00',
+                    'baseline_date': '2026-12-15',
+                    'items': [{'name': k, 'value': v, 'delta': v} for k, v in stored[key].items()]}
+
+        fake_income.build_income_report = _income_report
+        fake_income.income_history = lambda name, days: {
+            'script_name': name, 'days': days, 'start': '2026-12-16', 'end': '2026-12-17',
+            'records': [{'date': d, 'values': stored[d]} for d in sorted(stored)][-days:]}
+
+        def _income_delete(name, days):
+            removed = []
+            for day in days:
+                key = day.isoformat()
+                if key in stored:
+                    stored.pop(key)
+                    removed.append(key)
+            return removed
+
+        fake_income.delete_income_days = _income_delete
+        sys.modules['module.log_income'] = fake_income
+        setattr(module_pkg, 'log_income', fake_income)
+
+        income_dates = ok(engine, 'GET', '/android/income/android/dates')
+        assert income_dates['script_name'] == 'android'
+        assert income_dates['dates'] == ['2026-12-16', '2026-12-17'], income_dates
+        income_day = ok(engine, 'GET', '/android/income/android/day', query={'date': '2026-12-16'})
+        assert income_day['date'] == '2026-12-16' and income_day['items'][0]['name'] == 'gold', income_day
+        fail(engine, 'GET', '/android/income/android/day', 422, query={'date': '2026/12/16'})
+        income_history = ok(engine, 'GET', '/android/income/android/history', query={'days': '7'})
+        assert income_history['days'] == 7 and len(income_history['records']) == 2, income_history
+        fail(engine, 'GET', '/android/income/android/history', 422, query={'days': '0'})
+        income_deleted = ok(engine, 'DELETE', '/android/income/android/days', query={'date': '2026-12-16'})
+        assert income_deleted['deleted'] == ['2026-12-16'], income_deleted
+        assert income_deleted['dates'] == ['2026-12-17'], income_deleted
+        fail(engine, 'DELETE', '/android/income/android/days', 422, query={'date': 'bad'})
+        passed.append('android income routes (/android/income/*)')
+
         # ---- stats routes
         dates = ok(engine, 'GET', '/stats/android/dates')
         assert dates['script_name'] == 'android' and today in dates['dates'], dates

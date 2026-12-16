@@ -586,6 +586,7 @@ def _has_scheduler_field(key):
         return False
 
 def catalog(settings=None):
+    """Internal task-metadata helper (not an RPC route; task_catalog builds on it)."""
     # `settings` kept for callers that still pass it; the mapping needs no instance.
     names=json.loads((_root/'runtime-manifest.json').read_text())['tasks']
     translations=json.loads(labels())
@@ -815,50 +816,6 @@ def schedule_view(preset=None):
         settings.task=None
         settings.update_scheduler()
         return json.dumps(settings.get_schedule_data(),ensure_ascii=False,default=str)
-
-def list_error_logs(limit=30):
-    err_root=_root/'log'/'error'
-    if not err_root.is_dir():return '[]'
-    items=[]
-    for folder in sorted([p for p in err_root.iterdir() if p.is_dir()],key=lambda p:p.name,reverse=True)[:int(limit)]:
-        meta_file=folder/'meta.json'
-        if meta_file.is_file():
-            try:
-                items.append(json.loads(meta_file.read_text(encoding='utf-8')))
-                continue
-            except Exception:pass
-        pngs=sorted(folder.glob('*.png'))
-        items.append(dict(id=folder.name,timestampMs=int(folder.name) if folder.name.isdigit() else 0,
-            timeText=folder.name,config=_config_name,task='',taskLabel='异常记录',summary='查看详情',imageCount=len(pngs)))
-    return json.dumps(items,ensure_ascii=False)
-
-def _error_log_dir(error_id):
-    """Resolve an error-log folder id.
-
-    save_error_log() names folders `<preset>_<epochMs>` on Android (e.g.
-    oas2_1796993643943) and the desktop names them bare milliseconds, so both
-    shapes have to be accepted. The old isdigit() gate rejected every Android
-    id, which is why tapping an error record answered "无效的错误记录编号".
-    """
-    import re
-    clean=str(error_id or '').strip()
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',clean) or '..' in clean:
-        raise ValueError('无效的错误记录编号')
-    folder=_root/'log'/'error'/clean
-    if not folder.is_dir():raise ValueError('错误记录不存在')
-    return clean,folder
-
-def delete_error_log(error_id=None):
-    import shutil
-    err_root=_root/'log'/'error'
-    if not err_root.is_dir():return '[]'
-    if error_id is None or not str(error_id).strip():
-        shutil.rmtree(err_root,ignore_errors=True)
-    else:
-        # Same id rule as _error_log_dir: <preset>_<epochMs> or bare milliseconds.
-        clean,folder=_error_log_dir(error_id)
-        shutil.rmtree(folder,ignore_errors=True)
-    return list_error_logs()
 
 def _stats_service():
     from module.server import log_stats

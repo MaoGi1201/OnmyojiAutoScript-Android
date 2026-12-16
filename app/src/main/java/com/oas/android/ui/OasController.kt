@@ -808,10 +808,9 @@ class OasController(private val activity: Activity) {
     fun deleteErrorLog(id: String? = null) {
         executor.submit {
             try {
-                // OAS has no delete route for error logs yet; keep the local cleanup RPC
-                // and re-read the list through the contract afterwards.
-                engine().call("delete_error_log", id)
-                val list = oasApi.getScriptErrorLogs(limit = 100)
+                // DELETE /logs/errors/{id} (Android extension route; returns the
+                // remaining ErrorLogListResponse, so no second list request is needed).
+                val list = oasApi.deleteScriptErrorLog(id)
                 val items = list.items.map { toErrorLogItem(it) }
                 ui {
                     errorLogs = items
@@ -961,8 +960,8 @@ class OasController(private val activity: Activity) {
         val scriptName = activePreset
         executor.submit {
             try {
-                val mod = engine()
-                val datesObj = JSONObject(mod.call("income_dates", scriptName).toString())
+                // GET /android/income/{script}/dates|day|history (Android extension routes)
+                val datesObj = oasApi.getIncomeDates(scriptName)
                 val datesArr = datesObj.optJSONArray("dates") ?: JSONArray()
                 val dates = (0 until datesArr.length()).map { datesArr.getString(it) }
                 val chosen = when {
@@ -972,7 +971,7 @@ class OasController(private val activity: Activity) {
                     else -> ""
                 }
                 val dayData = if(chosen.isNotBlank()) {
-                    val obj = JSONObject(mod.call("income_day", chosen, scriptName).toString())
+                    val obj = oasApi.getIncomeDay(scriptName, chosen)
                     val arr = obj.optJSONArray("items") ?: JSONArray()
                     val items = (0 until arr.length()).map { i ->
                         val item = arr.getJSONObject(i)
@@ -987,7 +986,7 @@ class OasController(private val activity: Activity) {
                         items = items
                     )
                 } else null
-                val histObj = JSONObject(mod.call("income_history", days, scriptName).toString())
+                val histObj = oasApi.getIncomeHistory(scriptName, days)
                 val recArr = histObj.optJSONArray("records") ?: JSONArray()
                 val recs = (0 until recArr.length()).map { i ->
                     val r = recArr.getJSONObject(i)
@@ -1022,7 +1021,7 @@ class OasController(private val activity: Activity) {
         val scriptName = activePreset
         executor.submit {
             try {
-                val res = JSONObject(engine().call("income_delete", targetDate, scriptName).toString())
+                val res = oasApi.deleteIncomeDays(scriptName, targetDate)
                 val count = res.optJSONArray("deleted")?.length() ?: 0
                 ui { incomeLoading = false; incomeSelectedDate = ""; notify("已删除 $count 条收益记录"); loadIncome(null, incomeHistoryDays) }
             } catch(problem: Throwable) {

@@ -297,13 +297,13 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `save_task_config(name,data,preset)` | `PUT /{script}/{task}/{group}/{arg}/value` | 改为按字段保存；删除 `_served_scheduler` 与整表单覆盖逻辑 |
 | `set_task_enabled` / `quick_run_task` / `quick_wait_task` / `set_task_next_run` | `PUT /{script}/{task}/{group}/{arg}/value`（scheduler 组）+ `PUT /{script}/{task}/sync_next_run` | 统一走 `script_set_arg` / `task_delay` + 广播；`bulk_quick_schedule` 在前端按 OASX 控制器逻辑逐任务调用 |
 | `schedule_view(preset)` | WS `get_schedule` / `{schedule}` 帧 | 合并进状态通道；空闲时也返回同一结构 |
-| `catalog(settings)` / `labels()` | `/script_menu` + 文案 | `catalog` 改为 `/script_menu` 的派生视图；`labels` 保留为安卓本地资源接口（非契约） |
+| `catalog(settings)` / `labels()` | `/script_menu` + 文案 | `catalog` 已降为 `bootstrap.py` 内部 helper（仅 `task_catalog` 复用，不再是 RPC）；`labels` 保留为安卓本地资源接口（非契约） |
 | `import_task_json` / `export_task_json` | `/config/task/import`、`/config/task/export`、`/config/task/copy-json` | 对齐返回结构与错误 `detail`；补 `copy-json` |
 | `log_dates` / `read_log` / `delete_log` | `GET /logs/{script_name}`、`/logs/{script_name}/stream` | 按 `LogWindowResponse` cursor 模型重写；删除日志文件能力保留为安卓扩展（🧩） |
-| `list_error_logs` / `get_error_log` / `delete_error_log` | `/logs/errors`、`/logs/errors/{id}`、`/logs/errors/{id}/images/{name}` | 对齐 `ErrorLog*` 模型；补图片读取接口 |
+| `list_error_logs` / `get_error_log` / `delete_error_log` | `/logs/errors`、`/logs/errors/{id}`、`/logs/errors/{id}/images/{name}` | 对齐 `ErrorLog*` 模型；补图片读取接口；删除改为 `DELETE /logs/errors/{id}`（单条）/ `DELETE /logs/errors`（清空）🧩 安卓扩展路由（桌面无删除路由） |
 | `stats_dates` / `stats_day` | `/stats/{script}/dates`、`/stats/{script}?date=`、`/stats/{script}/stream` | 对齐 `StatsResponse` 字段；补 SSE 等价增量推送 |
-| `income_dates/day/history/delete` | 无（OAS/OASX 均无此路由） | 🧩 安卓自研扩展：保留但独立命名空间（如 `android/income/*`），不参与契约验收 |
-| `labels` / `initialize` / `start_scheduler` / `refresh_schedule` | 进程内部接口 | 不属于 HTTP 契约；`refresh_schedule` 对应 `sync_next_run` 的广播部分，随状态通道改造 |
+| `income_dates/day/history/delete` | 无（OAS/OASX 均无此路由） | 🧩 安卓自研扩展：已迁到统一信封 `GET /android/income/{script}/dates|day|history`、`DELETE /android/income/{script}/days`（`contract_test` 覆盖）；注意运行时包未含 `module/log_income.py` 且 `IncomePanel` 尚无导航入口（见 Step 9） |
+| `labels` / `initialize` / `start_scheduler` / `refresh_schedule` | 进程内部接口 | 不属于 HTTP 契约；`refresh_schedule` 对应 `sync_next_run` 的广播部分，已随状态通道改造；`labels` 保持本地 RPC（前端静态文案资源） |
 
 ---
 
@@ -503,3 +503,25 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
     - 全部预设页显示 CDB / CDB-HJ；「新增脚本预设」→ `oas1`（默认模板）创建并自动切换，「全部 3」，总览「下一个 00:00 重启」「共 58 项 · 已启用 1」，无错误日志。
     - 脚本列表页显示 CDB（结界蹭卡 04:56）/ CDB-HJ（探索）/ oas1（重启，高亮）；oas1 三点菜单（进入工作台/重命名/导出配置/删除/设备与游戏/游戏设置/脚本与调度）→「删除」→ 确认弹窗「确定要删除预设 "oas1" 吗？」→ 成功，toast「已删除预设：oas1」，列表恢复 CDB / CDB-HJ 且 CDB 自动选中；崩溃缓冲区无新增记录（仅 22:50 旧包记录）。
 - **仍待完成**：`delete_error_log` / `income_*` / `labels` / `catalog` 仍为本地 RPC（桌面无对应删除路由，是否继续对齐可另议）。`docs/独立进程架构设计.md` 中 `EngineActivity` 与 `_served_scheduler` 的过时描述已同步更新。
+
+### Step 9（遗留 RPC 定案：错误日志删除与收益面板纳入信封）— 2026-12-17
+
+按定案处理 Step 8 遗留：1 选 b（收益保留功能、迁到 `/android/income/*` 并补测试）、2 选 b（补 `DELETE /logs/errors*` 扩展路由）、3 保持（`labels` 本地资源接口）、4 留作内部 helper（`catalog`）。
+
+- **错误日志删除走契约信封**（🧩 安卓扩展路由，桌面 OAS/OASX 只有 list/detail/image）
+  - `oas_router.py`：新增 `_logs_error_delete(error_id | None)`；`DELETE /logs/errors/{error_id}` 复用 `log_service._get_error_info` 校验 id（非法 400 `LOG_ERROR_ID_INVALID`、不存在 404 `LOG_ERROR_NOT_FOUND`），删除后返回剩余 `ErrorLogListResponse`；`DELETE /logs/errors` 清空全部错误目录后返回列表。
+  - `bootstrap.py`：删除已无调用的 `delete_error_log` / `_error_log_dir` / `list_error_logs`。
+  - `OasApi.kt`：新增 `deleteScriptErrorLog(errorId?)`（`DELETE /logs/errors/{id}` 或 `DELETE /logs/errors`）。
+  - `OasController.deleteErrorLog` 改调 `oasApi.deleteScriptErrorLog(id)`，直接用返回列表刷新（省掉一次 `GET /logs/errors`）。
+- **收益面板纳入统一信封**（🧩 安卓自研扩展，OAS/OASX 均无此功能）
+  - `oas_router.py`：新增 `/android/income/{script}/dates`（GET）、`/day?date=YYYY-MM-DD`（GET，日期非法 422）、`/history?days=1..3650`（GET，`_int_query` 422）、`/days?date=`（DELETE，支持逗号分隔/空=全部，日期非法 422）；内部仍调 `bootstrap.income_*`。
+  - `OasApi.kt`：新增 `getIncomeDates` / `getIncomeDay` / `getIncomeHistory` / `deleteIncomeDays`（返回 `JSONObject`，Android 扩展）。
+  - `OasController.loadIncome` / `deleteIncome` 改走 `oasApi.*`，不再 `engine().call("income_*")`。
+- **`labels` 保持本地 RPC**（前端静态文案资源，非契约）；**`catalog` 标注为内部 helper**（仅 `task_catalog` 复用，不再作为 RPC）。
+- **验证**
+  - `tools/contract_test.py` → **27 组通过**（新增 `DELETE /logs/errors* (android extension)`：单条删除后返回列表不含该条且目录消失、`missing` 404、清空后列表为空；新增 `android income routes (/android/income/*)`：以桩 `module.log_income` 验证 dates/day/history/delete 往返及 422）。
+  - `tools/golden_diff.py` → `GOLDEN DIFF PASSED: 19 cases match desktop OAS fixtures`（既有 19 例不受扩展路由影响）。
+  - `:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装 `app-release.apk` 启动正常、崩溃缓冲区无新增记录。
+- **发现的两个既有缺口（非本次改动引入，待决定）**
+  - 运行时包 `app/src/main/assets/runtime/oas-runtime.zip`（及 `dist/update/oas-runtime.zip`）**不含 `module/log_income.py`**，因此真机上 `income_*` 一直抛 `ImportError`（旧本地 RPC 与新路由同）；`contract_test` 以桩模块覆盖路由契约。
+  - `IncomePanel`（`IncomeScreen.kt`）**没有任何导航入口**被引用，收益页面目前不可达；OASX 也无收益面板。
