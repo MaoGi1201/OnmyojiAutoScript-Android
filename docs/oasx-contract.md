@@ -10,7 +10,7 @@
 
 | 角色 | 位置 | 基准版本 | 说明 |
 |---|---|---|---|
-| 后端（OAS） | `D:/PythonProgram/OnmyojiAutoScript` | `845c8fe7`（2026-12-12） | 与 `app/src/main/assets/runtime/manifest.json` 同步的 runtime 源 |
+| 后端（OAS） | `D:/PythonProgram/OnmyojiAutoScript` | 初始冻结 `845c8fe7`（2026-12-12）；**当前运行时 `5d73a2c`（2026-12-17，branch `fix-jp`，dirty）** | 与 `app/src/main/assets/runtime/{manifest,source}.json` 同步；Step 10 补 `/income`、Step 12 同步单源 i18n，均以 `tools/export-runtime.py` 重建 |
 | 后端接口清单 | `D:/PythonProgram/oas_openapi.json` | OAS 0.0.0 / 70 paths / 71 operations | 由 OAS FastAPI 导出的 OpenAPI，作为路由清单来源 |
 | 前端（OASX） | `D:/PythonProgram/OASX` | `067ccfd5`（`pubspec.yaml` 0.3.25+4，2026-12-10） | 与 `OASX/oasx_v0.3.25_windows.zip` 同版本 |
 | 安卓现状 | `D:/PythonProgram/OnmyojiAutoScript-Android` | `1.0.13-jp`（versionCode 25）+ 工作区未提交改动 | 本文档所有「安卓现状」按此状态标注 |
@@ -42,43 +42,45 @@
 
 ## 3. 后端路由契约表
 
+> 状态列已于 Step 14（2026-12-18）按当前代码回填；每项的实现与验证记录见 §9 对应 Step。路由语义仍以桌面 OAS 为准，🟡 仅表示安卓侧还有未接通的 UI 入口或有意差异。
+
 ### 3.1 脚本与配置（`script_router`，21 paths / 22 operations）
 
 | # | 方法 | 路径 | 请求 | 响应 / 语义 | OASX 调用方 | 安卓现状 |
 |---|---|---|---|---|---|---|
 | 1 | GET | `/test` | — | `"success"` | `ApiClient.testAddress` | ➖ 本地无 HTTP 服务；用 `DeviceSession` 桥接/连接状态替代 |
-| 2 | GET | `/script_menu` | — | `dict[str, list[str]]`，即 `ConfigMenu().gui_menu_list`（分组 → 任务名列表，不含 `TaskList`/`Tools`） | `getScriptMenu` | 🟡 `catalog()` 返回扁平 `[{id,label,configKey,runnable,deferred}]`；`_dashboard` 已用 `ConfigMenu` 算 `groupId/groupLabel/menuOrder`，应直接输出 `{group:[...]}` |
-| 3 | GET | `/config_list` | — | `list[str]`（`mm.all_script_files()`） | `getConfigList` / `getScriptList` | 🟡 `list_presets()` 返回对象数组（name/active/running/preview），且只在 `preset_bundle.presets` 里 |
-| 4 | POST | `/config_copy` | query `file*`, `template=template` | `list[str]` | `configCopy` | 🟡 `create_preset(name, source)`：参数名/默认模板不同，返回 `preset_bundle` 而非配置名列表 |
-| 5 | GET | `/config_new_name` | — | `str`（`mm.generate_script_name()`） | `getNewConfigName` | ❌ 未实现 |
-| 6 | GET | `/config_all` | — | `list[str]`（`mm.all_json_file()`） | `getConfigAll` | ❌ 未实现 |
-| 7 | POST | `/config/import` | multipart `name`, `file`（UTF-8 JSON） | `{name, file}`；错误 400/409，`detail` 可为 `str` 或 `{message, fields}` | `importConfig` | 🟡 `create_preset(name, source, import_json)` 以文本导入，返回 bundle；无脱敏/字段级校验/409 语义 |
-| 8 | GET | `/config/export` | query `name*` | 脱敏后的配置 JSON（`ConfigManager.redact_config`），bytes | `exportConfig` | 🟡 `export_preset(name)` 返回原文文本；需确认脱敏与字段顺序一致 |
-| 9 | POST | `/config/task/import` | multipart `config_name`, `task_name`, `json_text?`, `file?` | `{config_name, task_name, file, updated}`；400/404 `detail:{message,fields}` | `importTaskJson` | 🟡 `import_task_json(name, json_text, preset)` 返回 `{config, dashboard}`；无文件入口/字段错误结构 |
-| 10 | GET | `/config/task/export` | query `config_name*`, `task_name*` | 脱敏后的单任务 JSON（`{"task_key": {...}}`），bytes | `exportTaskJson` | 🟡 `export_task_json(name, preset)` 文本近似；需核对脱敏与顶层包装 |
-| 11 | GET | `/config/task/copy-json` | query `config_name*`, `task_name*` | 未脱敏单任务 JSON | `copyTaskJson` | ❌ 未实现（`task_config` 的 `{value,schema}` 不是该模型） |
-| 12 | PUT | `/config` | query `old_name`, `new_name` | `bool`；运行中先停止并移除进程 | `renameConfig` | 🟡 `rename_preset(old,new,selected)` 返回 bundle；`:config` 中「运行中」守卫为死代码（见审计） |
-| 13 | DELETE | `/config` | query `name` | `bool`；`template` 不可删；运行中先停止 | `deleteConfig` | 🟡 `delete_preset(name,selected)` 返回 bundle；同上 |
-| 14 | PUT | `/config/task/copy` | query `task_name*`, `dest_config_name*`, `source_config_name*` | `bool`（`copy_script_task`） | `copyTask`（拖拽复制） | ❌ 未实现 |
-| 15 | PUT | `/config/task/group/copy` | 同上 + `group_name*` | `bool`（`copy_task_group`） | `copyGroup` | ❌ 未实现 |
-| 16 | GET | `/{script_name}/start` | path | 启动 `ScriptProcess`，无返回体 | `startScript`（WS 发 `start`） | 🟡 `MonitorService` action=`engine-schedule` 启动 `:script`；无 `{state:1}` 广播 |
-| 17 | GET | `/{script_name}/stop` | path | 终止进程，无返回体 | `stopScript`（WS 发 `stop`） | 🟡 action=`stop` 杀进程；无 `{state:0}` 广播 |
-| 18 | GET | `/{script_name}/{task}/args` | path `script_name`, `task` | `ConfigModel.script_task(task)`：`{group: [{name,title,description?,default,value,type,enumEnum?}]}` | `getScriptTask` | ❌ `task_config(name,preset)` 返回自定义 `{value,schema}`（**最大契约差距**） |
-| 19 | PUT | `/{script_name}/{task}/{group}/{argument}/value` | path + query `types*`, `value*` | `bool`；按 `types` 转换（multi_enum/integer/number/boolean/string/date_time/time_delta/time），调 `script_set_arg`；`group=="scheduler"` 后 `update_scheduler()` | `putScriptArg` | ❌ `save_task_config` 整表单覆盖 + `_served_scheduler` 快照补丁 |
-| 20 | PUT | `/{script_name}/{task}/sync_next_run` | path + query `target_dt*` | `bool`；`config.task_delay(success=True,target)` + 重算并广播 schedule | `syncScriptTaskNextRun` | 🟡 `set_task_next_run` / `quick_run_task` / `quick_wait_task` / `bulk_quick_schedule` 自行计算时间，未走 `task_delay`/广播契约 |
+| 2 | GET | `/script_menu` | — | `dict[str, list[str]]`，即 `ConfigMenu().gui_menu_list`（分组 → 任务名列表，不含 `TaskList`/`Tools`） | `getScriptMenu` | ✅ Step 1：`oas_router._script_menu` 直接返回 `gui_menu_list`；`OasApi.getScriptMenu`；任务页另用内部 helper `task_catalog()` 提供 label/分组排序（§6） |
+| 3 | GET | `/config_list` | — | `list[str]`（`mm.all_script_files()`） | `getConfigList` / `getScriptList` | ✅ Step 1：`_config_list` 返回配置名列表；`OasApi.getConfigList`；预设列表 UI 另用内部读适配 `list_presets` 附 active/running/preview（§6） |
+| 4 | POST | `/config_copy` | query `file*`, `template=template` | `list[str]` | `configCopy` | ✅ Step 1：`_config_copy` 返回配置名列表；`OasApi.configCopy`（新建预设/默认模板） |
+| 5 | GET | `/config_new_name` | — | `str`（`mm.generate_script_name()`） | `getNewConfigName` | ✅ Step 1：`_config_new_name`；`OasApi.getNewConfigName` |
+| 6 | GET | `/config_all` | — | `list[str]`（`mm.all_json_file()`） | `getConfigAll` | ✅ Step 1：`_config_all`；`OasApi.getConfigAll` |
+| 7 | POST | `/config/import` | multipart `name`, `file`（UTF-8 JSON） | `{name, file}`；错误 400/409，`detail` 可为 `str` 或 `{message, fields}` | `importConfig` | ✅ Step 1：Binder 以 JSON `body{name, file_text}` 代替 multipart；返回 `{name, file}`，400/409 `detail` 形状与桌面一致（golden 覆盖）；`OasApi.importConfig` |
+| 8 | GET | `/config/export` | query `name*` | 脱敏后的配置 JSON（`ConfigManager.redact_config`），bytes | `exportConfig` | ✅ Step 1：`_config_export` 返回脱敏 JSON 文本（Binder 文本化）；`OasApi.exportConfig` |
+| 9 | POST | `/config/task/import` | multipart `config_name`, `task_name`, `json_text?`, `file?` | `{config_name, task_name, file, updated}`；400/404 `detail:{message,fields}` | `importTaskJson` | ✅ Step 1：`body{config_name, task_name, json_text|file_text}`；返回与错误结构对齐（golden 覆盖）；`OasApi.importTaskJson` |
+| 10 | GET | `/config/task/export` | query `config_name*`, `task_name*` | 脱敏后的单任务 JSON（`{"task_key": {...}}`），bytes | `exportTaskJson` | ✅ Step 1：`_task_export` 返回脱敏单任务 JSON 文本；`OasApi.exportTaskJson` |
+| 11 | GET | `/config/task/copy-json` | query `config_name*`, `task_name*` | 未脱敏单任务 JSON | `copyTaskJson` | ✅ Step 1：`_task_copy_json`；`OasApi.copyTaskJson` |
+| 12 | PUT | `/config` | query `old_name`, `new_name` | `bool`；运行中先停止并移除进程 | `renameConfig` | ✅ Step 1：`_config_rename` 返回 `bool`；`OasApi.renameConfig`；运行中由 `OasController.renamePreset` 拦截提示先停止 |
+| 13 | DELETE | `/config` | query `name` | `bool`；`template` 不可删；运行中先停止 | `deleteConfig` | ✅ Step 1：`_config_delete` 返回 `bool`（保护 `template` 与至少保留一个）；`OasApi.deleteConfig`；运行中拦截同 12 |
+| 14 | PUT | `/config/task/copy` | query `task_name*`, `dest_config_name*`, `source_config_name*` | `bool`（`copy_script_task`） | `copyTask`（拖拽复制） | ✅ Step 1 路由/`OasApi.copyTask` 已就绪；🟡 安卓 UI 未接拖拽复制入口 |
+| 15 | PUT | `/config/task/group/copy` | 同上 + `group_name*` | `bool`（`copy_task_group`） | `copyGroup` | ✅ Step 1 路由/`OasApi.copyGroup` 已就绪；🟡 安卓 UI 未接拖拽复制入口 |
+| 16 | GET | `/{script_name}/start` | path | 启动 `ScriptProcess`，无返回体 | `startScript`（WS 发 `start`） | ✅ Step 2/3：主进程 `OasScriptApi.startScript` 启动 `MonitorService`（action=`engine-schedule`）并置 `ScriptRegistry` RUNNING 广播 `{state:1}`；`oas_router` 保持 501（跨进程边界，由主进程实现） |
+| 17 | GET | `/{script_name}/stop` | path | 终止进程，无返回体 | `stopScript`（WS 发 `stop`） | ✅ Step 2/3：主进程 `OasScriptApi.stopScript` 终止 `:script` 进程并广播 `{state:0}`；`oas_router` 保持 501 |
+| 18 | GET | `/{script_name}/{task}/args` | path `script_name`, `task` | `ConfigModel.script_task(task)`：`{group: [{name,title,description?,default,value,type,enumEnum?}]}` | `getScriptTask` | ✅ Step 1/4：`_script_args` 直接返回 `script_task(task)`；`OasApi.getScriptTask`；`OasxArgsForm` 已迁移（golden `args_*` 3 例） |
+| 19 | PUT | `/{script_name}/{task}/{group}/{argument}/value` | path + query `types*`, `value*` | `bool`；按 `types` 转换（multi_enum/integer/number/boolean/string/date_time/time_delta/time），调 `script_set_arg`；`group=="scheduler"` 后 `update_scheduler()` | `putScriptArg` | ✅ Step 1/4/5：`_script_set_arg` 类型转换 + `script_set_arg` + scheduler `update_scheduler()`；`OasApi.putScriptArg` 成功后 `SchedulerBridge.refresh()`；`OasxArgsForm` 按字段保存 |
+| 20 | PUT | `/{script_name}/{task}/sync_next_run` | path + query `target_dt*` | `bool`；`config.task_delay(success=True,target)` + 重算并广播 schedule | `syncScriptTaskNextRun` | ✅ Step 5b：`_script_sync_next_run` 走 `task_delay`；`OasApi.syncScriptTaskNextRun`（置为等待/批量调度） |
 | 21 | GET | `/{script_name}/state` | path | 桌面占位 SSE（返回 `Hello, SSE!`，OASX 不使用） | — | ➖ 不实现，以 WS 等价通道替代 |
 | 22 | GET | `/{script_name}/log` | path | 桌面占位 SSE（OASX 不使用） | — | ➖ 同上 |
-| 23 | WS | `/ws/{script_name}` | 客户端文本命令：`get_state` / `start` / `stop` / `get_schedule` | 服务端两类消息：`{"state": 0\|1\|2\|3}`、`{"schedule": {"running": {"name","next_run"}\|{}, "pending": [{"name","next_run"}], "waiting": [...]}}` | `ScriptServiceWsX`（`script_service_ws.dart`） | ❌ `ScriptSession.mergeAndPush` 推送自定义 sticky 帧 `{state:"running", message, package, schedule, result}`；缺 int state、命令集、消息分离（`result` 还会被重复处理） |
+| 23 | WS | `/ws/{script_name}` | 客户端文本命令：`get_state` / `start` / `stop` / `get_schedule` | 服务端两类消息：`{"state": 0\|1\|2\|3}`、`{"schedule": {"running": {"name","next_run"}\|{}, "pending": [{"name","next_run"}], "waiting": [...]}}` | `ScriptServiceWsX`（`script_service_ws.dart`） | ✅ Step 2/3：`ScriptRegistry` 产出 `{state}`/`{schedule}` 帧，`OasScriptApi` 提供 `startScript/stopScript/getState/getSchedule/stateFrame/scheduleFrame/addListener`；`ScriptSession` 只转发 `{schedule}`/`{result}`/`{state}`（一次性、无 sticky）；结果事件见 Step 13 |
 
 ### 3.2 日志（`log_router`，5 paths）
 
 | # | 方法 | 路径 | 请求 | 响应 / 语义 | OASX 调用方 | 安卓现状 |
 |---|---|---|---|---|---|---|
-| 24 | GET | `/logs/{script_name}` | query `cursor?`, `limit_lines=500`, `limit_bytes=262144` | `LogWindowResponse`（见 §4.2） | `getScriptLogWindow` | ❌ `read_log(day, limit, skip, preset)`：按天 + skip 分页，无 cursor/字节偏移/行号/截断标记 |
+| 24 | GET | `/logs/{script_name}` | query `cursor?`, `limit_lines=500`, `limit_bytes=262144` | `LogWindowResponse`（见 §4.2） | `getScriptLogWindow` | ✅ Step 4/6：`_logs_window` 返回桌面 `LogWindowResponse`（cursor/older_cursor/live_cursor/has_older/reached_start/line_no/offset/byte_length）；`OasApi.getScriptLogWindow` + 历史页 cursor 翻页（golden 2 例） |
 | 25 | GET | `/logs/{script_name}/stream` | 同上 query | SSE 实时追加（基于 `live_cursor`） | `buildScriptLogStreamUri` | ✅ Step 6：Binder 轮询等价实现（`oas_router._logs_stream_poll` 返回 `{events, cursor}`，事件名 `ready/append/rotate/heartbeat/error` 与 SSE 一致）；`OasApi.pollScriptLogStream` + 历史页 1s 轮询循环 |
-| 26 | GET | `/logs/errors` | query `date?`, `script_name?`, `limit=100`, `cursor?` | `ErrorLogListResponse`（`items: ErrorLogItem[]`, `next_cursor`, `has_more`） | `getScriptErrorLogs` | 🟡 `list_error_logs(limit)` 返回简化数组（`timeText/config/task/...`），缺 `script_name/legacy/log_size/cursor/has_more` |
-| 27 | GET | `/logs/errors/{error_id}` | query `log_limit_bytes=262144` | `ErrorDetailResponse`（`ErrorLogText` + `images: ErrorImageInfo[]`） | `getScriptErrorLogDetail` | 🟡 `get_error_log(error_id)` 返回 `{meta, logText, imagePaths}`，字段名/结构不同 |
-| 28 | GET | `/logs/errors/{error_id}/images/{image_name}` | path | PNG 二进制 | `getScriptErrorImage` / `buildScriptErrorImageUrl` | ❌ 无（安卓直接把本地路径交给 Compose 读取） |
+| 26 | GET | `/logs/errors` | query `date?`, `script_name?`, `limit=100`, `cursor?` | `ErrorLogListResponse`（`items: ErrorLogItem[]`, `next_cursor`, `has_more`） | `getScriptErrorLogs` | ✅ Step 4：`_logs_errors` 返回桌面 `ErrorLogListResponse`（golden 覆盖）；`OasApi.getScriptErrorLogs`；失败任务名/摘要由 🧩 Step 14 扩展路由 `GET /android/logs/errors/meta` 补充（见下方注） |
+| 27 | GET | `/logs/errors/{error_id}` | query `log_limit_bytes=262144` | `ErrorDetailResponse`（`ErrorLogText` + `images: ErrorImageInfo[]`） | `getScriptErrorLogDetail` | ✅ Step 4：`_logs_error_detail` 返回桌面 `ErrorDetailResponse`（golden 覆盖）；`OasApi.getScriptErrorLogDetail`；图片经下条接口取回 |
+| 28 | GET | `/logs/errors/{error_id}/images/{image_name}` | path | PNG 二进制 | `getScriptErrorImage` / `buildScriptErrorImageUrl` | ✅ Step 4：`_logs_error_image` 以 base64 经 Binder 返回 PNG；`OasApi.getScriptErrorImage` 落盘缓存后供 Compose 显示 |
 
 > 🧩 安卓扩展路由（桌面无，单列扩展命名空间）：`DELETE /logs/errors/{error_id}` / `DELETE /logs/errors`（删除错误记录并返回剩余列表）；`GET /android/logs/errors/meta`（返回各错误目录 `meta.json` 的 `task / taskLabel / summary / errorType / message / config / timeText / finishedAt / imageCount`，按错误目录 id 索引，供错误列表/详情显示中文失败任务名与原因；桌面 `/logs/errors*` 响应形状保持不变）。
 
@@ -86,8 +88,8 @@
 
 | # | 方法 | 路径 | 请求 | 响应 / 语义 | OASX 调用方 | 安卓现状 |
 |---|---|---|---|---|---|---|
-| 29 | GET | `/stats/{script_name}/dates` | path | `StatsAvailableDatesResponse` = `{script_name, dates: list[str]}` | `getScriptStatisticsDates` | 🟡 `stats_dates(script_name)` 直接返回 `log_stats_service.list_available_dates`，需逐字段核对（模型名与 Kotlin 解析一致即可 ✅） |
-| 30 | GET | `/stats/{script_name}` | path + query `date=YYYY-MM-DD`（必填） | `StatsResponse`（见 §4.3）；非法日期 422 | `getScriptStatisticsDay` | 🟡 `stats_day(date_text, script_name)` 额外写入 `date` 字段；`StatsDayData` 需按 §4.3 逐字段对齐 |
+| 29 | GET | `/stats/{script_name}/dates` | path | `StatsAvailableDatesResponse` = `{script_name, dates: list[str]}` | `getScriptStatisticsDates` | ✅ Step 1/4：`_stats_dates` 透传 `log_stats_service.list_available_dates`；`OasApi.getScriptStatisticsDates`（golden 覆盖） |
+| 30 | GET | `/stats/{script_name}` | path + query `date=YYYY-MM-DD`（必填） | `StatsResponse`（见 §4.3）；非法日期 422 | `getScriptStatisticsDay` | ✅ Step 1/4：`_stats_day` 返回 `build_stats` 原字段（不附加 `date`）；非法日期 422 对齐（golden 覆盖）；`OasApi.getScriptStatisticsDay` |
 | 31 | GET | `/stats/{script_name}/stream` | path + query `date`（仅今天） | SSE `StatsUpdateResponse`（`changed_tasks`, `removed_tasks` 增量） | `statistics_controller` SSE | ✅ Step 6：Binder 轮询等价实现（`oas_router._stats_stream_poll` 首帧 `snapshot`、变化时 `update`，非今日 400）；`OasApi.pollScriptStatisticsStream` + 统计页今日 2s 轮询合并 |
 
 ### 3.4 主页/服务（`home_router`，11 paths）
@@ -98,13 +100,13 @@
 | 33 | GET | `/home/home_menu` | `{Home:[], Updater:[], Tool:[]}` | `getHomeMenu` | ➖ 安卓只有主页/设置，无此菜单 |
 | 34 | GET | `/home/image_server_info` | 桌面 ZeroRPC 图像服务信息 | —（OASX 未调用） | ➖ 安卓内嵌 `ImageRuntime`；工具页诊断替代 |
 | 35 | GET | `/home/ocr_server_info` | 桌面 ZeroRPC OCR 服务信息 | —（OASX 未调用） | ➖ 安卓内嵌 RapidOCR；工具页诊断替代 |
-| 36 | POST | `/home/notify_test` | 用配置的推送渠道发测试通知 | `notifyTest` | ❌ 无对应（可评估本地通知测试，非契约） |
+| 36 | POST | `/home/notify_test` | 用配置的推送渠道发测试通知 | `notifyTest` | ❌ 无对应路由（安卓本地通知 `MonitorService` 已可用，未提供测试通知入口；非核心） |
 | 37 | GET | `/home/kill_server` | 关闭图像/OCR 服务并标记退出 | `killServer` | ➖ 安卓 `stopService` / 杀进程替代 |
 | 38 | GET | `/home/update_info` | OAS 仓库更新信息 | `getUpdateInfo` | ➖ `ApkUpdateManager` / `RuntimeUpdater` 自有模型 |
 | 39 | GET | `/home/execute_update` | 拉取 OAS 更新 | `getExecuteUpdate` | ➖ 同上 |
 | 40 | PUT | `/home/chinese_translate` | ~~上传中文翻译表~~（OAS `5d73a2c6` 已移除；翻译改为后端 `assets/i18n/zh-CN.json` 单源下发） | —（OASX 仍保留旧方法但不再依赖） | ➖ 安卓不提供上传入口 |
 | 41 | GET | `/home/additional_translate` | `{en-US: {...}, zh-CN: {...}}`：`assets/i18n/<lang>.json` 按任务分组后递归扁平化（`I18n.load_additions`） | `getAdditionalTranslate` → `LocaleService.refreshTransFromRemote` 追加到 GetX 翻译表 | ✅ 安卓 `labels()` 直接读取运行时 `assets/i18n/zh-CN.json` 并扁平化（同源，无需走 HTTP）；`oasx_labels.py` 静态文案兜底 |
-| 42 | GET | `/home/export_diagnostic` | 打包诊断 zip，`{success,path,error?}` | —（OASX 未调用） | 🟡 `DeviceSession.diagnosticsReport()` 文本 + `ErrorLogMarkdownExporter`，无 zip/统一结构 |
+| 42 | GET | `/home/export_diagnostic` | 打包诊断 zip，`{success,path,error?}` | —（OASX 未调用） | 🟡 `DeviceSession.diagnosticsReport()` 文本 + `ErrorLogMarkdownExporter`（MD 含日志/截图），无桌面 zip/统一结构 |
 
 ### 3.5 标注工具（`tool_router`，30 paths，全部 ➖ 桌面专属，不移植）
 
@@ -267,7 +269,7 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `start` 语义 | 建立绑定 → 服务端置 `running` 并广播 `state=1` → 子进程启动 → 推 schedule 帧 |
 | `stop` 语义 | 服务端广播 `state=0` → 终止子进程 → 清理模型 |
 
-> 安卓映射：`ScriptSession`（:script）→ `IScriptCallback.onState/onLog/onError`（Binder）→ 主进程 `ScriptRegistry`。payload 必须是上表两种消息，不得混入 `message` / `result` 常驻字段；任务结果与错误改为独立的一次性事件（带自增 id 或消费确认）。
+> 安卓映射：`ScriptSession`（:script）→ `IScriptCallback.onState/onLog/onError`（Binder）→ 主进程 `ScriptRegistry`。payload 只含上表两种消息，不混入 `message` / `result` 常驻字段；任务结果为独立的一次性 `{result}` 事件（`publishState` 仅转发当次 payload、不重放，`MonitorService.handleResult` 消费一次；Step 13 起带中文 `taskLabel`）。
 >
 > 连接建立后服务端立即先推一帧 `{state}` 与一帧 `{schedule}`；`start`/`stop` 也会广播 `{state}`；客户端可随时发送 `get_state` / `get_schedule` 拉取当前值。
 
@@ -328,52 +330,56 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 
 | OASX 源文件 | 职责 | 安卓目标文件 | 现状 |
 |---|---|---|---|
-| `lib/api/api_client.dart` + `api_client_*.dart` | HTTP 客户端、统一错误/重试/无缓存策略 | 新建 `engine/OasApi.kt` + `OasApiModels.kt`（镜像全部 extension 方法） | ❌ 无统一 API 层；UI 直接散调 `engine().call(...)` |
-| `lib/service/script_service.dart`、`script_service_ws.dart`、`script_service_config.dart`、`script_service_auto.dart` | 每配置一个 `ScriptModel`；WS 连接/命令/重连状态映射 | 新建主进程 `ScriptRegistry.kt`；改造 `MonitorService.java`、`ScriptSession.java`、`ScriptProcessController.java` | 🟡 状态由 `taskActive/runningPreset/scheduleSnapshot/preset.running` 多处派生 |
-| `lib/service/websocket_service.dart`、`websocket_client.dart` | WS 传输与重连 | `IScriptCallback` + Binder 回调 | 🟡 消息协议不一致（§4.6） |
-| `lib/modules/args/controllers/args_controller.dart` + `args/widgets/*` | 参数分组加载、按字段保存、dirty/error/draft、`loadRevision` 防串页、日期/时间/TimeDelta/multi_enum 控件 | `ui/OasxArgsForm.kt`、`ui/TaskEditor.kt`、`ui/OasxMultiEnumField.kt`、`ui/WheelDateTimePicker.kt`、`NativeFormStyle.java` | 🟡 数据源是自定义 `{value,schema}`；缺 draft/dirty/按字段保存/loadRevision |
-| `lib/modules/home/controllers/dashboard_controller*.dart` | 配置列表/状态筛选、选中集、批量 quick schedule（5s 超时）、关联配置 scope、工作台布局、拖拽复制 | `ui/OasController.kt`（1322 行）、`ui/HomeScreen.kt`、`ui/TaskScreen.kt`、`ui/HomeHeader.kt`、`FloatingOverlayController.kt` | 🟡 页面齐全，但状态模型自造、缺 drag copy / task copy / group copy / 关联 scope |
-| `lib/modules/home/controllers/statistics_controller.dart` + `script_statistics_models.dart` + 统计 widgets | dates/day/SSE 增量、图表指标与排序、历史轴 | `ui/StatisticsScreen.kt`、`ui/DateDistribution.kt` | 🟡 无 SSE；模型字段需按 §4.3 对齐 |
-| `lib/modules/home/controllers/income_controller.dart` + `script_income_models.dart` + `income_panel.dart` + `income_trend_section.dart` + `assets/images/income/*.png` | 资产页：dates/day/近 7 天趋势、日期 chip + 更多、核心/其他资源卡、趋势折线图 + 每日明细 | `OasController.kt`（收益状态机）、`ui/IncomeScreen.kt`、`OasApi.kt`（`getScriptIncome*`）、`res/drawable/ic_income_*.png`（16 个） | ✅ Step 10：`/income/*` 契约路由 + 面板 1:1 移植；窄屏第 5 页「资产」/宽屏右栏第 3 项 |
-| `lib/modules/log/*`（`script_log_controller.dart`、`script_log_browser_*.dart`、`models/*`） | 日志窗口 cursor 翻页、live 流、错误日志列表/详情/图片 | `ui/HomeScreen.kt`（日志面板）、`OasController.kt`（`openHistory/loadHistory/errors`）、`ui/ErrorLogMarkdownExporter.kt` | 🟡 day/skip 模型，无 cursor/流/错误图片接口 |
-| `lib/modules/settings/controllers/settings_controller.dart`、`settings_view.dart`、`system_card.dart` | 桌面服务地址/更新/主题/托盘/退出 | `ui/SettingsScreen.kt`、`ui/SystemSettings.kt`、`DeviceSession.java` | 🟡 设备能力适配（Shizuku/ADB/虚拟屏/悬浮窗）替代桌面项 |
+| `lib/api/api_client.dart` + `api_client_*.dart` | HTTP 客户端、统一错误/重试/无缓存策略 | `api/OasApi.kt` + `api/OasModels.kt`（镜像全部 extension 方法） | ✅ Step 1/4/5b/6/10/14：`OasApi` 统一走 `engine.call("oas_call", ...)` 信封；`start/stop` 由 `api/OasScriptApi.kt` 提供 |
+| `lib/service/script_service.dart`、`script_service_ws.dart`、`script_service_config.dart`、`script_service_auto.dart` | 每配置一个 `ScriptModel`；WS 连接/命令/重连状态映射 | `script/ScriptRegistry.kt`、`api/OasScriptApi.kt`；改造 `MonitorService.java`、`ScriptSession.java`、`ScriptProcessController.java` | ✅ Step 2/3：每预设 `PresetState{state, schedule}` + 监听广播；`{state}`/`{schedule}` 帧与 OASX 同形 |
+| `lib/service/websocket_service.dart`、`websocket_client.dart` | WS 传输与重连 | `IScriptCallback` + Binder 回调（主进程 `ScriptRegistry`） | ✅ Step 2/3：`ScriptSession.publishState` 仅转发本次 `{schedule}`/`{result}`/`{state}`，`result` 一次性（Step 13 补中文 taskLabel/status） |
+| `lib/modules/args/controllers/args_controller.dart` + `args/widgets/*` | 参数分组加载、按字段保存、dirty/error/draft、`loadRevision` 防串页、日期/时间/TimeDelta/multi_enum 控件 | `ui/OasxArgsForm.kt`、`ui/TaskEditor.kt`、`ui/OasxMultiEnumField.kt`、`ui/WheelDateTimePicker.kt`、`NativeFormStyle.java` | ✅ Step 4/5：数据源改 `GET /args`；`OasArgsDraftModel` 按 `group.name` 记 dirty/invalid、按字段 `PUT value`、按 type 分派控件与校验；防串页用 `editing/editorPreset` 校验 + `editorRevision`（未单建 `loadRevision`） |
+| `lib/modules/home/controllers/dashboard_controller*.dart` | 配置列表/状态筛选、选中集、批量 quick schedule（5s 超时）、关联配置 scope、工作台布局、拖拽复制 | `ui/OasController.kt`、`ui/HomeScreen.kt`、`ui/TaskScreen.kt`、`ui/HomeHeader.kt`、`FloatingOverlayController.kt`、`engine/TaskDashboard.kt` | ✅ Step 5b/8：任务页/预设管理走 `OasApi`，模型由「`task_catalog` + 调度帧」驱动（对齐 `ScriptModel`），悬浮窗共用 `TaskDashboard`；🟡 未接拖拽复制 UI（`copyTask/copyGroup` 路由与 API 已就绪）、未做关联配置 scope |
+| `lib/modules/home/controllers/statistics_controller.dart` + `script_statistics_models.dart` + 统计 widgets | dates/day/SSE 增量、图表指标与排序、历史轴 | `ui/StatisticsScreen.kt`、`ui/DateDistribution.kt` | ✅ Step 4/6：`OasApi.getScriptStatistics*` + `pollScriptStatisticsStream`（2s 轮询等价 SSE，首帧 `snapshot`、`update` 合并 changed/removed） |
+| `lib/modules/home/controllers/income_controller.dart` + `script_income_models.dart` + `income_panel.dart` + `income_trend_section.dart` + `assets/images/income/*.png` | 资产页：dates/day/近 7 天趋势、日期 chip + 更多、核心/其他资源卡、趋势折线图 + 每日明细 | `OasController.kt`（收益状态机）、`ui/IncomeScreen.kt`、`OasApi.kt`（`getScriptIncome*`）、`res/drawable/ic_income_*.png`（16 个） | ✅ Step 10/11：`/income/*` 契约路由 + 面板 1:1 移植（含同日多次执行基准文案）；窄屏第 5 页「资产」/宽屏右栏第 3 项（宽屏布局未真机旋转验证） |
+| `lib/modules/log/*`（`script_log_controller.dart`、`script_log_browser_*.dart`、`models/*`） | 日志窗口 cursor 翻页、live 流、错误日志列表/详情/图片 | `ui/HomeScreen.kt`（日志面板）、`OasController.kt`（`openHistory/loadHistory/errors`）、`ui/ErrorLogMarkdownExporter.kt` | ✅ Step 4/6/9/14：cursor 窗口 + 1s live 轮询等价 SSE；错误列表/详情/图片/删除（🧩 扩展）；`GET /android/logs/errors/meta` 补中文任务名/摘要，MD 导出同步 |
+| `lib/modules/settings/controllers/settings_controller.dart`、`settings_view.dart`、`system_card.dart` | 桌面服务地址/更新/主题/托盘/退出 | `ui/SettingsScreen.kt`、`ui/SystemSettings.kt`、`DeviceSession.java` | 🟡 设备能力适配（Shizuku/ADB/虚拟屏/悬浮窗）替代桌面项（有意差异） |
 | `lib/modules/server/controllers/server_controller.dart` | 桌面 OAS 部署/启动/日志 | 无（➖ 桌面专属） | ➖ |
 | `lib/modules/common/widgets/*`、`lib/config/theme.dart` | 导航壳、标题、主题、弹窗 | `ui/AppScreen.kt`、`ui/BottomNavigation.kt`、`ui/Theme.kt`、`ui/DesignTokens.kt` | ✅/🟡 见 `UI_SOURCE.md` |
-| `lib/translation/*` | 全部中文文案 | `android_oas/oasx_labels.py`、`android_oas/task_titles.py` | ✅ 1171 条已提取 |
+| `lib/translation/*` | 全部中文文案 | `android_oas/oasx_labels.py`、`android_oas/task_titles.py`、运行时 `assets/i18n/zh-CN.json` | ✅ Step 12：1173 条静态文案 + 运行时单源扁平化覆盖（`bootstrap.labels()`）；`contract_test` 覆盖审计 0 缺失 |
 
 ---
 
 ## 6. 安卓现有自定义 RPC ↔ 契约差距（Step 1 替换清单）
 
-| 现有方法（`bootstrap.py` / Java 调用） | 对应 OAS 契约 | 差距 / 处理 |
+> Step 8 已清理无 UI 调用的旧 RPC；下表按 Step 14 现状回填。当前仍保留的本地读适配/进程入口（`list_presets`、`task_catalog`、`schedule_view`、`labels`、`initialize`、`start_scheduler`、`refresh_schedule`）均非 HTTP 契约路由，属「契约适配层内部 helper」，不得再扩展为业务写入口。
+
+| 现有方法（`bootstrap.py` / Java 调用） | 对应 OAS 契约 | 现状 / 处理 |
 |---|---|---|
-| `preset_bundle(preset)` | `/config_list` + `/script_menu` + dashboard | 把列表、菜单、dashboard 拆回契约路由；`active/running/preview` 是 UI 派生，不入后端契约 |
-| `list_presets()` / `create_preset()` / `rename_preset()` / `delete_preset()` / `export_preset()` | `/config_list`、`/config_copy`、`/config_new_name`、`/config_all`、`PUT/DELETE /config`、`/config/export`、`/config/import` | 补齐 `config_new_name/config_all/import/export` 语义与返回；重命名/删除返回 `bool`，运行中由状态机先 stop |
-| `task_config(name,preset)` | `GET /{script}/{task}/args` | 直接返回 `ConfigModel.script_task(task)`；删除 `{value,schema}` 结构 |
-| `save_task_config(name,data,preset)` | `PUT /{script}/{task}/{group}/{arg}/value` | 改为按字段保存；删除 `_served_scheduler` 与整表单覆盖逻辑 |
-| `set_task_enabled` / `quick_run_task` / `quick_wait_task` / `set_task_next_run` | `PUT /{script}/{task}/{group}/{arg}/value`（scheduler 组）+ `PUT /{script}/{task}/sync_next_run` | 统一走 `script_set_arg` / `task_delay` + 广播；`bulk_quick_schedule` 在前端按 OASX 控制器逻辑逐任务调用 |
-| `schedule_view(preset)` | WS `get_schedule` / `{schedule}` 帧 | 合并进状态通道；空闲时也返回同一结构 |
-| `catalog(settings)` / `labels()` | `/script_menu` + 文案 | `catalog` 已降为 `bootstrap.py` 内部 helper（仅 `task_catalog` 复用，不再是 RPC）；`labels` 保留为安卓本地资源接口（非契约） |
-| `import_task_json` / `export_task_json` | `/config/task/import`、`/config/task/export`、`/config/task/copy-json` | 对齐返回结构与错误 `detail`；补 `copy-json` |
-| `log_dates` / `read_log` / `delete_log` | `GET /logs/{script_name}`、`/logs/{script_name}/stream` | 按 `LogWindowResponse` cursor 模型重写；删除日志文件能力保留为安卓扩展（🧩） |
-| `list_error_logs` / `get_error_log` / `delete_error_log` | `/logs/errors`、`/logs/errors/{id}`、`/logs/errors/{id}/images/{name}` | 对齐 `ErrorLog*` 模型；补图片读取接口；删除改为 `DELETE /logs/errors/{id}`（单条）/ `DELETE /logs/errors`（清空）🧩 安卓扩展路由（桌面无删除路由） |
-| `stats_dates` / `stats_day` | `/stats/{script}/dates`、`/stats/{script}?date=`、`/stats/{script}/stream` | 对齐 `StatsResponse` 字段；补 SSE 等价增量推送 |
-| `income_dates/day/history/delete` | `/income/{script}/dates`、`/income/{script}?date=`、`/income/{script}/history`、`DELETE /income/{script}/{date}`、`DELETE /income/{script}?dates=` | ✅ Step 10：已改为桌面 `/income/*` 契约路由（删除 `/android/income/*` 扩展与 `bootstrap.income_*` RPC）；运行时包已重建含 `module/log_income.py`；`IncomePanel` 已接入首页「资产」页；golden 9 例覆盖 |
-| `labels` / `initialize` / `start_scheduler` / `refresh_schedule` | 进程内部接口 | 不属于 HTTP 契约；`refresh_schedule` 对应 `sync_next_run` 的广播部分，已随状态通道改造；`labels` 保持本地 RPC（前端静态文案资源） |
+| `preset_bundle(preset)` | `/config_list` + `/script_menu` + dashboard | ✅ Step 8：已删除；`OasController.loadPresetBundle` 由 `list_presets` + `task_catalog` + 调度帧（live 或 `schedule_view`）组装；`active/running/preview` 仅 UI 派生 |
+| `list_presets()` / `create_preset()` / `rename_preset()` / `delete_preset()` / `export_preset()` | `/config_list`、`/config_copy`、`/config_new_name`、`/config_all`、`PUT/DELETE /config`、`/config/export`、`/config/import` | ✅ Step 1/5b/8：写路径全部走契约路由；`create/rename/delete/export_preset` 已删除；仅保留 `list_presets` 读适配（附 active/running/preview） |
+| `task_config(name,preset)` | `GET /{script}/{task}/args` | ✅ Step 4/8：UI 改调 `OasApi.getScriptTask`；`task_config`/`_task_config` 已删除 |
+| `save_task_config(name,data,preset)` | `PUT /{script}/{task}/{group}/{arg}/value` | ✅ Step 4/5/8：按字段保存；整表单覆盖与 `_served_scheduler`/`_served_file` 已删除 |
+| `set_task_enabled` / `quick_run_task` / `quick_wait_task` / `set_task_next_run` | `PUT /{script}/{task}/{group}/{arg}/value`（scheduler 组）+ `PUT /{script}/{task}/sync_next_run` | ✅ Step 5b/8：统一走 `OasApi.putScriptArg` / `syncScriptTaskNextRun`（`SchedulerBridge.refresh()` 触发重算）；旧 RPC 与 `bulk_quick_schedule` 已删除，批量调度在前端逐任务调用 |
+| `schedule_view(preset)` | WS `get_schedule` / `{schedule}` 帧 | ✅ Step 2/3/8：运行中读 `ScriptRegistry` live 帧，空闲时 `schedule_view` 产出同形 `{running,pending,waiting}`；`OasController` 与悬浮窗共用 `TaskDashboard.rows` |
+| `catalog(settings)` / `labels()` | `/script_menu` + 文案 | ✅ `catalog` 为内部 helper（`task_catalog` 复用）；`task_catalog`/`labels` 保留为本地读适配；`/script_menu` 契约路由已实现 |
+| `import_task_json` / `export_task_json` | `/config/task/import`、`/config/task/export`、`/config/task/copy-json` | ✅ Step 1/4/8：UI 走 `OasApi.importTaskJson/exportTaskJson/copyTaskJson`；旧 RPC 已删除 |
+| `log_dates` / `read_log` / `delete_log` | `GET /logs/{script_name}`、`/logs/{script_name}/stream` | ✅ Step 4/6/8：改 cursor 窗口 + 1s live 轮询；按 OASX 去掉按天选择与日志文件删除；旧 RPC 已删除 |
+| `list_error_logs` / `get_error_log` / `delete_error_log` | `/logs/errors`、`/logs/errors/{id}`、`/logs/errors/{id}/images/{name}` | ✅ Step 4/9/14：列表/详情/图片走桌面契约（图片 base64 经 Binder）；删除为 🧩 `DELETE /logs/errors*` 扩展路由；🧩 `GET /android/logs/errors/meta` 补 `meta.json` 的任务名/摘要；旧 RPC 已删除 |
+| `stats_dates` / `stats_day` | `/stats/{script}/dates`、`/stats/{script}?date=`、`/stats/{script}/stream` | ✅ Step 4/6/8：走 `/stats/*` 契约路由 + 2s 轮询等价 SSE；旧 RPC 已删除 |
+| `income_dates/day/history/delete` | `/income/{script}/dates`、`/income/{script}?date=`、`/income/{script}/history`、`DELETE /income/{script}/{date}`、`DELETE /income/{script}?dates=` | ✅ Step 10/11：桌面 `/income/*` 契约路由（`/android/income/*` 扩展与 `bootstrap.income_*` 已删除）；运行时含 `module/log_income.py`；资产页接入首页；golden 12 例覆盖 |
+| `labels` / `initialize` / `start_scheduler` / `refresh_schedule` | 进程内部接口 | ✅ `labels` 本地资源（静态文案 + 运行时 zh-CN 单源）；`initialize/start_scheduler` 为 `:config`/`:script` 进程入口；`refresh_schedule` 由 `OasApi` 写调度后经 `SchedulerBridge.refresh()` 触发 |
 
 ---
 
 ## 7. Step 1 验收清单（契约层实现完成的定义）
 
-- [ ] `OasApi`（Kotlin）方法覆盖本文件 §3 中所有非 ➖ 路由，方法名与 OASX `ApiClient` extension 一致，返回 §4 的 Kotlin 数据类。
-- [ ] `oas_router.py` 的 route 名与 OAS 路径一一对应（`GET /{script}/{task}/args`、`PUT /{script}/{task}/{group}/{arg}/value` 等），内部调用原 OAS 方法（`script_task` / `script_set_arg` / `copy_script_task` / `ConfigManager.*` / `log_service` / `log_stats_service`）。
-- [ ] `GET /{script}/{task}/args` 与桌面 OAS 对同一配置同一任务的输出做规范化 JSON diff 为空（忽略 key 顺序）。
-- [ ] 按字段保存：改 `scheduler.next_run` / `enable` 触发 `update_scheduler()` 并广播新 `schedule`；改普通参数只改该字段，不覆盖并发调度推进。
-- [ ] 错误结构：导入非法 JSON / 重名 / 不存在配置 / 非法日期，返回与 OAS 相同的 `detail` 形状（`str` 或 `{message, fields}`）。
-- [ ] 日志窗口：cursor 翻页、`older_cursor/live_cursor`、`has_older/reached_start`、`line_no/offset/byte_length` 与桌面 `log_service` 一致。
-- [ ] 统计：同一份日志样本，桌面 `log_stats_service.build_stats` 与安卓 `stats_day` 输出字段完全一致（含 `battle: null`、`runs` 顺序）。
-- [ ] WS 等价通道：`get_state/get_schedule/start/stop` 四命令 + `{state:int}` / `{schedule}` 两消息；结果/错误为一次性事件，不重放。
-- [ ] 契约测试夹具目录：`tests/contract/fixtures/<route>/<preset>__<task>.json`（桌面真实响应，脱敏后入库）；CI 校验清单覆盖率 = 100%（➖ 除外）。
+> 已按 Step 14 现状勾选；未完全按原计划落地的项在条目内注明实际实现方式。
+
+- [x] `OasApi`（Kotlin）方法覆盖 §3 所有非 ➖ 路由（`start/stop` 由主进程 `OasScriptApi` 等价实现；错误日志 meta 为 🧩 扩展路由），返回 §4 的 Kotlin 数据类（`api/OasApi.kt` + `api/OasModels.kt`）。
+- [x] `oas_router.py` 的路由名与 OAS 路径一一对应，内部调用原 OAS 实现（`script_task` / `script_set_arg` / `copy_script_task` / `ConfigManager.*` / `log_service` / `log_stats_service` / `log_income`）。
+- [x] `GET /{script}/{task}/args` 与桌面 OAS 同配置同任务输出一致（`golden_diff` `args_orochi/args_activity/args_script` 3 例逐字段对比）。
+- [x] 按字段保存：`scheduler` 组写入后 `update_scheduler()` + `SchedulerBridge.refresh()` 广播新 `schedule`；普通参数只改该字段（`OasxArgsForm` 逐字段 `PUT value`）。
+- [x] 错误结构：非法 JSON / 重名 / 不存在配置 / 非法日期返回与 OAS 相同的 `detail`（`str` 或 `{message, fields}`；golden `error_*` 例覆盖）。
+- [x] 日志窗口：cursor 翻页、`older_cursor/live_cursor`、`has_older/reached_start`、`line_no/offset/byte_length` 与桌面 `log_service` 一致（golden `logs_window*` 2 例）。
+- [x] 统计：同一份日志样本，桌面 `log_stats_service.build_stats` 与安卓 `stats_day` 输出字段一致（golden `stats_dates/stats_day` 2 例）。
+- [x] WS 等价通道：`get_state/get_schedule/start/stop` + `{state:int}` / `{schedule}` 两消息；`result` 为一次性事件（`ScriptSession.publishState` 无 sticky，Step 2/3/13）。
+- [x] 契约夹具与覆盖率：以 `tools/golden_seed.py` + `tools/golden_fixtures/oas_golden.json`（桌面真实响应，31 例）与 `tools/contract_test.py`（29 组，含错误/边界/扩展路由）落地；未按 `tests/contract/fixtures/<route>/` 目录拆分，也未接入 CI（当前为本地命令运行）。
 
 ---
 
@@ -382,7 +388,8 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | 内容 | 来源 |
 |---|---|
 | 70 paths / 71 operations 与参数、响应 schema | `D:/PythonProgram/oas_openapi.json` |
-| 路由语义、错误码、响应字段 | `OnmyojiAutoScript/module/server/{script_router,log_router,stats_router,home_router,script_process,log_stats}.py`、`module/config/config_model.py`（`script_task`/`script_set_arg`）、`module/config/config_menu.py` |
+| 路由语义、错误码、响应字段 | `OnmyojiAutoScript/module/server/{script_router,log_router,stats_router,home_router,script_process,log_stats,income_router}.py`、`module/log_income.py`、`module/config/config_model.py`（`script_task`/`script_set_arg`）、`module/config/config_menu.py`、`assets/i18n/zh-CN.json` |
+| 安卓扩展路由（🧩） | `oas_router._logs_error_delete`（`DELETE /logs/errors/{id}`、`DELETE /logs/errors`）、`_logs_error_meta`（`GET /android/logs/errors/meta`） |
 | OASX 调用方式与模型字段 | `OASX/lib/api/api_client*.dart`、`lib/service/script_service*.dart`、`lib/modules/{args,home,log}/...` |
 | 安卓现状 | `android_oas/bootstrap.py`、`engine/ConfigEngineClient.java`、`script/ScriptSession.java`、`MonitorService.java`、`ui/OasController.kt` 等（`1.0.13-jp` + 工作区改动） |
 | 前序审计（遗留缺陷） | `.workbuddy/memory/2026-12-16.md`、`.workbuddy/memory/2026-12-15.md` |
@@ -429,9 +436,9 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
 
 ### 尚未完成（按路线图后续步骤）
 
-- [ ] `GET /{script}/start|stop` 与 `WS /ws/{script}` 等价状态通道（当前 `oas_router` 返回 501）：Step 2/3 `ScriptRegistry` + `ScriptSession` 改造
-- [ ] 日志/统计 SSE 等价增量推送（`stats_update` / 日志 `append` 事件）：Step 2/3
-- [ ] 现有 UI（`OasxArgsForm`/`TaskEditor`、`OasController`、日志页、统计页）改调 `OasApi`，替换旧自定义 RPC 与整表单保存：Step 4/5
+- [x] `GET /{script}/start|stop` 与 `WS /ws/{script}` 等价状态通道（当前 `oas_router` 返回 501）：Step 2/3 已落地（主进程 `OasScriptApi` + `ScriptRegistry` 实现；`oas_router` 的 `/{script}/start|stop` 仍固定 501）
+- [x] 日志/统计 SSE 等价增量推送（`stats_update` / 日志 `append` 事件）：Step 6 已落地（Binder 轮询等价实现：`pollScriptLogStream` / `pollScriptStatisticsStream`）
+- [x] 现有 UI（`OasxArgsForm`/`TaskEditor`、`OasController`、日志页、统计页）改调 `OasApi`，替换旧自定义 RPC 与整表单保存：Step 4/5 已落地
 - [x] 桌面 golden fixture 自动 diff（Step 7 已落地：`tools/golden_seed.py` + `tools/golden_diff.py` + `tools/golden_fixtures/oas_golden.json`，19 例对齐）
 
 ### Step 2/3（状态通道 + 审计遗留修复）— 2026-12-16
@@ -657,3 +664,14 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **测试与验证**：
   - `tools/contract_test.py` 新增 `GET /android/logs/errors/meta (android extension)` 组：旧英文 `taskLabel` 映射中文、中文 `taskLabel` 原样保留、无 `meta.json` 目录不返回、清空错误目录后返回 `{items:{}}` → **29 组通过**；`golden_diff.py` **31 例 PASSED**。
   - `:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（PHB110）临时 debuggable 覆盖安装（验证后恢复 build 配置并重打正式包）：错误列表 4 条旧记录全部显示 `个人突破`（旧 meta `RealmRaid` 经映射）+ `CDB/CDB-HJ · 时间` + 摘要（`Network error` / `IllegalStateException: 游戏进程已退出…` 两行省略）；点开详情头部显示 `个人突破` + `CDB · 12-17 10:36:30` + 红色 `Network error`，截图与日志正常，无崩溃。
+
+### Step 15（契约文档状态回填：§0/§3/§4.6/§5/§6/§7 与代码现状对齐）— 2026-12-17
+
+- §0：OAS 基准注明初始冻结 `845c8fe7` 与当前运行时 `5d73a2c`（branch `fix-jp`，dirty）。
+- §3：状态列按当前代码回填——3.1 全部路由（1/2/3/4/5/6/7/8/9/10/11/12/13/16/17/18/19/20/23）标 ✅ 并注明实现落点（Step 1/2/3/4/5b），14/15 路由+API 就绪但 UI 未接拖拽复制入口标 🟡；3.2 日志 24/26/27/28 改 ✅（26/27 注明 🧩 meta 扩展）；3.3 统计 29/30 改 ✅；3.4 仅保留 `notify_test` ❌（本地通知已可用无测试入口）与 `export_diagnostic` 🟡。
+- §4.6：安卓映射说明改为「一次性 `{result}` 事件、无 id/重放，Step 13 带中文 `taskLabel`」。
+- §5：API/WS/args/dashboard/statistics/log/translation 各行改为当前落点与状态（`api/OasApi.kt`、`api/OasModels.kt`、`script/ScriptRegistry.kt`、`api/OasScriptApi.kt`、`engine/TaskDashboard.kt`），保留 dashboard 🟡（未接拖拽复制 UI / 关联配置 scope）。
+- §6：替换清单逐行标注落地 Step（Step 8 已删旧写 RPC；当前仅保留 `list_presets/task_catalog/schedule_view/labels/initialize/start_scheduler/refresh_schedule` 内部 helper）。
+- §7：验收清单全部勾选并注明实际实现（golden 31 例 + contract_test 29 组；未按路由目录拆夹具、未接 CI）。
+- §8：补充 `income_router.py`/`log_income.py`/`zh-CN.json` 与 🧩 扩展路由来源。
+- 校验：`contract_test.py` 29 组通过、`golden_diff.py` 31 例 PASSED 不变（仅文档改动）。
