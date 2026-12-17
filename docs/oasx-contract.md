@@ -100,8 +100,8 @@
 | 37 | GET | `/home/kill_server` | 关闭图像/OCR 服务并标记退出 | `killServer` | ➖ 安卓 `stopService` / 杀进程替代 |
 | 38 | GET | `/home/update_info` | OAS 仓库更新信息 | `getUpdateInfo` | ➖ `ApkUpdateManager` / `RuntimeUpdater` 自有模型 |
 | 39 | GET | `/home/execute_update` | 拉取 OAS 更新 | `getExecuteUpdate` | ➖ 同上 |
-| 40 | PUT | `/home/chinese_translate` | 上传中文翻译表 | `putChineseTranslate` | ➖ 文案已静态提取到 `android_oas/oasx_labels.py` |
-| 41 | GET | `/home/additional_translate` | 读取附加翻译 | `getAdditionalTranslate` | ➖ 同上 |
+| 40 | PUT | `/home/chinese_translate` | ~~上传中文翻译表~~（OAS `5d73a2c6` 已移除；翻译改为后端 `assets/i18n/zh-CN.json` 单源下发） | —（OASX 仍保留旧方法但不再依赖） | ➖ 安卓不提供上传入口 |
+| 41 | GET | `/home/additional_translate` | `{en-US: {...}, zh-CN: {...}}`：`assets/i18n/<lang>.json` 按任务分组后递归扁平化（`I18n.load_additions`） | `getAdditionalTranslate` → `LocaleService.refreshTransFromRemote` 追加到 GetX 翻译表 | ✅ 安卓 `labels()` 直接读取运行时 `assets/i18n/zh-CN.json` 并扁平化（同源，无需走 HTTP）；`oasx_labels.py` 静态文案兜底 |
 | 42 | GET | `/home/export_diagnostic` | 打包诊断 zip，`{success,path,error?}` | —（OASX 未调用） | 🟡 `DeviceSession.diagnosticsReport()` 文本 + `ErrorLogMarkdownExporter`，无 zip/统一结构 |
 
 ### 3.5 标注工具（`tool_router`，30 paths，全部 ➖ 桌面专属，不移植）
@@ -618,3 +618,12 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
   - `tools/contract_test.py` → **27 组通过**（收益组改为 4 条快照：01-04 08:00 / 01-05 12:00 / 01-06 09:00 / 01-06 18:30，断言同日 `baseline_date == date` 与 `baseline_collected_at`、跨日基准、首日无基准 delta 全 null、history 当日值取最后一条、`DELETE ?dates=` 后 remaining=2、空 `dates` 清空全部）。
   - `tools/golden_seed.py` 增加同日两条快照与 `income_day_cross_day`、`income_day_first`、`income_delete_all` 用例并 `--update` 重生成 fixture → `golden_diff.py` **31 例 PASSED**。
   - `:app:assembleRelease --offline` 成功；真机（PHB110）验证（临时 debuggable 写入含同日两次快照的样例，验证后恢复配置并清数据、重装正式包）：今天 `采集于 12-17 12:30 · 对比 同日上次 09:00`、12-16 `对比 12-15 08:00`、12-15 `对比 暂无对比基准` 且差值全 `—`、页脚新文案、`未读取` 正常，无崩溃。
+
+### Step 12（翻译项：运行时翻译表同步 OAS 单源 i18n + 覆盖审计）— 2026-12-17
+
+OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json`（按任务分组）下发，移除 `PUT /home/chinese_translate` 与 `module/config/i18n/zh-CN.json`，新增 `dev_tools/i18n_audit.py`（审计 task/group/field/help/enum 缺译，当前 1115/1115 无缺失）。同时 Hunt 新增 4 个麒麟预设字段（`kirin_{fire,wind,water,lightning}_group_team`）及译文，旧运行时包缺这 4 个 key，真机上麒麟任务配置显示原始字段名。
+
+- **运行时包重建**：`tools/export-runtime.py --source D:/PythonProgram/OnmyojiAutoScript` → 3724 文件（`sourceCommit 5d73a2c`，`archiveSha256 e681a9ed…`），同步 `assets/i18n/zh-CN.json`（新增 4 个 `kirin_*_group_team`、更新 `switch_group_team_help`）与 `tasks/Hunt/{config,script_task}.py` 等 6 个变更文件。
+- **安卓翻译链路**：`bootstrap.labels()` 已按「`task_titles` + `oasx_labels` 静态文案 → 运行时 `assets/i18n/zh-CN.json` 递归扁平化」合并（后者覆盖前者），与 OAS 单源一致；`module/config/i18n/zh-CN.json` 不存在时自动跳过（兼容旧运行时）。
+- **防回归**：`tools/contract_test.py` 新增 `task translations (runtime zh-CN coverage)` 组：遍历 `/script_menu` 全部 58 个任务的 `/android/{task}/args`，收集 group/字段名/description/enumEnum，断言非中文 key 全部能在 `labels()` 找到译文；当前 **28 组通过**、0 缺失。
+- **验证**：`golden_diff.py` 重生成 fixture 后 **31 例 PASSED**（运行时含新 Hunt 字段，`config_export_android` 随之更新）；`assembleRelease` 成功并真机覆盖安装验证。

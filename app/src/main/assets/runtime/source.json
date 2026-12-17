@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "2f357ec",
+    "sourceCommit": "5d73a2c",
     "branch": "fix-jp",
     "committedAt": "2026-12-17",
-    "description": "fix(DemonMartialTrials): 重裁日服素材并修复调度白名单勾选无效",
+    "description": "refactor(i18n): 翻译改由后端单源下发、按任务分组并补齐审计与译文",
     "dirty": true
   },
-  "archiveSha256": "0a3e9f9d05f4a18b258fa1df774b985362ffe432133dfa0d8821b72e1945dde4"
+  "archiveSha256": "e681a9ed9e8bef1c00a9765ffe935d3a38b57260b7e6373379939084f81da7c7"
 }

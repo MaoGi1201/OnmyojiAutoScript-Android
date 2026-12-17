@@ -423,6 +423,34 @@ def main() -> int:
         assert engine._task_is_running('android', 'Orochi') is False  # dead pid no longer blocks
         passed.append('runner-state running guard')
 
+        # ---- task translation coverage (runtime assets/i18n/zh-CN.json + static tables)
+        labels = json.loads(engine.labels())
+        menu_tasks = []
+        for names in menu.values():
+            for name in names if isinstance(names, list) else []:
+                if isinstance(name, str):
+                    menu_tasks.append(name)
+        missing_keys = {}
+        for task in dict.fromkeys(menu_tasks):
+            groups = ok(engine, 'GET', f'/android/{task}/args')
+            for group, items in groups.items():
+                keys = [group]
+                for item in items or []:
+                    keys.append(item.get('name'))
+                    if item.get('description'):
+                        keys.append(item['description'])
+                    keys.extend(item.get('enumEnum') or [])
+                for key in keys:
+                    if not key:
+                        continue
+                    text = str(key)
+                    if any('\u4e00' <= ch <= '\u9fff' for ch in text) or text.isdigit():
+                        continue
+                    if text not in labels:
+                        missing_keys.setdefault(text, task)
+        assert not missing_keys, f'untranslated task keys: {missing_keys}'
+        passed.append('task translations (runtime zh-CN coverage)')
+
         # ---- unimplemented / unknown
         fail(engine, 'GET', '/android/start', 501)
         fail(engine, 'GET', '/no/such/route', 404)
