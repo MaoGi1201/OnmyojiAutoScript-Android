@@ -459,6 +459,46 @@ def main() -> int:
         assert engine._task_is_running('android', 'Orochi') is False  # dead pid no longer blocks
         passed.append('runner-state running guard + task label')
 
+        # ---- result channel payload (TaskEnd carries only the task id, no English message)
+        import types
+        from android_oas import android_host
+        class TaskEnd(Exception):
+            pass
+        class GameStuckError(Exception):
+            pass
+        class _ResultHost:
+            def __init__(self): self.frames = []
+            def publishState(self, text): self.frames.append(text)
+            def notifyStateChanged(self): pass
+        class _FakeScript:
+            def run(self, command, *args, **kwargs): return command
+            def save_error_log(self, *args, **kwargs): return None
+            def _handle_task_exception(self, e, command): return 'original'
+            def get_next_task(self): return None
+        result_host = _ResultHost()
+        result_module = types.SimpleNamespace(Script=_FakeScript)
+        install_state = android_host.install(result_module, result_host)
+        result_script = _FakeScript()
+        install_state(result_script)
+        assert result_script._handle_task_exception(TaskEnd('TalismanPass'), 'TalismanPass') == 'original'
+        done = json.loads(result_host.frames[-1])['result']
+        assert done['status'] == 'finished' and done['error'] == 'TaskEnd', done
+        assert done['taskLabel'] == engine.task_label('TalismanPass') != 'TalismanPass', done
+        assert done.get('message') == '', done
+        result_script._handle_task_exception(GameStuckError('画面卡住'), 'Orochi')
+        stuck = json.loads(result_host.frames[-1])['result']
+        assert stuck['status'] == 'game_stuck' and stuck['error'] == 'GameStuckError', stuck
+        assert stuck['taskLabel'] == engine.task_label('Orochi') and stuck['message'] == '画面卡住', stuck
+        # GotoMain (返回庭院) is scheduler idle housekeeping: a successful run must not
+        # publish a result frame, otherwise it overwrites the task's completion notice.
+        frames_before = len(result_host.frames)
+        assert result_script._handle_task_exception(TaskEnd('GotoMain'), 'GotoMain') == 'original'
+        assert len(result_host.frames) == frames_before, result_host.frames[frames_before:]
+        result_script._handle_task_exception(GameStuckError('画面卡住'), 'GotoMain')
+        gm = json.loads(result_host.frames[-1])['result']
+        assert gm['status'] == 'game_stuck' and gm['task'] == 'GotoMain', gm
+        passed.append('result channel payload (TaskEnd message cleared, GotoMain success silent)')
+
         # ---- task translation coverage (runtime assets/i18n/zh-CN.json + static tables)
         labels = json.loads(engine.labels())
         menu_tasks = []

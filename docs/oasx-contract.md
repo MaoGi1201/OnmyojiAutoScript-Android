@@ -269,7 +269,7 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `start` 语义 | 建立绑定 → 服务端置 `running` 并广播 `state=1` → 子进程启动 → 推 schedule 帧 |
 | `stop` 语义 | 服务端广播 `state=0` → 终止子进程 → 清理模型 |
 
-> 安卓映射：`ScriptSession`（:script）→ `IScriptCallback.onState/onLog/onError`（Binder）→ 主进程 `ScriptRegistry`。payload 只含上表两种消息，不混入 `message` / `result` 常驻字段；任务结果为独立的一次性 `{result}` 事件（`publishState` 仅转发当次 payload、不重放，`MonitorService.handleResult` 消费一次；Step 13 起带中文 `taskLabel`）。
+> 安卓映射：`ScriptSession`（:script）→ `IScriptCallback.onState/onLog/onError`（Binder）→ 主进程 `ScriptRegistry`。payload 只含上表两种消息，不混入 `message` / `result` 常驻字段；任务结果为独立的一次性 `{result}` 事件（`publishState` 仅转发当次 payload、不重放，`MonitorService.handleResult` 消费一次；Step 13 起带中文 `taskLabel`；Step 16 起 `TaskEnd` 的 `message` 置空、内部 `GotoMain` 成功帧不再发布）。
 >
 > 连接建立后服务端立即先推一帧 `{state}` 与一帧 `{schedule}`；`start`/`stop` 也会广播 `{state}`；客户端可随时发送 `get_state` / `get_schedule` 拉取当前值。
 
@@ -675,3 +675,17 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - §7：验收清单全部勾选并注明实际实现（golden 31 例 + contract_test 29 组；未按路由目录拆夹具、未接 CI）。
 - §8：补充 `income_router.py`/`log_income.py`/`zh-CN.json` 与 🧩 扩展路由来源。
 - 校验：`contract_test.py` 29 组通过、`golden_diff.py` 31 例 PASSED 不变（仅文档改动）。
+
+### Step 16（真机通知栏中文验证 + TaskEnd 英文消息/GotoMain 噪音修复）— 2026-12-18
+
+- **真机链路**：PHB110（`192.168.66.33:5555`）未安装外部 Shizuku（`moe.shizuku.privileged.api` 不存在），应用通过「内置 ADB」免调试通道连接（`[连接] 免调试通道：命中上一会话遗留的桥接 binder，直接接管 … Shizuku 服务已连接 · 内置 ADB`，uid=2000），设备弹层显示「Shizuku 服务 · 已连接」；冷启动后需在「设备与游戏」点一次「授权并连接」（当前不自动重连，见遗留）。
+- **问题 1（TaskEnd 英文消息）**：`TaskEnd('TalismanPass')` 的参数只是任务 ID，`android_host._handle_task_exception` 把 `str(e)` 当 `message` 发送，`MonitorService.handleResult` 又优先显示 `message`，导致完成通知变成「花合战：TalismanPass」。
+  - `android_host.py`：`TaskEnd` 时 `message=''`；`MonitorService.java`：防御性忽略 `status=finished && (error=TaskEnd || message==task)` 的 message。
+- **问题 2（GotoMain 噪音）**：调度器每次进入等待都会运行内部任务 `GotoMain`（返回庭院），其 `TaskEnd` 结果帧会在真实任务完成后约 1–2 秒内覆盖通知（实测完成「花合战」后立刻被「返回庭院：任务完成」覆盖）。
+  - `android_host.py`：`TaskEnd` + `command == 'GotoMain'` 不发布结果帧（失败仍上报）；
+  - `MonitorService.java`：兜底忽略 `task=GotoMain && status=finished` 的结果帧（兼容旧运行时）。
+- **测试**：`tools/contract_test.py` 新增 `result channel payload (TaskEnd message cleared, GotoMain success silent)` 组（TaskEnd→finished 且 message 为空、taskLabel 中文；GameStuckError→game_stuck 且 message 保留；GotoMain 成功不发布、GotoMain 失败仍发布）→ **30 组通过**；`golden_diff.py` **31 例 PASSED**。
+- **真机验证**（PHB110，正式 release 包）：
+  - `contract_test` 后重打 `assembleRelease` 覆盖安装；连接内置 ADB 后临时禁用「个人突破」、将「花合战」设为立即运行、启动调度；
+  - 设备端高频采样通知文案约 2 分钟：仅出现 `OASA · 任务完成 / 花合战：任务完成`（204 次采样保持稳定，无 `TalismanPass`、无 `返回庭院` 覆盖）；通知栏截图确认标题「OASA · 任务完成」、正文「花合战：…」；
+  - 验证后停止调度、恢复「个人突破」启用（已启用 22）；「花合战」下次运行时间由 OAS 正常回写（05:58）。

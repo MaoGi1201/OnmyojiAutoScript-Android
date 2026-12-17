@@ -327,7 +327,16 @@ def install(script_module, host):
                 'ScriptError': 'fatal',
                 'RequestHumanTakeover': 'takeover',
             }.get(name, 'failed')
-            _emit_result(host, dict(status=status, task=command, error=name, message=str(e)[:300]))
+            # GotoMain is the scheduler's idle housekeeping ("返回庭院"). A successful
+            # run is not a user task; publishing it would overwrite the real task's
+            # completion notice right after it finishes. Failures still report.
+            if name == 'TaskEnd' and command == 'GotoMain':
+                return original_handler(self, e, command)
+            # TaskEnd's argument is only the task id (e.g. TaskEnd('TalismanPass'));
+            # forwarding it as `message` made the Chinese completion notice read
+            # "花合战：TalismanPass". Leave it empty so the UI uses its Chinese label.
+            message = '' if name == 'TaskEnd' else str(e)[:300]
+            _emit_result(host, dict(status=status, task=command, error=name, message=message))
             return original_handler(self, e, command)
 
         script_class._handle_task_exception = _handle_task_exception

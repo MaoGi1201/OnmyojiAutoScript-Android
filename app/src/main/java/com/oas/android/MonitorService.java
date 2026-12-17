@@ -232,9 +232,15 @@ public final class MonitorService extends Service {
             String taskLabel = optText(json, "taskLabel");
             String message = optText(json, "message");
             String errorType = json.optString("error", "");
+            // Idle housekeeping ("返回庭院") must not overwrite the last task's
+            // completion notice; failures of GotoMain still surface below.
+            if ("GotoMain".equals(task) && "finished".equals(status)) return;
             resultFrameSeen = true;
             // android_host sends the Chinese task name in taskLabel; keep the raw
             // id only as a fallback for frames from an older runtime.
+            // Old runtimes forwarded TaskEnd's argument (the task id) as `message`,
+            // which turned the completion notice into "花合战：TalismanPass".
+            if ("finished".equals(status) && ("TaskEnd".equals(errorType) || message.equals(task))) message = "";
             String label = !taskLabel.isEmpty() ? taskLabel : (task.isEmpty() ? "任务" : task);
             String statusText = statusLabel(status);
             String detail;
