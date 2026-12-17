@@ -227,16 +227,8 @@ class OasController(internal val activity: Activity) {
             )
         }
     }
-    private fun parseTasks(raw: String, preset: String): List<TaskItem> {
-        val values = JSONArray(raw)
-        // The dashboard is a disk read; running state comes only from the live frame.
-        return (0 until values.length()).map { index ->
-            val item = values.getJSONObject(index)
-            TaskItem(item.getString("id"), item.getString("label"), item.optBoolean("enabled"),
-                item.optBoolean("runnable"), item.optBoolean("deferred"), item.optBoolean("hasScheduler"), item.optString("nextRun", ""),
-                item.getString("groupId"), item.getString("groupLabel"), false, preset)
-        }
-    }
+    private fun parseTasks(raw: String, preset: String): List<TaskItem> =
+        parseDashboardTasks(raw, preset, session.taskActive.get() && preset == session.runningPreset)
     /**
      * Overlay the live scheduler frame pushed from :script onto the DB-backed list.
      * Frame shape (identical to OASX's schedule message):

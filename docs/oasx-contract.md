@@ -779,3 +779,15 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - **根因**：桥接进程 `com.oas.android:oas_shell` 独立存活（关闭 App/force-stop 后仍保留虚拟屏与游戏）。App 冷启动后 `BridgeAttachProvider.offered`（进程内静态变量）为空，桥接心跳每 5s 才发布一次；`connectAuto()` 在 `offered == null` 时直接进入 `probePort(5555) → connectEmbedded()`，其 cleanup 命令 `kill -9 $(pidof com.oas.android:oas_shell)` 会杀掉仍在运行的旧桥，旧桥持有的虚拟屏与游戏任务随之销毁。用户重开 App 后立即点「授权并连接」正好命中该时间窗。
   - **修复**（`DeviceSession.java`）：`attachEmbeddedBinder()` 成功时写入 `MainActivity` prefs `bridgeRunning=true`、`linkToDeath` 时置 false；`connectAuto()` 在「遗留 binder」分支后新增分支：若 `offered == null && wasBridgeRunning()`，先等一次心跳（最多 5.6s）并直接接管（`heartbeat-wait`），超时才判定旧桥退出并走 5555 重建。`attachEmbeddedBinder()` 同时校验桥接 `status()` 的 `version` 必须等于 `BuildConfig.VERSION_CODE`（旧版本桥接在 APK 升级后会被识别并重建，避免沿用旧代码）。
   - **真机验证**：`am force-stop com.oas.android` 后 `oas_shell` PID `12388`、虚拟屏 Display #20、游戏 PID `12568` 全部存活；重新打开 OASA 点「授权并连接」，日志 `bridge attached via heartbeat-pending, uid=2000, version=26`，`oas_shell` PID 不变、Display #20 与游戏原样保留。
+
+### Step 23（任务页不显示「运行中」、运行中任务可被取消、排序失效）— 2026-12-18
+
+- **现象**：调度器运行时，任务页仍按普通时间列表展示，没有「运行中」徽标、运行中任务不在队首，勾选/立即运行/等待仍可对运行中任务操作（可被取消勾选），排序与 OASX 不一致。
+- **根因**：`de07ab5`（1.0.14 起）把 `OasController.applyScheduleSnapshot()` 合并逻辑替换为 `TaskDashboard.rows()`（catalog + 调度帧，帧里已正确算出 `running`），但 `parseTasks()` 仍沿用旧实现把 `TaskItem.running` **写死为 false**，导致 TaskDashboard 产出的 `running` 字段被丢弃：
+  - `TaskStatusPanel` 的 `bucketOf()` 永远进不了 `RUNNING` 桶 → 无「运行中」徽标、排序退化为纯 `nextRun`；
+  - `locked = task.running || ...` 恒为 false，`mutateSchedule()` 的 `if(task.running)` 拦截失效 → 运行中任务仍可被取消勾选/改时间；
+  - 任务目录页与批量调度的 `!task.running` 过滤同样失效。
+  - 注：Step 22（DeviceSession 心跳接管 / DeviceBridge 分享面板收回）与本次无关；悬浮窗 `parseOverlayTasks()` 自行从 `ScriptSnapshot` 取 `runningTask`，未受影响。
+- **修复**：新增 `ui/ControllerModels.kt` 的 `internal fun parseDashboardTasks(raw, preset, runActive)`，读取行内 `running` 并用 `session.taskActive.get() && preset == session.runningPreset` 兜底过滤（防止被杀的调度进程留在缓存 dashboard JSON 里的 `running:true` 复活）；`OasController.parseTasks()` 改为调用该函数。
+- **测试**：新增 `ui/TaskDashboardTest.kt`（3 例：运行中槽位保留/排序桶、无运行会话丢弃陈旧 running、空闲帧无运行任务）；`:app:testDebugUnitTest` 33 例通过。
+- **真机验证**（PHB110，虚拟屏 Display #21，配置 CDB-HJ）：调度运行 RealmRaid 时，任务页第一行显示 `02:38 个人突破 [运行中]`（绿底选中条），后跟 `02:32 探索`、`07:27 结界蹭卡`；点运行中行勾选弹出 Toast「「个人突破」正在运行中，结束后才能调整」，任务不被取消；快捷按钮置灰。验证后已停止调度。
