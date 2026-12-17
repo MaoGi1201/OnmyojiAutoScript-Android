@@ -133,37 +133,6 @@ public final class MonitorService extends Service {
         }
     }
 
-    /** Chinese status text for notifications and persisted outcomes. */
-    private static String statusLabel(String status) {
-        switch (status) {
-            case "finished": return "任务完成";
-            case "cancelled": return "已停止";
-            case "failed": return "任务失败";
-            case "game_stuck": return "画面卡死";
-            case "takeover": return "需要人工处理";
-            case "fatal": return "脚本错误";
-            case "game_bug": return "游戏异常";
-            case "page_unknown": return "页面无法识别";
-            case "restarting": return "游戏未运行";
-            case "stuck": return "疑似卡死";
-            default: return status;
-        }
-    }
-
-    /** Chinese label for the exception type forwarded by android_host. */
-    private static String errorLabel(String errorType) {
-        switch (errorType) {
-            case "TaskEnd": return "任务结束";
-            case "GameStuckError": case "GameTooManyClickError": return "画面卡死";
-            case "GameNotRunningError": return "游戏未运行";
-            case "GameBugError": return "游戏异常";
-            case "GamePageUnknownError": return "页面无法识别";
-            case "ScriptError": return "脚本错误";
-            case "RequestHumanTakeover": return "需要人工处理";
-            default: return errorType;
-        }
-    }
-
     private void notifyResult(String title, String text) {
         try {
             PendingIntent open = PendingIntent.getActivity(this, 0,
@@ -227,54 +196,18 @@ public final class MonitorService extends Service {
     /** "result" field of the state frame, from android_host's exception funnel. */
     private void handleResult(org.json.JSONObject json) {
         try {
-            String status = json.optString("status", "");
-            String task = json.optString("task", "");
-            String taskLabel = optText(json, "taskLabel");
-            String message = optText(json, "message");
-            String errorType = json.optString("error", "");
-            // Idle housekeeping ("返回庭院") must not overwrite the last task's
-            // completion notice; failures of GotoMain still surface below.
-            if ("GotoMain".equals(task) && "finished".equals(status)) return;
+            ResultNotice notice = ResultNotice.describe(json);
+            if (notice == null) return;
             resultFrameSeen = true;
-            // android_host sends the Chinese task name in taskLabel; keep the raw
-            // id only as a fallback for frames from an older runtime.
-            // Old runtimes forwarded TaskEnd's argument (the task id) as `message`,
-            // which turned the completion notice into "花合战：TalismanPass".
-            if ("finished".equals(status) && ("TaskEnd".equals(errorType) || message.equals(task))) message = "";
-            String label = !taskLabel.isEmpty() ? taskLabel : (task.isEmpty() ? "任务" : task);
-            String statusText = statusLabel(status);
-            String detail;
-            if (!message.isEmpty()) detail = message;
-            else if ("finished".equals(status)) detail = statusText;
-            else if (!errorType.isEmpty()) {
-                String errorText = errorLabel(errorType);
-                detail = errorText.equals(statusText) ? statusText : statusText + " · " + errorText;
-            } else detail = statusText;
-            if ("restarting".equals(status)) {
-                // Transient: the scheduler just restarts the game and keeps going.
-                session.update(label + "：游戏未在运行，已转重启");
+            if (notice.restartMessage != null) {
+                session.update(notice.restartMessage);
                 return;
             }
-            persistOutcome(status, label + "：" + detail);
-            String title;
-            switch (status) {
-                case "finished": title = "OASA · 任务完成"; break;
-                case "game_stuck": title = "OASA · 画面卡死"; break;
-                case "takeover": title = "OASA · 需要人工处理"; break;
-                case "fatal": case "failed": case "game_bug": case "page_unknown":
-                    title = "OASA · 运行异常"; break;
-                default: title = "OASA · 运行结束";
-            }
-            notifyResult(title, label + "：" + detail);
+            persistOutcome(notice.status, notice.text);
+            notifyResult(notice.title, notice.text);
         } catch (Exception error) {
             android.util.Log.w("OAS", "bad result frame: " + json, error);
         }
-    }
-
-    private static String optText(org.json.JSONObject json, String key) {
-        String value = json.optString(key, "");
-        value = value == null ? "" : value.trim();
-        return value.length() > 300 ? value.substring(0, 300) : value;
     }
 
     private void execute(String action, String packageName, String engineTask, String preset) {
@@ -413,7 +346,7 @@ public final class MonitorService extends Service {
                 // write their own records and the user is looking at the screen.
                 String status = outcome[0] == null ? "finished" : outcome[0];
                 String detail = outcome[1] == null || outcome[1].isEmpty()
-                    ? ("finished".equals(status) ? "计划运行已结束" : statusLabel(status))
+                    ? ("finished".equals(status) ? "计划运行已结束" : ResultNotice.statusLabel(status))
                     : outcome[1];
                 if (!resultFrameSeen && !"stuck".equals(status)) persistOutcome(status, detail);
                 if (!resultFrameSeen) {

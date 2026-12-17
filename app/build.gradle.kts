@@ -134,4 +134,6 @@ dependencies {
     implementation("org.opencv:opencv:4.12.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (the mockable android.jar only has stubs).
+    testImplementation("org.json:json:20160810")
 }
