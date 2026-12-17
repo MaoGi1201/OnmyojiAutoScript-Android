@@ -80,6 +80,8 @@
 | 27 | GET | `/logs/errors/{error_id}` | query `log_limit_bytes=262144` | `ErrorDetailResponse`（`ErrorLogText` + `images: ErrorImageInfo[]`） | `getScriptErrorLogDetail` | 🟡 `get_error_log(error_id)` 返回 `{meta, logText, imagePaths}`，字段名/结构不同 |
 | 28 | GET | `/logs/errors/{error_id}/images/{image_name}` | path | PNG 二进制 | `getScriptErrorImage` / `buildScriptErrorImageUrl` | ❌ 无（安卓直接把本地路径交给 Compose 读取） |
 
+> 🧩 安卓扩展路由（桌面无，单列扩展命名空间）：`DELETE /logs/errors/{error_id}` / `DELETE /logs/errors`（删除错误记录并返回剩余列表）；`GET /android/logs/errors/meta`（返回各错误目录 `meta.json` 的 `task / taskLabel / summary / errorType / message / config / timeText / finishedAt / imageCount`，按错误目录 id 索引，供错误列表/详情显示中文失败任务名与原因；桌面 `/logs/errors*` 响应形状保持不变）。
+
 ### 3.3 统计（`stats_router`，3 paths）
 
 | # | 方法 | 路径 | 请求 | 响应 / 语义 | OASX 调用方 | 安卓现状 |
@@ -640,3 +642,18 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `lastKnownTask()`：卡死提示「最后状态」优先读 `state/runner-state.json` 的 `label`（调度帧仍保持桌面 `running/pending/waiting` 契约不变）。
 - **Kotlin 侧（`HomeScreen.kt`）**：新增 `resultStatusText`（覆盖 `stuck/game_stuck/takeover/fatal/game_bug/page_unknown/restarting`），`resultText` 与 `runs[]` 状态统一中文。
 - **测试与验证**：`tools/contract_test.py` 在 runner-state 组断言 `task_label('Orochi')` 为中文且与 `runner-state.json.label` 一致、未知任务原样返回 → **28 组通过**；`golden_diff.py` **31 例 PASSED**；`:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（PHB110）覆盖安装启动正常（当前 Shizuku 未连接，实际任务完成通知待用户运行任务确认）。
+
+### Step 14（错误日志页恢复失败任务名 + 原因：meta.json 经安卓扩展路由透出）— 2026-12-17
+
+问题：错误日志页切到桌面 `/logs/errors` 契约后，桌面 `ErrorLogItem` / `ErrorDetailResponse` 只含目录、时间、图片数，不含 `meta.json` 的 `task/taskLabel/summary`；`OasController.toErrorLogItem` 只能把配置名当标题（`taskLabel = scriptName`）、`summary = ""`，列表/详情/Markdown 导出都看不到失败任务名与原因。
+
+- **后端**：
+  - `android_host._write_error_meta`：新增 `_error_summary(error)`——异常消息为空时回落中文异常标签（`GameStuckError→画面卡死`、`ScriptError→脚本错误`、`RequestHumanTakeover→需要人工处理` 等），不再写出空摘要。
+  - `oas_router.py`：新增 🧩 安卓扩展路由 `GET /android/logs/errors/meta`（`_logs_error_meta()`）：扫描 `log/error/*/meta.json`，按错误目录 id 返回 `{items: {id: {id, task, taskLabel, summary, errorType, message, config, timeText, finishedAt, imageCount}}}`；旧 meta 里 `taskLabel == task`（英文 ID）时用 `bootstrap.task_label(task)` 映射为中文；无 `meta.json` 的目录不返回。桌面 `/logs/errors*` 响应形状不变（golden 不受影响）。
+- **Kotlin**：
+  - `OasModels.kt`：`OasErrorLogMeta`、`OasErrorLogMetaList`；`OasApi.getScriptErrorLogMeta()`。
+  - `OasController`：`errorMetaCache`（随列表刷新）；`toErrorLogItem(entry, meta)` 用 meta 的 `task/taskLabel/summary/config/timeText` 覆盖，缺失时回退 `scriptName`；`refreshErrorLogs` 同时拉列表 + meta；`openErrorLog` 复用缓存或按需拉 meta；`deleteErrorLog` 沿用缓存并从缓存移除被删项。
+  - `HomeScreen.kt`：错误列表时间行显示 `配置 · 时间`，摘要按已有样式显示；错误详情头部在标题（中文任务名）下显示 `配置 · 时间` 与红色摘要（最多 2 行省略）。
+- **测试与验证**：
+  - `tools/contract_test.py` 新增 `GET /android/logs/errors/meta (android extension)` 组：旧英文 `taskLabel` 映射中文、中文 `taskLabel` 原样保留、无 `meta.json` 目录不返回、清空错误目录后返回 `{items:{}}` → **29 组通过**；`golden_diff.py` **31 例 PASSED**。
+  - `:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（PHB110）临时 debuggable 覆盖安装（验证后恢复 build 配置并重打正式包）：错误列表 4 条旧记录全部显示 `个人突破`（旧 meta `RealmRaid` 经映射）+ `CDB/CDB-HJ · 时间` + 摘要（`Network error` / `IllegalStateException: 游戏进程已退出…` 两行省略）；点开详情头部显示 `个人突破` + `CDB · 12-17 10:36:30` + 红色 `Network error`，截图与日志正常，无崩溃。

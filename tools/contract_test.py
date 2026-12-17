@@ -294,10 +294,37 @@ def main() -> int:
         fail(engine, 'GET', '/logs/errors/missing', 404)
         passed.append('GET /logs/errors*')
 
+        # ---- error log meta (Android extension route: meta.json task label + summary)
+        (err_dir / 'meta.json').write_text(json.dumps({
+            'id': err_dir.name, 'timestampMs': 0, 'timeText': '12-17 10:00:00',
+            'config': 'android', 'task': 'Orochi', 'taskLabel': 'Orochi',
+            'summary': '画面卡死', 'errorType': 'GameStuckError', 'message': '',
+            'finishedAt': '2026-12-17T10:00:00', 'imageCount': 1,
+        }, ensure_ascii=False), encoding='utf-8')
+        meta_list = ok(engine, 'GET', '/android/logs/errors/meta')
+        meta_item = meta_list['items'].get(err_dir.name)
+        assert meta_item and meta_item['task'] == 'Orochi', meta_list
+        assert meta_item['taskLabel'] == engine.task_label('Orochi') and meta_item['taskLabel'] != 'Orochi', meta_item
+        assert meta_item['summary'] == '画面卡死' and meta_item['config'] == 'android', meta_item
+        assert meta_item['imageCount'] == 1 and meta_item['errorType'] == 'GameStuckError', meta_item
+        # A directory without meta.json is simply absent from the meta map.
+        no_meta_dir = root / 'log' / 'error' / f'android_{int(time.time() * 1000) + 2}'
+        no_meta_dir.mkdir(parents=True)
+        (no_meta_dir / 'log.txt').write_text('no meta\n', encoding='utf-8')
+        assert no_meta_dir.name not in ok(engine, 'GET', '/android/logs/errors/meta')['items']
+        passed.append('GET /android/logs/errors/meta (android extension)')
+
         # ---- error log delete (Android extension routes; desktop has no delete route)
         err_dir2 = root / 'log' / 'error' / f'android_{int(time.time() * 1000) + 1}'
         err_dir2.mkdir(parents=True)
         (err_dir2 / 'log.txt').write_text('boom2\n', encoding='utf-8')
+        # Chinese taskLabel written by the new runtime is preserved as-is.
+        (err_dir2 / 'meta.json').write_text(json.dumps({
+            'id': err_dir2.name, 'config': 'android', 'task': 'Orochi',
+            'taskLabel': '八岐大蛇', 'summary': '任务异常', 'imageCount': 0,
+        }, ensure_ascii=False), encoding='utf-8')
+        meta2 = ok(engine, 'GET', '/android/logs/errors/meta')['items'].get(err_dir2.name)
+        assert meta2 and meta2['taskLabel'] == '八岐大蛇', meta2
         remaining = ok(engine, 'DELETE', f'/logs/errors/{err_dir2.name}')
         assert all(item['id'] != err_dir2.name for item in remaining['items']), remaining
         assert not err_dir2.exists()
@@ -305,6 +332,7 @@ def main() -> int:
         cleared = ok(engine, 'DELETE', '/logs/errors')
         assert cleared['items'] == [], cleared
         assert not err_dir.exists()
+        assert ok(engine, 'GET', '/android/logs/errors/meta') == {'items': {}}
         passed.append('DELETE /logs/errors* (android extension)')
 
         # ---- income routes (module/server/income_router.py: /income/*)

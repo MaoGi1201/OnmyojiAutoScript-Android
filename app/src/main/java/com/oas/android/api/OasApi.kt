@@ -366,6 +366,19 @@ class OasApi(private val engine: ConfigEngineClient) {
         return OasErrorLogList.fromJson(reply)
     }
 
+    /**
+     * GET /android/logs/errors/meta (Android extension route).
+     *
+     * Desktop /logs/errors carries only directory/time/image_count; the failed task
+     * label and summary are written to each error directory's meta.json by
+     * android_host._write_error_meta. Keyed by error directory id.
+     */
+    fun getScriptErrorLogMeta(): OasErrorLogMetaList {
+        val reply = request("GET", "/android/logs/errors/meta") as? JSONObject
+            ?: throw OasApiException(500, "无效的错误日志元信息响应")
+        return OasErrorLogMetaList.fromJson(reply)
+    }
+
     // ------------------------------------------------------------------ stats
     /** GET /stats/{script_name}/dates */
     fun getScriptStatisticsDates(scriptName: String): OasStatsDates {

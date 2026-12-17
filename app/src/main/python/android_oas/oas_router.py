@@ -553,6 +553,58 @@ def _logs_errors(query: Any) -> dict:
         raise _log_error(error) from error
 
 
+def _logs_error_meta() -> dict:
+    """GET /android/logs/errors/meta (Android extension route).
+
+    Desktop ErrorLogItem only exposes directory/time/image_count; the failed task
+    name and reason live in each error directory's meta.json (written by
+    android_host._write_error_meta). OASX never reads them, so Android exposes
+    them through this extension instead of altering the desktop /logs/errors shape.
+    """
+    _service, ls = _log_service()
+    items: dict[str, dict] = {}
+    root = Path(ls.ERROR_LOG_ROOT)
+    if root.is_dir():
+        for child in sorted(root.iterdir(), key=lambda p: p.name):
+            if not child.is_dir():
+                continue
+            meta_path = child / 'meta.json'
+            if not meta_path.is_file():
+                continue
+            try:
+                meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            except Exception:
+                continue
+            if not isinstance(meta, dict):
+                continue
+            task = str(meta.get('task') or '')
+            label = str(meta.get('taskLabel') or '').strip()
+            # Older meta.json wrote the raw English task id as taskLabel; map it
+            # through the same translation table the task list uses.
+            if task and (not label or label == task):
+                try:
+                    label = _bootstrap().task_label(task)
+                except Exception:
+                    label = label or task
+            try:
+                image_count = int(meta.get('imageCount') or 0)
+            except Exception:
+                image_count = 0
+            items[child.name] = {
+                'id': child.name,
+                'task': task,
+                'taskLabel': label,
+                'summary': str(meta.get('summary') or ''),
+                'errorType': str(meta.get('errorType') or ''),
+                'message': str(meta.get('message') or ''),
+                'config': str(meta.get('config') or ''),
+                'timeText': str(meta.get('timeText') or ''),
+                'finishedAt': str(meta.get('finishedAt') or ''),
+                'imageCount': image_count,
+            }
+    return {'items': items}
+
+
 def _logs_error_detail(error_id: str, query: Any) -> dict:
     service, ls = _log_service()
     log_limit_bytes = _int_query(query, 'log_limit_bytes', ls.DEFAULT_ERROR_LOG_LIMIT_BYTES,
@@ -838,6 +890,8 @@ def _dispatch(method: str, path: str, query: Any, body: Any):
         return 200, _task_copy(query, group=True)
 
     # ---- logs (specific before generic)
+    if method == 'GET' and path == '/android/logs/errors/meta':
+        return 200, _logs_error_meta()
     if method == 'GET' and path == '/logs/errors':
         return 200, _logs_errors(query)
     if method == 'DELETE' and path == '/logs/errors':

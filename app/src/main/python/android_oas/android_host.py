@@ -245,6 +245,27 @@ def install(script_module, host):
             from pathlib import Path as _Path
             return _Path('./log/error')
 
+    _ERROR_LABELS = {
+        'TaskEnd': '任务结束',
+        'GameStuckError': '画面卡死',
+        'GameTooManyClickError': '画面卡死',
+        'GameNotRunningError': '游戏未运行',
+        'GameBugError': '游戏异常',
+        'GamePageUnknownError': '页面无法识别',
+        'ScriptError': '脚本错误',
+        'RequestHumanTakeover': '需要人工处理',
+    }
+
+    def _error_summary(error):
+        """Failure summary for error meta.json; empty exceptions get a Chinese label."""
+        if error is None:
+            return '任务异常'
+        text = str(error).strip()
+        if text:
+            return text[:200]
+        name = type(error).__name__
+        return _ERROR_LABELS.get(name, name or '任务异常')
+
     def _write_error_meta(script, folder, command):
         """Record which task failed and why, next to the screenshots upstream saved."""
         import json as _json
@@ -261,7 +282,7 @@ def install(script_module, host):
         error = getattr(script, '_oas_last_error', None)
         import time as _time
         ts = int(_time.time() * 1000)
-        summary = (str(error)[:200] if error is not None else '任务异常')
+        summary = _error_summary(error)
         meta = dict(
             id=folder.name,
             timestampMs=ts,

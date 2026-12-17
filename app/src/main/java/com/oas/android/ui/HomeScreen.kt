@@ -1267,7 +1267,12 @@ private fun ErrorLogListPanel(controller: OasController) {
                             Text(item.taskLabel.ifBlank { "异常" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("· ${item.imageCount} 张图", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Text(item.timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                        Text(
+                            if(item.config.isNotBlank()) "${item.config} · ${item.timeText}" else item.timeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                         if(item.summary.isNotBlank()) {
                             Text(
                                 item.summary,
@@ -1315,7 +1320,21 @@ private fun ErrorLogDetailPanel(
             }
             Column(Modifier.weight(1f)) {
                 Text(detail.item.taskLabel.ifBlank { "错误详情" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(detail.item.timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if(detail.item.config.isNotBlank()) "${detail.item.config} · ${detail.item.timeText}" else detail.item.timeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if(detail.item.summary.isNotBlank()) {
+                    Text(
+                        detail.item.summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             OutlinedButton(
                 onClick = onExportMarkdown,

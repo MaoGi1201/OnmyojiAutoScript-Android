@@ -205,6 +205,49 @@ data class OasErrorLogList(
     }
 }
 
+/** GET /android/logs/errors/meta item (Android extension: meta.json next to each error dir). */
+data class OasErrorLogMeta(
+    val id: String,
+    val task: String,
+    val taskLabel: String,
+    val summary: String,
+    val errorType: String,
+    val message: String,
+    val config: String,
+    val timeText: String,
+    val finishedAt: String,
+    val imageCount: Int,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = OasErrorLogMeta(
+            id = json.optString("id"),
+            task = json.optString("task"),
+            taskLabel = json.optString("taskLabel"),
+            summary = json.optString("summary"),
+            errorType = json.optString("errorType"),
+            message = json.optString("message"),
+            config = json.optString("config"),
+            timeText = json.optString("timeText"),
+            finishedAt = json.optString("finishedAt"),
+            imageCount = json.optInt("imageCount"),
+        )
+    }
+}
+
+data class OasErrorLogMetaList(val items: Map<String, OasErrorLogMeta>) {
+    companion object {
+        fun fromJson(json: JSONObject): OasErrorLogMetaList {
+            val raw = json.optJSONObject("items")
+            val items = linkedMapOf<String, OasErrorLogMeta>()
+            if (raw != null) for (key in raw.keys()) {
+                val item = raw.optJSONObject(key) ?: continue
+                items[key] = OasErrorLogMeta.fromJson(item)
+            }
+            return OasErrorLogMetaList(items)
+        }
+    }
+}
+
 data class OasErrorLogText(
     val fileName: String,
     val content: String,

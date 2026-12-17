@@ -9,6 +9,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.*
 import com.oas.android.*
+import com.oas.android.api.OasErrorLogMeta
 import com.oas.android.api.OasIncomeDay
 import com.oas.android.api.OasIncomeHistory
 import com.oas.android.api.OasLogLine
@@ -129,6 +130,8 @@ class OasController(private val activity: Activity) {
     var errorLogs by mutableStateOf<List<ErrorLogItem>>(emptyList()); private set
     var selectedError by mutableStateOf<ErrorLogDetail?>(null); private set
     var errorLogsLoading by mutableStateOf(false); private set
+    /** Error meta (task label / summary) keyed by error dir id; refreshed with the list. */
+    @Volatile private var errorMetaCache: Map<String, OasErrorLogMeta> = emptyMap()
     var statsDates by mutableStateOf<List<String>>(emptyList()); private set
     var statsSelectedDate by mutableStateOf(""); private set
     var statsDay by mutableStateOf<StatsDayData?>(null); private set
@@ -755,13 +758,17 @@ class OasController(private val activity: Activity) {
         }
     }
 
-    private fun toErrorLogItem(entry: com.oas.android.api.OasErrorLogItem): ErrorLogItem = ErrorLogItem(
+    private fun toErrorLogItem(
+        entry: com.oas.android.api.OasErrorLogItem,
+        meta: OasErrorLogMeta? = null
+    ): ErrorLogItem = ErrorLogItem(
         id = entry.id,
-        timeText = entry.time.ifBlank { entry.id },
-        config = entry.scriptName.orEmpty(),
-        task = "",
-        taskLabel = entry.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
-        summary = "",
+        timeText = meta?.timeText?.takeIf { it.isNotBlank() } ?: entry.time.ifBlank { entry.id },
+        config = meta?.config?.takeIf { it.isNotBlank() } ?: entry.scriptName.orEmpty(),
+        task = meta?.task.orEmpty(),
+        taskLabel = meta?.taskLabel?.takeIf { it.isNotBlank() }
+            ?: entry.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
+        summary = meta?.summary.orEmpty(),
         imageCount = entry.imageCount
     )
 
@@ -771,7 +778,11 @@ class OasController(private val activity: Activity) {
         executor.submit {
             try {
                 val list = oasApi.getScriptErrorLogs(limit = 100)
-                val items = list.items.map { toErrorLogItem(it) }
+                // Android extension: meta.json carries the failed task label + reason,
+                // which the desktop /logs/errors response does not include.
+                val meta = try { oasApi.getScriptErrorLogMeta().items } catch(_: Throwable) { emptyMap() }
+                errorMetaCache = meta
+                val items = list.items.map { toErrorLogItem(it, meta[it.id]) }
                 ui { errorLogs = items; errorLogsLoading = false }
             } catch(_: Throwable) { ui { errorLogsLoading = false } }
         }
@@ -783,13 +794,19 @@ class OasController(private val activity: Activity) {
             try {
                 // GET /logs/errors/{id}
                 val detail = oasApi.getScriptErrorLogDetail(id)
+                val meta = errorMetaCache[id] ?: try {
+                    oasApi.getScriptErrorLogMeta().items[id]?.also {
+                        errorMetaCache = errorMetaCache + (id to it)
+                    }
+                } catch(_: Throwable) { null }
                 val item = ErrorLogItem(
                     id = detail.id,
-                    timeText = detail.time.ifBlank { id },
-                    config = detail.scriptName.orEmpty(),
-                    task = "",
-                    taskLabel = detail.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
-                    summary = "",
+                    timeText = meta?.timeText?.takeIf { it.isNotBlank() } ?: detail.time.ifBlank { id },
+                    config = meta?.config?.takeIf { it.isNotBlank() } ?: detail.scriptName.orEmpty(),
+                    task = meta?.task.orEmpty(),
+                    taskLabel = meta?.taskLabel?.takeIf { it.isNotBlank() }
+                        ?: detail.scriptName?.takeIf { it.isNotBlank() } ?: "异常",
+                    summary = meta?.summary.orEmpty(),
                     imageCount = detail.images.size
                 )
                 // Images are fetched via GET /logs/errors/{id}/images/{name} and cached
@@ -816,7 +833,9 @@ class OasController(private val activity: Activity) {
                 // DELETE /logs/errors/{id} (Android extension route; returns the
                 // remaining ErrorLogListResponse, so no second list request is needed).
                 val list = oasApi.deleteScriptErrorLog(id)
-                val items = list.items.map { toErrorLogItem(it) }
+                val meta = errorMetaCache
+                val items = list.items.map { toErrorLogItem(it, meta[it.id]) }
+                if (id != null) errorMetaCache = meta - id
                 ui {
                     errorLogs = items
                     if(id == null || selectedError?.item?.id == id) selectedError = null
