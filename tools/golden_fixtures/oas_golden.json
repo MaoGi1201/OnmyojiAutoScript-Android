@@ -2356,7 +2356,8 @@
         "script_name": "android",
         "dates": [
           "2026-01-06",
-          "2026-01-05"
+          "2026-01-05",
+          "2026-01-04"
         ]
       }
     },
@@ -2371,8 +2372,107 @@
       "body": {
         "script_name": "android",
         "date": "2026-01-06",
-        "collected_at": "2026-01-06 12:00:00",
-        "baseline_date": "2026-01-05",
+        "collected_at": "2026-01-06 18:30:00",
+        "baseline_date": "2026-01-06",
+        "baseline_collected_at": "2026-01-06 09:00:00",
+        "items": [
+          {
+            "name": "gold",
+            "value": 103,
+            "delta": 1
+          },
+          {
+            "name": "jade",
+            "value": 104,
+            "delta": 1
+          },
+          {
+            "name": "ap",
+            "value": 105,
+            "delta": 1
+          },
+          {
+            "name": "soul_jade",
+            "value": 106,
+            "delta": 1
+          },
+          {
+            "name": "mystery_amulet",
+            "value": 107,
+            "delta": 1
+          },
+          {
+            "name": "present_amulet",
+            "value": 108,
+            "delta": 1
+          },
+          {
+            "name": "gold_ofuda",
+            "value": 109,
+            "delta": 1
+          },
+          {
+            "name": "ofuda",
+            "value": 110,
+            "delta": 1
+          },
+          {
+            "name": "sca_orochi_scales",
+            "value": 111,
+            "delta": 1
+          },
+          {
+            "name": "sca_reverse_scale",
+            "value": 112,
+            "delta": 1
+          },
+          {
+            "name": "sca_demon_souls",
+            "value": 113,
+            "delta": 1
+          },
+          {
+            "name": "sca_picture_book",
+            "value": 114,
+            "delta": 1
+          },
+          {
+            "name": "spirit_key",
+            "value": 115,
+            "delta": 1
+          },
+          {
+            "name": "obsession_ticket",
+            "value": 116,
+            "delta": 1
+          },
+          {
+            "name": "sakura_mochi",
+            "value": 117,
+            "delta": 1
+          },
+          {
+            "name": "hyakki_ticket",
+            "value": 118,
+            "delta": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "income_day_cross_day",
+      "method": "GET",
+      "path": "/income/android",
+      "query": {
+        "date": "2026-01-05"
+      },
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "date": "2026-01-05",
+        "collected_at": "2026-01-05 12:00:00",
+        "baseline_date": "2026-01-04",
+        "baseline_collected_at": "2026-01-04 08:00:00",
         "items": [
           {
             "name": "gold",
@@ -2458,6 +2558,104 @@
       }
     },
     {
+      "name": "income_day_first",
+      "method": "GET",
+      "path": "/income/android",
+      "query": {
+        "date": "2026-01-04"
+      },
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "date": "2026-01-04",
+        "collected_at": "2026-01-04 08:00:00",
+        "baseline_date": "",
+        "baseline_collected_at": "",
+        "items": [
+          {
+            "name": "gold",
+            "value": 100,
+            "delta": null
+          },
+          {
+            "name": "jade",
+            "value": 101,
+            "delta": null
+          },
+          {
+            "name": "ap",
+            "value": 102,
+            "delta": null
+          },
+          {
+            "name": "soul_jade",
+            "value": 103,
+            "delta": null
+          },
+          {
+            "name": "mystery_amulet",
+            "value": 104,
+            "delta": null
+          },
+          {
+            "name": "present_amulet",
+            "value": 105,
+            "delta": null
+          },
+          {
+            "name": "gold_ofuda",
+            "value": 106,
+            "delta": null
+          },
+          {
+            "name": "ofuda",
+            "value": 107,
+            "delta": null
+          },
+          {
+            "name": "sca_orochi_scales",
+            "value": 108,
+            "delta": null
+          },
+          {
+            "name": "sca_reverse_scale",
+            "value": 109,
+            "delta": null
+          },
+          {
+            "name": "sca_demon_souls",
+            "value": 110,
+            "delta": null
+          },
+          {
+            "name": "sca_picture_book",
+            "value": 111,
+            "delta": null
+          },
+          {
+            "name": "spirit_key",
+            "value": 112,
+            "delta": null
+          },
+          {
+            "name": "obsession_ticket",
+            "value": 113,
+            "delta": null
+          },
+          {
+            "name": "sakura_mochi",
+            "value": 114,
+            "delta": null
+          },
+          {
+            "name": "hyakki_ticket",
+            "value": 115,
+            "delta": null
+          }
+        ]
+      }
+    },
+    {
       "name": "income_history",
       "method": "GET",
       "path": "/income/android/history",
@@ -2473,7 +2671,7 @@
         "end": "2026-01-06",
         "records": [
           {
-            "date": "2026-01-05",
+            "date": "2026-01-04",
             "values": {
               "ap": 102,
               "gold": 100,
@@ -2494,7 +2692,7 @@
             }
           },
           {
-            "date": "2026-01-06",
+            "date": "2026-01-05",
             "values": {
               "ap": 103,
               "gold": 101,
@@ -2513,6 +2711,27 @@
               "soul_jade": 104,
               "spirit_key": 113
             }
+          },
+          {
+            "date": "2026-01-06",
+            "values": {
+              "ap": 105,
+              "gold": 103,
+              "gold_ofuda": 109,
+              "hyakki_ticket": 118,
+              "jade": 104,
+              "mystery_amulet": 107,
+              "obsession_ticket": 116,
+              "ofuda": 110,
+              "present_amulet": 108,
+              "sakura_mochi": 117,
+              "sca_demon_souls": 113,
+              "sca_orochi_scales": 111,
+              "sca_picture_book": 114,
+              "sca_reverse_scale": 112,
+              "soul_jade": 106,
+              "spirit_key": 115
+            }
           }
         ]
       }
@@ -2528,7 +2747,7 @@
         "deleted": [
           "2026-01-05"
         ],
-        "remaining": 1
+        "remaining": 2
       }
     },
     {
@@ -2551,6 +2770,20 @@
         "script_name": "android",
         "deleted": [
           "2026-01-06"
+        ],
+        "remaining": 1
+      }
+    },
+    {
+      "name": "income_delete_all",
+      "method": "DELETE",
+      "path": "/income/android",
+      "query": {},
+      "status": 200,
+      "body": {
+        "script_name": "android",
+        "deleted": [
+          "2026-01-04"
         ],
         "remaining": 0
       }

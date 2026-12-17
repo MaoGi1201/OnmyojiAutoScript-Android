@@ -313,34 +313,55 @@ def main() -> int:
         _li.INCOME_LOG_DIR = root / 'log'
         _li.INCOME_STORE_DIR = root / 'log' / 'income'
         base_values = {field: 100 + index for index, field in enumerate(_li.INCOME_FIELDS)}
+        _li.write_income_day('android', _dt.date(2026, 1, 4),
+                             {'dt': '2026-01-04 08:00:00', 'values': base_values})
+        next_values = {field: value + 1 for field, value in base_values.items()}
         _li.write_income_day('android', _dt.date(2026, 1, 5),
-                             {'dt': '2026-01-05 12:00:00', 'values': base_values})
-        later_values = {field: value + 1 for field, value in base_values.items()}
+                             {'dt': '2026-01-05 12:00:00', 'values': next_values})
+        # Same day executed twice: both snapshots are appended, the last one is the day's value.
+        mid_values = {field: value + 1 for field, value in next_values.items()}
         _li.write_income_day('android', _dt.date(2026, 1, 6),
-                             {'dt': '2026-01-06 12:00:00', 'values': later_values})
+                             {'dt': '2026-01-06 09:00:00', 'values': mid_values})
+        last_values = {field: value + 1 for field, value in mid_values.items()}
+        _li.write_income_day('android', _dt.date(2026, 1, 6),
+                             {'dt': '2026-01-06 18:30:00', 'values': last_values})
 
         income_dates = ok(engine, 'GET', '/income/android/dates')
-        assert income_dates == {'script_name': 'android', 'dates': ['2026-01-06', '2026-01-05']}, income_dates
+        assert income_dates == {
+            'script_name': 'android',
+            'dates': ['2026-01-06', '2026-01-05', '2026-01-04'],
+        }, income_dates
         income_day = ok(engine, 'GET', '/income/android', query={'date': '2026-01-06'})
-        assert income_day['date'] == '2026-01-06' and income_day['baseline_date'] == '2026-01-05', income_day
-        assert income_day['collected_at'] == '2026-01-06 12:00:00'
+        assert income_day['date'] == '2026-01-06', income_day
+        assert income_day['collected_at'] == '2026-01-06 18:30:00', income_day
+        assert income_day['baseline_date'] == '2026-01-06', income_day
+        assert income_day['baseline_collected_at'] == '2026-01-06 09:00:00', income_day
         assert len(income_day['items']) == len(_li.INCOME_FIELDS)
         assert all(item['delta'] == 1 for item in income_day['items']), income_day['items'][:2]
+        cross_day = ok(engine, 'GET', '/income/android', query={'date': '2026-01-05'})
+        assert cross_day['baseline_date'] == '2026-01-04', cross_day
+        assert cross_day['baseline_collected_at'] == '2026-01-04 08:00:00', cross_day
+        first_day = ok(engine, 'GET', '/income/android', query={'date': '2026-01-04'})
+        assert first_day['baseline_date'] == '' and first_day['baseline_collected_at'] == '', first_day
+        assert all(item['delta'] is None for item in first_day['items']), first_day['items'][:2]
         fail(engine, 'GET', '/income/android', 422, query={'date': '2026/01/01'})
         fail(engine, 'GET', '/income/android', 422, query={})
         missing_day = fail(engine, 'GET', '/income/android', 404, query={'date': '2026-01-01'})
         assert missing_day == 'No income snapshot on 2026-01-01', missing_day
         income_history = ok(engine, 'GET', '/income/android/history', query={'days': '7', 'end': '2026-01-06'})
         assert income_history['days'] == 7 and income_history['start'] == '2025-12-31', income_history
-        assert [record['date'] for record in income_history['records']] == ['2026-01-05', '2026-01-06']
+        assert [record['date'] for record in income_history['records']] == ['2026-01-04', '2026-01-05', '2026-01-06']
+        assert income_history['records'][-1]['values'] == last_values, income_history['records'][-1]
         fail(engine, 'GET', '/income/android/history', 422, query={'days': '0'})
         fail(engine, 'GET', '/income/android/history', 422, query={'end': 'bad'})
         deleted_one = ok(engine, 'DELETE', '/income/android/2026-01-05')
-        assert deleted_one == {'script_name': 'android', 'deleted': ['2026-01-05'], 'remaining': 1}, deleted_one
+        assert deleted_one == {'script_name': 'android', 'deleted': ['2026-01-05'], 'remaining': 2}, deleted_one
         fail(engine, 'DELETE', '/income/android/2026-01-05', 404)
         fail(engine, 'DELETE', '/income/android/bad', 422)
         deleted_many = ok(engine, 'DELETE', '/income/android', query={'dates': '2026-01-06'})
-        assert deleted_many == {'script_name': 'android', 'deleted': ['2026-01-06'], 'remaining': 0}, deleted_many
+        assert deleted_many == {'script_name': 'android', 'deleted': ['2026-01-06'], 'remaining': 1}, deleted_many
+        deleted_all = ok(engine, 'DELETE', '/income/android')
+        assert deleted_all == {'script_name': 'android', 'deleted': ['2026-01-04'], 'remaining': 0}, deleted_all
         assert ok(engine, 'GET', '/income/android/dates')['dates'] == []
         passed.append('income routes (/income/*)')
 

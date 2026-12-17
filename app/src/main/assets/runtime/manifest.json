@@ -62,7 +62,7 @@
   ],
   "taskCount": 59,
   "fileCount": 3724,
-  "unpackedBytes": 68858728,
+  "unpackedBytes": 68862512,
   "source": {
     "sourceCommit": "2f357ec",
     "branch": "fix-jp",
@@ -74,7 +74,7 @@
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "34aa5814ffd609bed7c5db400d2cb86611c0e476d57b1d89e3e7be3e3846764b",
+  "archiveSha256": "0a3e9f9d05f4a18b258fa1df774b985362ffe432133dfa0d8821b72e1945dde4",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -761,8 +761,8 @@
     },
     {
       "path": "module/log_income.py",
-      "size": 13730,
-      "sha256": "dc26e1a0fe6be6b130180e930787c05ff36eada6e16de8675fea8b84ca79aa5b"
+      "size": 15793,
+      "sha256": "50af0173813e593c6419cb7907614d35aefe01a801197ea4a49efc7043b48eca"
     },
     {
       "path": "module/logger.py",
@@ -871,8 +871,8 @@
     },
     {
       "path": "module/server/income_router.py",
-      "size": 5372,
-      "sha256": "58e996cfbd31e6364a7ecff851cdbc6ab6dcfd22839c30984d2d095dc97abd4b"
+      "size": 5493,
+      "sha256": "60f6467797adf90a42b193c7384aba46f218f48d3c5480275eadf05d70610257"
     },
     {
       "path": "module/server/log_router.py",
@@ -8171,8 +8171,8 @@
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
-      "size": 20062,
-      "sha256": "474b2bfc4dd65995d8a8c9e2cb92024ba4c6c66123a54f24c4ffcdadd2bd9fe6"
+      "size": 20263,
+      "sha256": "3966fdcebd6c7ac6c26f92f919b260614b4566367952a913e94be2df2e7a71d2"
     },
     {
       "path": "tasks/DailyTrifles/config.py",
@@ -8531,8 +8531,8 @@
     },
     {
       "path": "tasks/DailyTrifles/script_task.py",
-      "size": 34111,
-      "sha256": "373565d994ac9572208765f8b01dbe8edb5e7a8f0d282bc4f4e327273125362f"
+      "size": 34934,
+      "sha256": "1338011f815b20c6c9015fee2d653ec92c17faca1abe26f66de991443c65ddf0"
     },
     {
       "path": "tasks/DailyTrifles/store/image.json",
@@ -8721,8 +8721,8 @@
     },
     {
       "path": "tasks/Delegation/script_task.py",
-      "size": 6479,
-      "sha256": "5fb69f82fe557194638bd4cb58d79b54029bd4ea19b14daf87636570a475da02"
+      "size": 7049,
+      "sha256": "b05f3b8a94623c84ce69c00d46c224be4c2b26150cb9d39b2e3446672b57d79f"
     },
     {
       "path": "tasks/DemonEncounter/assets.py",
@@ -17616,8 +17616,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 63704,
-      "sha256": "7671fc3f652bb1ecb3c9a9e32cf04dca69d4b576d286a25c5dc25e9d5d4b9327"
+      "size": 63710,
+      "sha256": "13656438a696d7bc05319e0ef5f4ab97e7b1ca020f66f869aea7c2ab35170d02"
     },
     {
       "path": "deploy/adb.py",

@@ -459,12 +459,13 @@ data class OasIncomeItem(val name: String, val value: Int, val delta: Int?) {
     }
 }
 
-/** GET /income/{script}?date= — one day's snapshot and deltas vs the baseline day. */
+/** GET /income/{script}?date= — one day's last snapshot and deltas vs the previous snapshot. */
 data class OasIncomeDay(
     val scriptName: String,
     val date: String,
     val collectedAt: String,
     val baselineDate: String,
+    val baselineCollectedAt: String,
     val items: List<OasIncomeItem>,
 ) {
     companion object {
@@ -483,6 +484,7 @@ data class OasIncomeDay(
                 date = json.optString("date"),
                 collectedAt = json.optString("collected_at"),
                 baselineDate = json.optString("baseline_date"),
+                baselineCollectedAt = json.optString("baseline_collected_at"),
                 items = items,
             )
         }

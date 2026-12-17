@@ -79,10 +79,18 @@ def seed_files(root: Path) -> None:
     income_dir = root / 'log' / 'income'
     income_dir.mkdir(parents=True, exist_ok=True)
     store_lines = []
-    for day, offset in (('2026-01-05', 0), ('2026-01-06', 1)):
+    # Fixed dates + one day with two snapshots (same-day baseline), so the fixture
+    # never depends on today and covers same-day deltas.
+    snapshots = (
+        ('2026-01-04', '2026-01-04 08:00:00', 0),
+        ('2026-01-05', '2026-01-05 12:00:00', 1),
+        ('2026-01-06', '2026-01-06 09:00:00', 2),
+        ('2026-01-06', '2026-01-06 18:30:00', 3),
+    )
+    for day, dt, offset in snapshots:
         values = {field: 100 + index + offset for index, field in enumerate(income_fields)}
         store_lines.append(json.dumps(
-            {'date': day, 'dt': f'{day} 12:00:00', 'values': values},
+            {'date': day, 'dt': dt, 'values': values},
             ensure_ascii=False, sort_keys=True))
     (income_dir / 'android.jsonl').write_text('\n'.join(store_lines) + '\n', encoding='utf-8')
 
@@ -135,6 +143,10 @@ def golden_cases() -> list[dict]:
         {'name': 'income_dates', 'method': 'GET', 'path': '/income/android/dates'},
         {'name': 'income_day', 'method': 'GET', 'path': '/income/android',
          'query': {'date': '2026-01-06'}},
+        {'name': 'income_day_cross_day', 'method': 'GET', 'path': '/income/android',
+         'query': {'date': '2026-01-05'}},
+        {'name': 'income_day_first', 'method': 'GET', 'path': '/income/android',
+         'query': {'date': '2026-01-04'}},
         {'name': 'income_history', 'method': 'GET', 'path': '/income/android/history',
          'query': {'days': '7', 'end': '2026-01-06'}},
         {'name': 'income_delete_day', 'method': 'DELETE', 'path': '/income/android/2026-01-05'},
@@ -142,6 +154,7 @@ def golden_cases() -> list[dict]:
          'status': 404},
         {'name': 'income_delete_records', 'method': 'DELETE', 'path': '/income/android',
          'query': {'dates': '2026-01-06'}},
+        {'name': 'income_delete_all', 'method': 'DELETE', 'path': '/income/android'},
         {'name': 'error_income_bad_date', 'method': 'GET', 'path': '/income/android',
          'query': {'date': '2026/01/01'}, 'status': 422},
         {'name': 'error_income_missing_date', 'method': 'GET', 'path': '/income/android',

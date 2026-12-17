@@ -153,7 +153,7 @@ POST   /tool/annotator/api/images/crop-save
 |---|---|---|---|---|---|---|
 | 43 | GET | `/income/{script_name}/dates` | path | `IncomeDatesResponse` = `{script_name, dates: ["YYYY-MM-DD", ...]}`（新→旧，只含真有快照的日期） | `getScriptIncomeDates` | ✅ `oas_router._income_dates_route`；`OasApi.getScriptIncomeDates` |
 | 44 | GET | `/income/{script_name}/history` | query `days=30`（1..3650，越界 422）、`end=YYYY-MM-DD?`（非法 422） | `IncomeHistoryResponse` = `{script_name, days, start, end, records:[{date, values:{field:int}}]}`（升序，只含真有记录的日期） | `getScriptIncomeHistory` | ✅ `_income_history_route`；`OasApi.getScriptIncomeHistory(script, days=7, endDate=)` |
-| 45 | GET | `/income/{script_name}` | query `date=YYYY-MM-DD`（必填，缺 422 / 非法 422） | `IncomeDayResponse` = `{script_name, date, collected_at, baseline_date, items:[{name, value, delta}]}`；无快照 404 `No income snapshot on {date}` | `getScriptIncomeDay` | ✅ `_income_day_route`；`OasApi.getScriptIncomeDay`（404 → `null`） |
+| 45 | GET | `/income/{script_name}` | query `date=YYYY-MM-DD`（必填，缺 422 / 非法 422） | `IncomeDayResponse` = `{script_name, date, collected_at, baseline_date, baseline_collected_at, items:[{name, value, delta}]}`；无快照 404 `No income snapshot on {date}`。当天多次执行时取最后一条快照，基准为早于它的最近一条快照（可为同日上一次，此时 `baseline_date == date`） | `getScriptIncomeDay` | ✅ `_income_day_route`；`OasApi.getScriptIncomeDay`（404 → `null`） |
 | 46 | DELETE | `/income/{script_name}/{date_text}` | path `YYYY-MM-DD`（非法 422） | `IncomeDeleteResponse` = `{script_name, deleted:[...], remaining:int}`；当天无记录 404 `No income record on {date}` | —（OASX 无删除 UI，桌面保留） | ✅ `_income_delete_day_route`（路由对齐，UI 未提供删除入口） |
 | 47 | DELETE | `/income/{script_name}` | query `dates=a,b`（逗号分隔；空=全部；非法 422） | `IncomeDeleteResponse` | — | ✅ `_income_delete_records_route` |
 
@@ -292,8 +292,9 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 {
   "script_name": "android",
   "date": "2026-12-16",
-  "collected_at": "2026-12-16 12:00:00",
-  "baseline_date": "2026-12-15",       // 上一次有记录的日期；无则 ""
+  "collected_at": "2026-12-16 18:30:00", // 当天最后一条快照的采集时间
+  "baseline_date": "2026-12-16",         // 上一次快照的日期；同日多次执行时与 date 相同；无则 ""
+  "baseline_collected_at": "2026-12-16 09:00:00", // 基准快照采集时间；无基准则 ""
   "items": [                            // 顺序同 INCOME_FIELDS（16 项）
     {"name": "gold", "value": 14500000, "delta": 250000},
     {"name": "sakura_mochi", "value": -1, "delta": null}   // -1 = 未读取，不按 0 计
@@ -314,6 +315,8 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 ```
 
 - 16 个字段顺序：`gold, jade, ap, soul_jade, mystery_amulet, present_amulet, gold_ofuda, ofuda, sca_orochi_scales, sca_reverse_scale, sca_demon_souls, sca_picture_book, spirit_key, obsession_ticket, sakura_mochi, hyakki_ticket`。
+- 日汇总存储（`module/log_income.py`）：每次执行向 `log/income/<配置名>.jsonl` **追加**一条快照（同一天可多条）；`dates`/`history`/`day` 取当天最后一条作为当日值；`day` 的差值基准是时间早于该快照的最近一条快照（`_store_records` + 日志兜底按 `dt` 升序，`find_income_previous`），因此同日多次执行时对比同日上一次。
+- 基准文案（OASX `_MetaLine._baselineLabel`）：`baseline_date == date` → `同日上次 HH:mm`（无时间戳时只显示 `同日上次`）；跨日且基准有时间戳 → `MM-DD HH:mm`；跨日无时间戳 → `MM-DD`；无基准 → `暂无对比基准`。页脚：`差值对比上一次执行快照（同日多次执行时对比同日上次）；未读取项显示「未读取」，不按 0 计算。`
 - OASX `HomeIncomeController`：`dates/day/trend` 分开 loading + 请求序号失效；`loadIncome(preferredDate)` → dates → `chooseIncomeDate(dates, today, preferred)`；趋势 `getScriptIncomeHistory(days:7, endDate:selectedDate)`；重绑同一脚本保留展开趋势，切脚本/离开面板重置；`toggleTrend` 展开/收起，切日期时若展开则重载。
 - OASX 前端格式化：`formatIncomeDisplayNumber`（中文 万/亿，<1万 千分位）、`formatIncomeDelta`（null→`—`，正数 `+`）、`formatIncomeCollectedAt`（`MM-DD HH:MM`）、`formatIncomeMonthDay`（`MM-DD`）、`buildIncomeTrendPoints`（跳过 -1，change 相对上一个有值点）。
 
@@ -601,3 +604,17 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
     - 点金币展开趋势（近 7 天 · 12-11~12-17 · 有记录 4 天、最新 1475万、近 7 天变化 +75万、折线图 + 点击 tooltip `12-16 1450万`、每日明细 12-16/12-15/12-14 降序及差值）、点其他资源卡趋势出现在该行下方；选 12-14 时 chip 置首且 `对比 暂无对比基准`、差值全 `—`；刷新保持趋势展开；切脚本趋势收起并回到今天；全程无崩溃。
   - 未验证：宽屏右栏「资产」布局仅代码接入（真机未旋转出宽屏断点）。
 - **遗留**：桌面 `DELETE /income/*` 路由已对齐但 OASX 新版面板无删除 UI，安卓同样不提供删除入口；`oas_router._androidize_config_data` 仍保留 `auto_checkin_big_god` 数据层容错（无害）。
+
+### Step 11（同日多次执行更新差值：日汇总追加快照 + `baseline_collected_at` + 基准文案）— 2026-12-17
+
+桌面 OAS/OASX 更新：`module/log_income.py` 改为每次执行向 `log/income/<配置名>.jsonl` 追加一条快照（同日多条），`build_income_report` 取当天最后一条并与时间早于它的最近一条快照（`find_income_previous`，可同日）做差，新增 `baseline_collected_at`；`tasks/DailyTrifles/script_task.py` 同步用 `find_income_previous` 写日志差值并改进收益读取（滚动重读覆盖/保留已读值）。OASX `ScriptIncomeDay.baselineCollectedAt` + `_MetaLine._baselineLabel` + 新页脚文案。
+
+- **运行时包重建**：`tools/export-runtime.py --source D:/PythonProgram/OnmyojiAutoScript` → 3724 文件（`archiveSha256 0a3e9f9d…`），同步 `module/log_income.py`（`_store_records`/`find_income_previous`/追加写）、`module/server/income_router.py`（`baseline_collected_at`）、`tasks/DailyTrifles/{script_task,assets}.py` 等 8 个变更文件。
+- **安卓代码**：
+  - `OasModels.kt`：`OasIncomeDay` 增加 `baselineCollectedAt`（解析 `baseline_collected_at`）。
+  - `IncomeScreen.kt`：新增 `formatIncomeTimeOfDay`（`HH:mm`）与 `incomeBaselineLabel`：同日 → `同日上次 HH:mm`（无时间只显示 `同日上次`）；跨日有时间 → `MM-DD HH:mm`；跨日无时间 → `MM-DD`；无基准 → `暂无对比基准`；页脚改为 `差值对比上一次执行快照（同日多次执行时对比同日上次）；未读取项显示「未读取」，不按 0 计算。`
+  - `oas_router.py` `/income/{script}?date=` 直接透传 `build_income_report`，随新运行时自动返回 `baseline_collected_at` 与同日基准（无需改路由）。
+- **测试与验证**：
+  - `tools/contract_test.py` → **27 组通过**（收益组改为 4 条快照：01-04 08:00 / 01-05 12:00 / 01-06 09:00 / 01-06 18:30，断言同日 `baseline_date == date` 与 `baseline_collected_at`、跨日基准、首日无基准 delta 全 null、history 当日值取最后一条、`DELETE ?dates=` 后 remaining=2、空 `dates` 清空全部）。
+  - `tools/golden_seed.py` 增加同日两条快照与 `income_day_cross_day`、`income_day_first`、`income_delete_all` 用例并 `--update` 重生成 fixture → `golden_diff.py` **31 例 PASSED**。
+  - `:app:assembleRelease --offline` 成功；真机（PHB110）验证（临时 debuggable 写入含同日两次快照的样例，验证后恢复配置并清数据、重装正式包）：今天 `采集于 12-17 12:30 · 对比 同日上次 09:00`、12-16 `对比 12-15 08:00`、12-15 `对比 暂无对比基准` 且差值全 `—`、页脚新文案、`未读取` 正常，无崩溃。

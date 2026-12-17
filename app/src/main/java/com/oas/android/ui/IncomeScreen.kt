@@ -144,6 +144,12 @@ private fun formatIncomeCollectedAt(raw: String): String {
     return if (Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").containsMatchIn(text)) text.substring(5, 16) else text
 }
 
+/** Returns `HH:mm` for `YYYY-MM-DD HH:mm[:ss]` timestamps; other values return an empty string. */
+private fun formatIncomeTimeOfDay(raw: String): String {
+    val text = raw.trim()
+    return if (Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").containsMatchIn(text)) text.substring(11, 16) else ""
+}
+
 private fun formatIncomeMonthDay(dateKey: String): String {
     val text = dateKey.trim()
     return if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(text)) text.substring(5) else text
@@ -306,7 +312,7 @@ private fun IncomeDayContent(controller: OasController, day: OasIncomeDay) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "差值对比上一次有记录的日期；未读取项显示「未读取」，不按 0 计算。",
+                    "差值对比上一次执行快照（同日多次执行时对比同日上次）；未读取项显示「未读取」，不按 0 计算。",
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -479,19 +485,28 @@ private fun IncomeDateChip(label: String, selected: Boolean, trailing: Boolean =
 
 // ---------------------------------------------------------------- meta line
 
+/** Baseline label: same day → "同日上次 HH:mm"; earlier day → "MM-DD HH:mm"; no time → date only. */
+private fun incomeBaselineLabel(day: OasIncomeDay): String {
+    val baselineDate = day.baselineDate.trim()
+    if (baselineDate.isEmpty()) return "暂无对比基准"
+    val baselineTime = day.baselineCollectedAt.trim()
+    val time = formatIncomeTimeOfDay(baselineTime)
+    if (baselineDate == day.date.trim()) {
+        return if (time.isEmpty()) "同日上次" else "同日上次 $time"
+    }
+    return if (time.isNotEmpty()) formatIncomeCollectedAt(baselineTime) else formatIncomeMonthDay(baselineDate)
+}
+
 @Composable
 private fun IncomeMetaLine(day: OasIncomeDay) {
     val base = MaterialTheme.colorScheme.onSurfaceVariant
     val strong = MaterialTheme.colorScheme.onSurface
-    val hasBaseline = day.baselineDate.isNotEmpty()
     Text(
         buildAnnotatedString {
             append("采集于 ")
             withStyle(SpanStyle(color = strong)) { append(formatIncomeCollectedAt(day.collectedAt)) }
             append(" · 对比 ")
-            withStyle(SpanStyle(color = strong)) {
-                append(if (hasBaseline) formatIncomeMonthDay(day.baselineDate) else "暂无对比基准")
-            }
+            withStyle(SpanStyle(color = strong)) { append(incomeBaselineLabel(day)) }
         },
         fontSize = 10.5.sp,
         color = base,
