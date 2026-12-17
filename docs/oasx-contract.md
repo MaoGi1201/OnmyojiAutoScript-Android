@@ -725,3 +725,24 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `ControllerModels.kt`（数据类 `TaskItem/PresetItem/ErrorLogItem/ErrorLogDetail/StatsTaskRun/StatsTaskSummary/StatsDayData` + `ShizukuStage`）；
   - `OasControllerLogs.kt`（218：历史日志流 + 错误日志）、`OasControllerStats.kt`（128：统计日数据 + 实时流）、`OasControllerIncome.kt`（153：资产/收益）、`OasControllerSystem.kt`（410：连接/Shizuku/悬浮球/设备/系统开关/更新/截图/错误导出）；跨文件成员改为 `internal`（属性 setter 亦为 `internal set`），`MainActivity` 显式 `import com.oas.android.ui.onResume`。
 - **验证**：`:app:compileDebugKotlin --offline`、`:app:testDebugUnitTest --offline`（30 例）、`:app:assembleRelease --offline` 成功；`contract_test.py` 30 组、`golden_diff.py` 31 例通过、`check-runtime` fresh。
+
+### Step 20（大文件拆分第二批：StatisticsScreen / TaskScreen / OasxArgsForm / FloatingOverlayController）— 2026-12-18
+
+纯搬运重构，不改行为；跨文件引用的顶层声明由 `private` 改为 `internal`，新文件保留原 package 与 import 头。
+
+- **`StatisticsScreen.kt`（998 → 356 行）**，拆出：
+  - `StatsFormat.kt`（180：`StatsMetric`/`StatsSortField` 枚举、调色板、时间/时长/数值格式化、`hourlyBuckets`、`restrictToHour`）；
+  - `StatsCharts.kt`（524：`activeSpan`/`trackCaption`、`StatsHero`、`StatsSummaryStrip`、`StatsHourTracks`/`HourTrackRow`/`HourFilterBadge`、`StatsMetricRow`/`StatsAxisHeader`/`StatsBarRow`/`StatsDetailSection`）；`StatsPillChip` 改 `internal`。
+- **`TaskScreen.kt`（642 → 305 行）**，拆出：
+  - `TaskStatusPanel.kt`（318：`OasxPanelToolbar`、`TaskStatusPanel`、`TaskStatusRow`、`TaskActionButtons`、`RowActionIcon`、`TaskDateTimeDialog`）；
+  - `TaskFormat.kt`（76：`OverviewBucket`、`parseOasxDateTime`、`isTaskDueOrNow`、`bucketOf`、`bucketPriority`、`formatOasxClockOnly`、`formatOasxNextRun`）；
+  - `StatusPanels.kt`（70：`LoadingPanel`、`EmptyPanel`、`ErrorPanel`）。
+- **`OasxArgsForm.kt`（661 → 292 行）**，拆出：
+  - `OasArgsDraftModel.kt`（144：`OasArgChange`、`OasArgsDraftModel`、`jsonEquivalent`、时间/日期正则）；
+  - `OasxArgFields.kt`（295：`OasxArgField`、`OasxArgTextField`、`OasxArgDateTimeField`、`OasxArgumentLayout`、`OasxEnumDropdown`）。
+- **`FloatingOverlayController.kt`（1618 → 732 行）**，拆出：
+  - `OverlayModels.kt`（167：`OVERLAY_RESERVED_PRESETS`、`OverlayLifecycleOwner`、`OverlayTab`、`OverlayPreset`、`OverlayTask`、`OverlayUiState`）；
+  - `OverlayRoot.kt`（247：`OverlayRootContent`、`OasFloatBall`）；
+  - `OverlayPanels.kt`（539：`OasExpandedOverlayPanel`、`OverlayPresetTab`、`OverlayTaskScheduleTab`）；
+  - `OverlayTabs.kt`（344：`OverlayScreenTab`、`OverlayLogTab`）。
+- **验证**：`:app:compileDebugKotlin --offline`、`:app:testDebugUnitTest --offline`（30 例）、`:app:assembleRelease --offline` 成功；`contract_test.py` 30 组、`golden_diff.py` 31 例通过、`check-runtime` fresh。
