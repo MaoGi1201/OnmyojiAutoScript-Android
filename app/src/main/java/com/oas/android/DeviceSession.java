@@ -564,21 +564,44 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
      */
     private void attachEmbeddedBinder(IBinder binder, String source) throws Exception {
         IDeviceBridge service = IDeviceBridge.Stub.asInterface(binder);
-        int uid = new org.json.JSONObject(service.status()).optInt("uid", -1);
+        org.json.JSONObject info = new org.json.JSONObject(service.status());
+        int uid = info.optInt("uid", -1);
         if (uid != 2000) throw new IllegalStateException("内置服务 UID 异常：" + uid);
-        android.util.Log.i("OAS", "bridge attached via " + source + ", uid=" + uid);
+        int version = info.optInt("version", -1);
+        if (version != BuildConfig.VERSION_CODE)
+            throw new IllegalStateException("桥接进程版本不一致（桥接 " + version + " / 当前 " + BuildConfig.VERSION_CODE + "），需要重建");
+        android.util.Log.i("OAS", "bridge attached via " + source + ", uid=" + uid + ", version=" + version);
         diag("桥接已接管 · 来源=" + source + " uid=" + uid);
         bridge = service;
         bridgeSource = BridgeSource.EMBEDDED;
         binding = false;
+        markBridgeRunning(true);
         binder.linkToDeath(() -> {
             if (bridge != null && bridge.asBinder() == binder) {
                 bridge = null; bridgeSource = BridgeSource.NONE;
-                binding = false; update("内置 ADB 服务已断开，请重新连接");
+                binding = false; markBridgeRunning(false); update("内置 ADB 服务已断开，请重新连接");
             }
         }, 0);
         update("Shizuku 服务已连接 · 内置 ADB");
         recover(service);
+    }
+
+    /**
+     * Remembers that the detached shell bridge may still be alive after the app process dies.
+     * Closing OASA leaves the bridge (and its virtual display + game) running; a fresh app
+     * process has no in-memory bridge reference, so it must wait for the bridge heartbeat
+     * before dialling 5555 - otherwise connectEmbedded() kills the live bridge, destroys the
+     * virtual display and the game with it.
+     */
+    private static final long HEARTBEAT_REATTACH_WAIT_MS = 5600;
+    private static final String PREF_BRIDGE_RUNNING = "bridgeRunning";
+
+    private void markBridgeRunning(boolean running) {
+        appContext.getSharedPreferences("MainActivity", 0).edit().putBoolean(PREF_BRIDGE_RUNNING, running).apply();
+    }
+
+    private boolean wasBridgeRunning() {
+        return appContext.getSharedPreferences("MainActivity", 0).getBoolean(PREF_BRIDGE_RUNNING, false);
     }
 
     /**
@@ -742,6 +765,29 @@ public final class DeviceSession implements com.oas.android.engine.PythonHostCon
                         diag("免调试通道：遗留 binder 不可用 · " + describe(stale) + "，改为重新连接");
                         // connectEmbedded() refuses to run while binding is set.
                         binding = false;
+                    }
+                }
+                // 0.5) Closing OASA does not kill the detached shell bridge: its virtual display
+                //      and the game stay alive, and it re-publishes itself through the provider
+                //      every 5s. Wait one heartbeat before touching 5555, because connectEmbedded()
+                //      kills any existing oas_shell first - killing a live bridge destroys its
+                //      virtual display and takes the game with it (user had to relaunch the game).
+                if (offered == null && wasBridgeRunning()) {
+                    diag("免调试通道：上次会话的桥接可能仍在运行，等待心跳（最多 5.6s，保留虚拟屏）");
+                    update("正在查找已运行的服务…");
+                    IBinder beat = awaitOffered(HEARTBEAT_REATTACH_WAIT_MS);
+                    if (beat != null && beat.isBinderAlive()) {
+                        try {
+                            diag("免调试通道：命中桥接心跳，直接接管（保留原虚拟屏）");
+                            attachEmbeddedBinder(beat, "heartbeat-wait");
+                            return;
+                        } catch (Throwable stale) {
+                            android.util.Log.w("OAS", "heartbeat bridge unusable, falling back", stale);
+                            diag("免调试通道：心跳 binder 不可用 · " + describe(stale) + "，改为重新连接");
+                            binding = false;
+                        }
+                    } else {
+                        diag("免调试通道：5.6s 内没有收到心跳，判定旧桥已退出");
                     }
                 }
                 // 1) 5555 already pinned: dial it with the persisted, trusted AdbKey.

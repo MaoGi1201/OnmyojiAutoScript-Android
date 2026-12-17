@@ -145,15 +145,46 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
     }
 
     private void injectKeyOnDisplay(int display, int keyCode) throws Exception {
-        Object input = new ShellContext().getSystemService(Context.INPUT_SERVICE);
-        Method inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
-        Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
-        long now = SystemClock.uptimeMillis();
-        for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
-            android.view.KeyEvent event = new android.view.KeyEvent(now, SystemClock.uptimeMillis(), action, keyCode, 0);
-            setDisplay.invoke(event, display);
-            if (!Boolean.TRUE.equals(inject.invoke(input, event, 2))) throw new IllegalStateException("键盘事件被系统拒绝");
+        Throwable reflectionError = null;
+        try {
+            Object input = new ShellContext().getSystemService(Context.INPUT_SERVICE);
+            Method inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+            Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+            long now = SystemClock.uptimeMillis();
+            for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+                android.view.KeyEvent event = new android.view.KeyEvent(now, SystemClock.uptimeMillis(), action, keyCode, 0);
+                setDisplay.invoke(event, display);
+                if (!Boolean.TRUE.equals(inject.invoke(input, event, 2))) throw new IllegalStateException("键盘事件被系统拒绝");
+            }
+            return;
+        } catch (Throwable error) {
+            reflectionError = error;
+            android.util.Log.w("OAS", "injectKeyOnDisplay reflection failed, falling back to input", error);
         }
+        try {
+            // The bridge runs as shell uid 2000, so the stock `input` command can also inject.
+            command("/system/bin/input", "-d", String.valueOf(display), "keyevent", String.valueOf(keyCode));
+        } catch (Throwable fallbackError) {
+            if (reflectionError != null) fallbackError.addSuppressed(reflectionError);
+            throw new IllegalStateException("无法向屏幕 " + display + " 注入返回键：" + fallbackError.getMessage(), fallbackError);
+        }
+    }
+
+    /** When a share sheet covers the game, press BACK on that display and wait for the game. */
+    private boolean dismissOverlayOnDisplay(int display) {
+        try {
+            String top = topOnDisplay(display);
+            if (top.isEmpty() || top.equals(gamePackage) || top.equals("com.oas.android")) return false;
+            injectKeyOnDisplay(display, android.view.KeyEvent.KEYCODE_BACK);
+            long deadline = SystemClock.uptimeMillis() + 1500;
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (TaskController.isTopOnDisplay(gamePackage, display)) return true;
+                SystemClock.sleep(120);
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("OAS", "dismiss overlay failed", error);
+        }
+        return false;
     }
 
     private static String topOnDisplay(int display) {
@@ -202,7 +233,9 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                     }
                     if (gameTopOn(pkg, target)) {
                         SystemClock.sleep(300);
-                        return "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                        String result = "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                        android.util.Log.i("OAS", "reclaimGame " + result);
+                        return result;
                     }
                     int overlayDisplay = -1;
                     if (gameDisplay >= 0 && gameDisplay != target) {
@@ -215,6 +248,7 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                         if (!top.isEmpty() && !top.equals(pkg) && !top.equals("com.oas.android")) {
                             injectKeyOnDisplay(overlayDisplay, android.view.KeyEvent.KEYCODE_BACK);
                             presses++; dismissed = top;
+                            android.util.Log.i("OAS", "reclaimGame BACK -> display=" + overlayDisplay + " top=" + top);
                             SystemClock.sleep(450);
                         } else {
                             SystemClock.sleep(150);
@@ -222,7 +256,9 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
                     }
                     if (gameTopOn(pkg, target)) {
                         SystemClock.sleep(300);
-                        return "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                        String result = "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                        android.util.Log.i("OAS", "reclaimGame " + result);
+                        return result;
                     }
                 } catch (Exception error) {
                     android.util.Log.w("OAS", "Reclaim attempt failed", error);
@@ -232,12 +268,15 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
             try { if (TaskController.displayOf(pkg) != target && TaskController.moveExisting(pkg, target)) { moved = true; abandonStaleFrames(); } }
             catch (Exception ignored) { }
             boolean ok = gameTopOn(pkg, target);
-            return (ok ? "ok" : "still") + " presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+            String result = (ok ? "ok" : "still") + " presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+            android.util.Log.i("OAS", "reclaimGame " + result);
+            return result;
         });
     }
 
     @Override public String status() {
         return call(() -> new JSONObject().put("uid", android.os.Process.myUid())
+            .put("version", com.oas.android.BuildConfig.VERSION_CODE)
             .put("sdk", Build.VERSION.SDK_INT).put("displayId", displayId)
             .put("width", frameWidth).put("height", frameHeight).put("dpi", densityDpi)
             .put("mode", primaryMode ? "primary" : "virtual")
@@ -845,8 +884,12 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
         call(() -> {
             cancelManualTouch();
             if (displayId < 0) throw new IllegalStateException("虚拟屏未创建");
-            if (gamePackage != null && !TaskController.isTopOnDisplay(gamePackage, displayId))
-                throw new IllegalStateException("游戏不在目标屏幕最前方，已停止触控");
+            if (gamePackage != null && !TaskController.isTopOnDisplay(gamePackage, displayId)) {
+                // A share sheet (e.g. the system chooser opened by 分享到 X) can cover the game
+                // between two touches. Dismiss it and continue instead of killing the whole task.
+                if (!dismissOverlayOnDisplay(displayId))
+                    throw new IllegalStateException("游戏不在目标屏幕最前方，已停止触控");
+            }
             checkPoint(x1, y1); checkPoint(x2, y2);
             int duration = Math.max(1, Math.min(5000, durationMs));
             int hold=Math.max(0,Math.min(10000,holdMs));

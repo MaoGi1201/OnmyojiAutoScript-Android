@@ -765,3 +765,17 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **真机验证**：虚拟屏上 X 覆盖游戏时，桥接 `reclaimGame` 返回 `ok presses=0 dismissed= moved=1`，`Display #17 topResumedActivity` 回到 `com.netease.onmyoji.na/com.netease.onmyoji.Client`（`moveExisting`/`setFocusedTask` 路径生效；BACK 注入路径作为兜底，系统层 `input -d N keyevent 4` 已验证可用）。注意旧 `oas_shell` 进程会沿用旧 APK 代码，需杀进程重连后才是新实现。
 - **运行时**：重新导出（3725 文件 / 59 任务，`sourceCommit 647919b`，`inputDigest 39bcb886…`）；`check-runtime` fresh。
 - **文档/构建**：`tools/contract_test.py` 30 组、`golden_diff.py` 31 例通过。
+
+### Step 22（WeeklyTrifles 分享仍报错 + 关闭 OASA 后重连丢失虚拟屏/游戏）— 2026-12-18
+
+- **问题 A：WeeklyTrifles 仍报 `游戏不在目标屏幕最前方，已停止触控`**
+  - **复现日志**：`01:41:24.329 Click (813,664) @ COLLECT_WT_COLLECT_TWITTER` → 游戏在虚拟屏拉起系统分享面板 `com.android.intentresolver/.ChooserActivityLauncher`（位于游戏之上）→ 5s 内截图全是分享面板，`Not appear qr code, maybe already shared, skip` → 下一段准备触控时 `DeviceBridge.pressAndDrag` 的前台检查 `TaskController.isTopOnDisplay(gamePackage, displayId)` 为 false，直接抛 `IllegalStateException`，整个 `:script` 进程退出。
+  - **根因**：`_share_collect()` 原用 `ui_click_until_appear_or_timeout(...)` 点击 `COLLECT_WT_COLLECT_TWITTER`，点击后不收回分享面板；`click_share()` 首个点击循环同样没有 `_reclaim_share_app()`。且 `pressAndDrag` 遇到非游戏顶层时直接杀任务，没有收回兜底。
+  - **修复**：
+    - OAS `tasks/WeeklyTrifles/script_task.py`（提交 `f234e210`）：`_share_collect()` 改为手写 5s 循环，每次点击 `I_WT_COLLECT_TWITTER` 后调用 `_reclaim_share_app()`；`click_share()` 首个点击循环补上 `_reclaim_share_app()`；`_reclaim_share_app()` 返回 `bool`，宿主返回 `still*` 时再等最多 3s 确认游戏回到前台（`SHARE_APP_WAIT_MS` 2500）。
+    - Android `DeviceBridge.java`：`injectKeyOnDisplay()` 反射 `InputService.injectInputEvent` 失败时回退 `input -d <display> keyevent 4`；新增 `dismissOverlayOnDisplay()`（顶层包非游戏、非 OASA 时注入 BACK 并等待回到游戏）；`pressAndDrag()` 前台检查改为先尝试 `dismissOverlayOnDisplay()`，成功则继续触控，仍失败才抛原异常；`reclaimGame()` 增加 `OAS` 日志（BACK 注入目标屏与顶层包、最终结果）。
+  - **真机验证**（PHB110，Android 16，虚拟屏 Display #20）：完整跑 WeeklyTrifles：每次点击「分享到 X」后日志出现 `reclaimGame BACK -> display=20 top=com.android.intentresolver`、`reclaimGame ok presses=1 dismissed=com.android.intentresolver moved=1`、`Share app reclaim: ok ...`；5s 后正常跳过二维码并继续 `SHARE AREA BOSS` 等后续流程，最终 `Scheduler: End task WeeklyTrifles`（`next_run 2026-12-25`），全程无 `ERROR`、无新的 `log/error` 文件。
+- **问题 B：关闭 OASA 后虚拟屏/游戏被释放，重开需重新启动游戏**
+  - **根因**：桥接进程 `com.oas.android:oas_shell` 独立存活（关闭 App/force-stop 后仍保留虚拟屏与游戏）。App 冷启动后 `BridgeAttachProvider.offered`（进程内静态变量）为空，桥接心跳每 5s 才发布一次；`connectAuto()` 在 `offered == null` 时直接进入 `probePort(5555) → connectEmbedded()`，其 cleanup 命令 `kill -9 $(pidof com.oas.android:oas_shell)` 会杀掉仍在运行的旧桥，旧桥持有的虚拟屏与游戏任务随之销毁。用户重开 App 后立即点「授权并连接」正好命中该时间窗。
+  - **修复**（`DeviceSession.java`）：`attachEmbeddedBinder()` 成功时写入 `MainActivity` prefs `bridgeRunning=true`、`linkToDeath` 时置 false；`connectAuto()` 在「遗留 binder」分支后新增分支：若 `offered == null && wasBridgeRunning()`，先等一次心跳（最多 5.6s）并直接接管（`heartbeat-wait`），超时才判定旧桥退出并走 5555 重建。`attachEmbeddedBinder()` 同时校验桥接 `status()` 的 `version` 必须等于 `BuildConfig.VERSION_CODE`（旧版本桥接在 APK 升级后会被识别并重建，避免沿用旧代码）。
+  - **真机验证**：`am force-stop com.oas.android` 后 `oas_shell` PID `12388`、虚拟屏 Display #20、游戏 PID `12568` 全部存活；重新打开 OASA 点「授权并连接」，日志 `bridge attached via heartbeat-pending, uid=2000, version=26`，`oas_shell` PID 不变、Display #20 与游戏原样保留。

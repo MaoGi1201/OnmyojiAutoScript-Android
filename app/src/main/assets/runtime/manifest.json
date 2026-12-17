@@ -62,20 +62,20 @@
   ],
   "taskCount": 59,
   "fileCount": 3725,
-  "unpackedBytes": 68876902,
+  "unpackedBytes": 68878413,
   "source": {
-    "sourceCommit": "647919b",
+    "sourceCommit": "f234e21",
     "branch": "fix-jp",
     "committedAt": "2026-12-18",
-    "description": "fix(WeeklyTrifles): 分享面板改由宿主 reclaim 收回",
+    "description": "fix(WeeklyTrifles): 图鉴分享每次点击后收回系统分享面板，避免虚拟屏被遮挡",
     "dirty": true,
-    "inputDigest": "39bcb88663a54dc9ab90aa26c12b8710b9a5b9d4122f05c5fca17d62ccbc73f9"
+    "inputDigest": "c51e8ae4a58b9f9866c8090d7de5cb5c0e850d6c960cf1dab542cdaaec7fe277"
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "926dec69ae1b77919d33c4014d33f1d2ee1441ad09fa0c60e4899f1cf8d69080",
+  "archiveSha256": "5503ca9d2cb7e4b68970d1a276f5a4a9148a905ac31c3956c009f74370182ea1",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -17517,8 +17517,8 @@
     },
     {
       "path": "tasks/WeeklyTrifles/script_task.py",
-      "size": 15564,
-      "sha256": "8956a2ce0f3e80f05125ccdfbe0dcd7ba6617e23bd1b730330253075790b330a"
+      "size": 17075,
+      "sha256": "861d2ce865047dcd4bdf6911b4e4861706af8fdd1a8b8c725607dbe15c1bb2a2"
     },
     {
       "path": "tasks/WeeklyTrifles/secret/image.json",
