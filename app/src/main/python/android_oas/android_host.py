@@ -208,10 +208,29 @@ def install(script_module, host):
     # 6. Error snapshots + result frames.
     #    Results travel on the same state channel as scheduler snapshots (desktop
     #    ScriptProcess.state_queue), never as a log line.
+    def _task_label(command):
+        """Chinese task name for notifications/error meta (same table as the UI)."""
+        name = str(command or '').strip()
+        if not name:
+            return ''
+        try:
+            from android_oas import bootstrap as _bootstrap
+            return _bootstrap.task_label(name)
+        except Exception:
+            try:
+                from android_oas.task_titles import TITLES
+                return TITLES.get(name, name)
+            except Exception:
+                return name
+
     def _emit_result(host, payload):
         try:
             import json as _json
-            host.publishState(_json.dumps(dict(result=payload), ensure_ascii=False, default=str))
+            data = dict(payload)
+            task = data.get('task') or ''
+            if task and not data.get('taskLabel'):
+                data['taskLabel'] = _task_label(task)
+            host.publishState(_json.dumps(dict(result=data), ensure_ascii=False, default=str))
         except Exception:
             pass
 
@@ -249,7 +268,7 @@ def install(script_module, host):
             timeText=_time.strftime('%m-%d %H:%M:%S', _time.localtime(ts / 1000)),
             config=getattr(script, 'config_name', '') or '',
             task=command or '',
-            taskLabel=command or '',
+            taskLabel=_task_label(command),
             summary=summary,
             # Fields the list does not show but the detail page uses.
             errorType=type(error).__name__ if error is not None else '',

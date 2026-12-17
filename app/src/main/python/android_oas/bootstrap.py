@@ -611,16 +611,37 @@ def _flatten_labels(target,data):
         elif isinstance(value,str):
             target[key]=value
 
+_labels_cache=None
 def labels():
-    from android_oas.task_titles import TITLES
-    result=dict(TITLES)
-    from android_oas.oasx_labels import TRANSLATIONS
-    result.update(TRANSLATIONS)
-    for filename in ('module/config/i18n/zh-CN.json','assets/i18n/zh-CN.json'):
-        path=_root/filename
-        if path.is_file():
-            _flatten_labels(result,json.loads(path.read_text(encoding='utf-8-sig')))
-    return json.dumps(result,ensure_ascii=False)
+    global _labels_cache
+    if _labels_cache is None:
+        from android_oas.task_titles import TITLES
+        result=dict(TITLES)
+        from android_oas.oasx_labels import TRANSLATIONS
+        result.update(TRANSLATIONS)
+        if _root is not None:
+            for filename in ('module/config/i18n/zh-CN.json','assets/i18n/zh-CN.json'):
+                path=_root/filename
+                if path.is_file():
+                    try:
+                        _flatten_labels(result,json.loads(path.read_text(encoding='utf-8-sig')))
+                    except Exception:
+                        pass
+        _labels_cache=result
+    return json.dumps(_labels_cache,ensure_ascii=False)
+
+def task_label(name):
+    """Chinese display name for an OAS task id.
+
+    Notifications, error meta and runner state must show the same name as the
+    task list (labels()), never the raw English id (Orochi / DailyTrifles).
+    """
+    name=str(name or '').strip()
+    if not name:return ''
+    try:table=json.loads(labels())
+    except Exception:table={}
+    label=table.get(name)
+    return label if isinstance(label,str) and label else name
 
 def oas_call(request_json):
     """Route-identical OAS HTTP contract adapter (see docs/oasx-contract.md)."""
@@ -679,8 +700,8 @@ def _write_runner_state(name='',preset=''):
         path=_root/'state'/_RUNNING_STATE_FILE
         path.parent.mkdir(parents=True,exist_ok=True)
         tmp=path.with_suffix('.tmp')
-        tmp.write_text(json.dumps(dict(task=name or '',preset=preset or '',
-            at=time.time(),pid=os.getpid()),ensure_ascii=False),encoding='utf-8')
+        tmp.write_text(json.dumps(dict(task=name or '',label=task_label(name) if name else '',
+            preset=preset or '',at=time.time(),pid=os.getpid()),ensure_ascii=False),encoding='utf-8')
         tmp.replace(path)
     except Exception:
         pass

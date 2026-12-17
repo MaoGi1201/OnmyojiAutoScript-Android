@@ -627,3 +627,16 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **安卓翻译链路**：`bootstrap.labels()` 已按「`task_titles` + `oasx_labels` 静态文案 → 运行时 `assets/i18n/zh-CN.json` 递归扁平化」合并（后者覆盖前者），与 OAS 单源一致；`module/config/i18n/zh-CN.json` 不存在时自动跳过（兼容旧运行时）。
 - **防回归**：`tools/contract_test.py` 新增 `task translations (runtime zh-CN coverage)` 组：遍历 `/script_menu` 全部 58 个任务的 `/android/{task}/args`，收集 group/字段名/description/enumEnum，断言非中文 key 全部能在 `labels()` 找到译文；当前 **28 组通过**、0 缺失。
 - **验证**：`golden_diff.py` 重生成 fixture 后 **31 例 PASSED**（运行时含新 Hunt 字段，`config_export_android` 随之更新）；`assembleRelease` 成功并真机覆盖安装验证。
+
+### Step 13（通知栏任务结果中文化：任务名 + 状态 + 错误类型）— 2026-12-17
+
+问题：任务结束时通知栏显示 `OASA · 任务完成` / `Orochi：finished · TaskEnd`——任务 ID 与状态/异常名都是英文（`android_host._handle_task_exception` 的结果帧 `task=command`，`MonitorService.handleResult` 直接拼接 `status` 与 `error`）。
+
+- **Python 侧**：
+  - `bootstrap.py`：`labels()` 增加进程内缓存；新增 `task_label(name)`——按 `labels()` 同一合并表（`task_titles` → `oasx_labels` → 运行时 `assets/i18n/zh-CN.json` 扁平化）把任务 ID 映射为中文名（与任务列表一致，如 `Orochi → 八岐大蛇`、`DailyTrifles → 每日琐事`）；`_write_runner_state` 增写 `label`（`state/runner-state.json`，供主进程读取，不改变调度帧契约）。
+  - `android_host.py`：`_emit_result` 在结果帧补 `taskLabel`（保留 `task` 英文 ID 供兼容/记录）；`_write_error_meta` 的 `taskLabel` 同步中文。
+- **Java 侧（`MonitorService.java`）**：
+  - `handleResult`：优先取 `taskLabel`（缺失才回退 `task`）；`detail` 不再出现英文状态：`finished → 任务完成`、`failed → 任务失败`、`game_stuck → 画面卡死`、`takeover → 需要人工处理`、`fatal → 脚本错误`、`game_bug → 游戏异常`、`page_unknown → 页面无法识别`、`cancelled → 已停止`；异常类型名映射中文（`TaskEnd/GameStuckError/GameNotRunningError/...`）；`finished` 不再附带 `TaskEnd`；`restarting` 提示改「已转重启」；`persistOutcome` 与 `finally` 兜底文案同步中文。
+  - `lastKnownTask()`：卡死提示「最后状态」优先读 `state/runner-state.json` 的 `label`（调度帧仍保持桌面 `running/pending/waiting` 契约不变）。
+- **Kotlin 侧（`HomeScreen.kt`）**：新增 `resultStatusText`（覆盖 `stuck/game_stuck/takeover/fatal/game_bug/page_unknown/restarting`），`resultText` 与 `runs[]` 状态统一中文。
+- **测试与验证**：`tools/contract_test.py` 在 runner-state 组断言 `task_label('Orochi')` 为中文且与 `runner-state.json.label` 一致、未知任务原样返回 → **28 组通过**；`golden_diff.py` **31 例 PASSED**；`:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（PHB110）覆盖安装启动正常（当前 Shizuku 未连接，实际任务完成通知待用户运行任务确认）。

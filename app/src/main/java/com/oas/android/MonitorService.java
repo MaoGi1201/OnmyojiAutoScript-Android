@@ -104,13 +104,64 @@ public final class MonitorService extends Service {
             org.json.JSONObject running = frame.optJSONObject("running");
             if (running != null) {
                 String name = running.optString("name", "");
-                if (!name.isEmpty()) return name;
-                String task = running.optString("task", "");
-                if (!task.isEmpty()) return task;
+                if (name.isEmpty()) name = running.optString("task", "");
+                if (!name.isEmpty()) {
+                    String label = runnerTaskLabel(name);
+                    return label.isEmpty() ? name : label;
+                }
             }
         } catch (Exception ignored) { }
         String message = session.message == null ? "" : session.message.trim();
         return message.length() > 40 ? message.substring(0, 40) : message;
+    }
+
+    /**
+     * Chinese task name :script wrote to state/runner-state.json for the running
+     * task. The schedule frame itself stays the desktop contract (English ids).
+     */
+    private String runnerTaskLabel(String taskId) {
+        try {
+            java.io.File file = new java.io.File(getFilesDir(), "oas-engine/state/runner-state.json");
+            if (!file.isFile()) return "";
+            String raw = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject state = new org.json.JSONObject(raw);
+            if (!taskId.equals(state.optString("task", ""))) return "";
+            return state.optString("label", "").trim();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /** Chinese status text for notifications and persisted outcomes. */
+    private static String statusLabel(String status) {
+        switch (status) {
+            case "finished": return "任务完成";
+            case "cancelled": return "已停止";
+            case "failed": return "任务失败";
+            case "game_stuck": return "画面卡死";
+            case "takeover": return "需要人工处理";
+            case "fatal": return "脚本错误";
+            case "game_bug": return "游戏异常";
+            case "page_unknown": return "页面无法识别";
+            case "restarting": return "游戏未运行";
+            case "stuck": return "疑似卡死";
+            default: return status;
+        }
+    }
+
+    /** Chinese label for the exception type forwarded by android_host. */
+    private static String errorLabel(String errorType) {
+        switch (errorType) {
+            case "TaskEnd": return "任务结束";
+            case "GameStuckError": case "GameTooManyClickError": return "画面卡死";
+            case "GameNotRunningError": return "游戏未运行";
+            case "GameBugError": return "游戏异常";
+            case "GamePageUnknownError": return "页面无法识别";
+            case "ScriptError": return "脚本错误";
+            case "RequestHumanTakeover": return "需要人工处理";
+            default: return errorType;
+        }
     }
 
     private void notifyResult(String title, String text) {
@@ -178,14 +229,24 @@ public final class MonitorService extends Service {
         try {
             String status = json.optString("status", "");
             String task = json.optString("task", "");
+            String taskLabel = optText(json, "taskLabel");
             String message = optText(json, "message");
             String errorType = json.optString("error", "");
             resultFrameSeen = true;
-            String label = task.isEmpty() ? "任务" : task;
-            String detail = message.isEmpty() ? (errorType.isEmpty() ? status : status + " · " + errorType) : message;
+            // android_host sends the Chinese task name in taskLabel; keep the raw
+            // id only as a fallback for frames from an older runtime.
+            String label = !taskLabel.isEmpty() ? taskLabel : (task.isEmpty() ? "任务" : task);
+            String statusText = statusLabel(status);
+            String detail;
+            if (!message.isEmpty()) detail = message;
+            else if ("finished".equals(status)) detail = statusText;
+            else if (!errorType.isEmpty()) {
+                String errorText = errorLabel(errorType);
+                detail = errorText.equals(statusText) ? statusText : statusText + " · " + errorText;
+            } else detail = statusText;
             if ("restarting".equals(status)) {
                 // Transient: the scheduler just restarts the game and keeps going.
-                session.update(label + "：游戏未在运行，已转 Restart");
+                session.update(label + "：游戏未在运行，已转重启");
                 return;
             }
             persistOutcome(status, label + "：" + detail);
@@ -346,7 +407,7 @@ public final class MonitorService extends Service {
                 // write their own records and the user is looking at the screen.
                 String status = outcome[0] == null ? "finished" : outcome[0];
                 String detail = outcome[1] == null || outcome[1].isEmpty()
-                    ? ("finished".equals(status) ? "计划运行已结束" : status)
+                    ? ("finished".equals(status) ? "计划运行已结束" : statusLabel(status))
                     : outcome[1];
                 if (!resultFrameSeen && !"stuck".equals(status)) persistOutcome(status, detail);
                 if (!resultFrameSeen) {

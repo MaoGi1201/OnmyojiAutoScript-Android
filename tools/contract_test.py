@@ -415,13 +415,21 @@ def main() -> int:
         assert engine._task_is_running('android', 'Orochi') is True
         assert engine._task_is_running('android', 'EvoZone') is False
         assert engine._task_is_running('other', 'Orochi') is False
+        # Notifications read the Chinese name from runner-state / task_label();
+        # the schedule frame keeps the English task id (desktop contract).
+        state = json.loads((root / 'state' / 'runner-state.json').read_text(encoding='utf-8'))
+        assert state.get('task') == 'Orochi' and state.get('label'), state
+        assert any('\u4e00' <= ch <= '\u9fff' for ch in state['label']), state
+        assert engine.task_label('Orochi') == state['label']
+        assert engine.task_label('NotATask') == 'NotATask'
+        assert engine.task_label('') == ''
         engine._write_runner_state('', '')
         assert engine._task_is_running('android', 'Orochi') is False
         (root / 'state').mkdir(exist_ok=True)
         (root / 'state' / 'runner-state.json').write_text(json.dumps(
             {'task': 'Orochi', 'preset': 'android', 'at': time.time(), 'pid': 999999}), encoding='utf-8')
         assert engine._task_is_running('android', 'Orochi') is False  # dead pid no longer blocks
-        passed.append('runner-state running guard')
+        passed.append('runner-state running guard + task label')
 
         # ---- task translation coverage (runtime assets/i18n/zh-CN.json + static tables)
         labels = json.loads(engine.labels())

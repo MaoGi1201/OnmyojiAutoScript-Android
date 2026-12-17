@@ -1716,22 +1716,29 @@ fun InfoRow(title: String, value: String, status: Boolean? = null) {
     }
 }
 
+fun resultStatusText(status: String): String = when(status) {
+    "finished" -> "已完成"
+    "cancelled" -> "已停止"
+    "failed" -> "失败"
+    "stuck" -> "疑似卡死"
+    "game_stuck" -> "画面卡死"
+    "takeover" -> "需要人工处理"
+    "fatal", "game_bug", "page_unknown" -> "运行异常"
+    "restarting" -> "游戏未运行"
+    else -> status
+}
+
 fun resultText(raw: String, labels: JSONObject? = null): String {
     if(raw.isBlank()) return "最近一次还没有运行记录"
     fun labelOf(name: String): String =
         if(name.isBlank()) "" else labels?.optString(name, name)?.takeIf { it.isNotBlank() } ?: name
     return try {
         val value = JSONObject(raw)
-        val status = when(value.optString("status")) {
-            "finished" -> "已完成"
-            "cancelled" -> "已停止"
-            "failed" -> "失败"
-            else -> value.optString("status")
-        }
+        val status = resultStatusText(value.optString("status"))
         val runs = value.optJSONArray("runs")?.let { list ->
             (0 until list.length()).joinToString("\n") {
                 val entry = list.getJSONObject(it)
-                "• ${labelOf(entry.optString("task"))} · ${entry.optString("status")}"
+                "• ${labelOf(entry.optString("task"))} · ${resultStatusText(entry.optString("status"))}"
             }
         }.orEmpty()
         listOfNotNull(
