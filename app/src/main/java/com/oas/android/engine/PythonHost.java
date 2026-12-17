@@ -77,6 +77,8 @@ public class PythonHost implements AutoCloseable {
     public boolean isGameForeground()throws Exception{return new JSONObject(session.requireBridge().status()).optBoolean("isForeground");}
     /** Device-wide resumed package, e.g. the share sheet that opened on the phone screen. */
     public String topPackage(){try{return session.requireBridge().topPackage();}catch(Exception error){return "";}}
+    /** Dismiss a share sheet covering the game display and return the game to its display. */
+    public String reclaimGame(int waitMs)throws Exception{check();return session.requireBridge().reclaimGame(waitMs);}
     public void keyEvent(String code)throws Exception{
         touching();int value;
         try{value=Integer.parseInt(code);}catch(NumberFormatException ignored){value=android.view.KeyEvent.keyCodeFromString(code.startsWith("KEYCODE_")?code:"KEYCODE_"+code);}

@@ -1,12 +1,12 @@
 {
   "source": {
-    "sourceCommit": "5d73a2c",
+    "sourceCommit": "647919b",
     "branch": "fix-jp",
-    "committedAt": "2026-12-17",
-    "description": "refactor(i18n): 翻译改由后端单源下发、按任务分组并补齐审计与译文",
+    "committedAt": "2026-12-18",
+    "description": "fix(WeeklyTrifles): 分享面板改由宿主 reclaim 收回",
     "dirty": true,
-    "inputDigest": "85e006a071050b02fa9765d65d35e19c7a48a0adb58fd974d1eb6e26deb13099"
+    "inputDigest": "39bcb88663a54dc9ab90aa26c12b8710b9a5b9d4122f05c5fca17d62ccbc73f9"
   },
-  "archiveSha256": "cc6174663fd0791638ef31fd861e1b26cb3cce01383e3aaf0b00110e008a9aec",
-  "inputDigest": "85e006a071050b02fa9765d65d35e19c7a48a0adb58fd974d1eb6e26deb13099"
+  "archiveSha256": "926dec69ae1b77919d33c4014d33f1d2ee1441ad09fa0c60e4899f1cf8d69080",
+  "inputDigest": "39bcb88663a54dc9ab90aa26c12b8710b9a5b9d4122f05c5fca17d62ccbc73f9"
 }

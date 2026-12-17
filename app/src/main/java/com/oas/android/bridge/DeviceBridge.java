@@ -144,6 +144,98 @@ public final class DeviceBridge extends IDeviceBridge.Stub {
         });
     }
 
+    private void injectKeyOnDisplay(int display, int keyCode) throws Exception {
+        Object input = new ShellContext().getSystemService(Context.INPUT_SERVICE);
+        Method inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+        Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+            android.view.KeyEvent event = new android.view.KeyEvent(now, SystemClock.uptimeMillis(), action, keyCode, 0);
+            setDisplay.invoke(event, display);
+            if (!Boolean.TRUE.equals(inject.invoke(input, event, 2))) throw new IllegalStateException("键盘事件被系统拒绝");
+        }
+    }
+
+    private static String topOnDisplay(int display) {
+        try { return TaskController.topPackageOnDisplay(display); } catch (Exception ignored) { return ""; }
+    }
+
+    private static boolean gameTopOn(String pkg, int display) {
+        try { return TaskController.isTopOnDisplay(pkg, display) && TaskController.displayOf(pkg) == display; }
+        catch (Exception ignored) { return false; }
+    }
+
+    /**
+     * Dismisses a share sheet / other app that covered the game display and returns the game
+     * to the top of its display. Unlike keyEvent(), BACK is injected into the display that is
+     * actually covered: the share sheet opens on the virtual display above the game, where the
+     * foreground-gated keyEvent() always refused to run ("应用不在目标屏幕前台").
+     */
+    @Override public String reclaimGame(int waitMs) {
+        return call(() -> {
+            String pkg = gamePackage;
+            if (pkg == null || pkg.isEmpty() || displayId < 0) return "no-display";
+            int target = displayId;
+            long deadline = SystemClock.uptimeMillis() + Math.max(0, Math.min(15000, waitMs));
+            // The reward settles on click, so some runs never see an overlay; wait briefly for it.
+            boolean covered = false;
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (!gameTopOn(pkg, target)) { covered = true; break; }
+                SystemClock.sleep(120);
+            }
+            if (!covered) return "game";
+            int presses = 0;
+            boolean moved = false;
+            String dismissed = "";
+            for (int attempt = 0; attempt < 8; attempt++) {
+                try {
+                    int gameDisplay;
+                    try { gameDisplay = TaskController.displayOf(pkg); } catch (Exception error) { gameDisplay = target; }
+                    if (gameDisplay != target || !gameTopOn(pkg, target)) {
+                        // Prefer bringing the game task itself back to the front of its display:
+                        // setFocusedTask reorders the game above the share sheet, which also
+                        // works when X shows a discard/confirmation dialog that BACK cannot close.
+                        try {
+                            if (TaskController.moveExisting(pkg, target)) { moved = true; abandonStaleFrames(); }
+                        } catch (Exception error) { android.util.Log.w("OAS", "Reclaim focus failed", error); }
+                        try { gameDisplay = TaskController.displayOf(pkg); } catch (Exception ignored) { gameDisplay = target; }
+                    }
+                    if (gameTopOn(pkg, target)) {
+                        SystemClock.sleep(300);
+                        return "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                    }
+                    int overlayDisplay = -1;
+                    if (gameDisplay >= 0 && gameDisplay != target) {
+                        if (!gameTopOn(pkg, gameDisplay)) overlayDisplay = gameDisplay;
+                    } else if (!gameTopOn(pkg, target)) {
+                        overlayDisplay = target;
+                    }
+                    if (overlayDisplay >= 0) {
+                        String top = topOnDisplay(overlayDisplay);
+                        if (!top.isEmpty() && !top.equals(pkg) && !top.equals("com.oas.android")) {
+                            injectKeyOnDisplay(overlayDisplay, android.view.KeyEvent.KEYCODE_BACK);
+                            presses++; dismissed = top;
+                            SystemClock.sleep(450);
+                        } else {
+                            SystemClock.sleep(150);
+                        }
+                    }
+                    if (gameTopOn(pkg, target)) {
+                        SystemClock.sleep(300);
+                        return "ok presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("OAS", "Reclaim attempt failed", error);
+                    SystemClock.sleep(200);
+                }
+            }
+            try { if (TaskController.displayOf(pkg) != target && TaskController.moveExisting(pkg, target)) { moved = true; abandonStaleFrames(); } }
+            catch (Exception ignored) { }
+            boolean ok = gameTopOn(pkg, target);
+            return (ok ? "ok" : "still") + " presses=" + presses + " dismissed=" + dismissed + (moved ? " moved=1" : "");
+        });
+    }
+
     @Override public String status() {
         return call(() -> new JSONObject().put("uid", android.os.Process.myUid())
             .put("sdk", Build.VERSION.SDK_INT).put("displayId", displayId)

@@ -37,4 +37,10 @@ interface IDeviceBridge {
     void spawnShellBridge(String apkPath, String token);
     void destroy();
     void setScheduleIdle(boolean idle);
+    /**
+     * Waits up to waitMs for another app (share sheet / X) to cover the game display,
+     * presses BACK on the display that is actually covered, and moves the game task
+     * back to its display if the share intent dragged it away.
+     */
+    String reclaimGame(int waitMs);
 }

@@ -746,3 +746,22 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `OverlayPanels.kt`（539：`OasExpandedOverlayPanel`、`OverlayPresetTab`、`OverlayTaskScheduleTab`）；
   - `OverlayTabs.kt`（344：`OverlayScreenTab`、`OverlayLogTab`）。
 - **验证**：`:app:compileDebugKotlin --offline`、`:app:testDebugUnitTest --offline`（30 例）、`:app:assembleRelease --offline` 成功；`contract_test.py` 30 组、`golden_diff.py` 31 例通过、`check-runtime` fresh。
+
+### Step 21（WeeklyTrifles 分享到 X：分享界面覆盖虚拟屏导致任务卡住）— 2026-12-18
+
+- **现象**：WeeklyTrifles（地鬼/秘闻/每周分享）点击「分享到 X」后，X（`com.twitter.android`，经 `XChatShareActivity` 中转）打开在游戏所在的虚拟屏上、位于游戏之上，任务后续截图全部识别到 X 界面而无法继续；OAS 侧此前一直未提交相关修复。
+- **根因**：
+  - 旧实现 `_reclaim_share_app()` 试图 `device.keyevent('4')` 关掉分享页，但 `DeviceBridge.keyEvent()` 先调用 `requireForeground()`（`TaskController.isTopOnDisplay(expected, displayId)`）；X 在顶层时直接抛 `IllegalStateException("应用不在目标屏幕前台")`，返回键**一次都没注入**。
+  - `device.top_package()`（`DeviceBridge.topPackage()` 取 `dumpsys activity activities` 第一个含 `topResumedActivity` 的行）取到的是 **Display #0 主屏** 的包名，不是虚拟屏上的 X，旧 `_share_covering_game()` 判断也不可靠。
+- **真机实测（PHB110，Android 16，虚拟屏 Display #17）**：
+  - `am start --display 17 -a android.intent.action.SEND -t text/plain -n com.twitter.android/com.x.android.lib.XChatShareActivity` → Display #17 `topResumedActivity=com.twitter.android/com.x.android.main.MainActivity`（X 与游戏同屏且在游戏之上）；
+  - 在虚拟屏上 `input -d 17 keyevent 4` 两次可关闭 X 回到游戏；`TaskController.moveExisting(gamePackage, displayId)`（`moveRootTaskToDisplay`/`setFocusedTask`）也能直接把游戏任务切回前台，即使 X 弹出确认/放弃编辑弹窗同样有效。
+- **修复**：
+  - AIDL `IDeviceBridge.aidl` 新增 `String reclaimGame(int waitMs)`；`PythonHost.java` 暴露 `reclaimGame(int)`；
+  - `TaskController.java` 新增 `topPackageOnDisplay(int display)`（按 display 过滤 `getRunningTasks`，取该屏顶层任务包名）；
+  - `DeviceBridge.java` 新增 `reclaimGame(int waitMs)`：等待最多 `min(15000, waitMs)` 直到游戏不再是目标屏顶层（未覆盖返回 `game`）；最多 8 轮——优先 `TaskController.moveExisting(pkg, target)` + `abandonStaleFrames()` 把游戏任务切回虚拟屏顶层；未恢复时定位「实际被覆盖的屏幕」，用 `injectKeyOnDisplay()`（`ShellContext` 反射 `InputService.injectInputEvent` + `InputEvent.setDisplayId`，不受前台门禁限制）注入 BACK；返回 `ok|still presses=N dismissed=<包名> moved=1?`；
+  - `android_oas/device.py` 新增 `Device.reclaim_foreground(wait_ms=4000)`，优先调用 `host.reclaimGame`，旧 APK 无此方法时回退原 `app_is_running + keyevent('4')` 逻辑；
+  - OAS `tasks/WeeklyTrifles/script_task.py`（提交 `647919b4`）：`_reclaim_share_app()` 改为调用宿主 `reclaim_foreground(SHARE_APP_WAIT_MS=4000)`，桌面模式 `is_desktop` 跳过；调用点不变（`click_share()` 与 `_share_collect()` 点击 X 分享后）。
+- **真机验证**：虚拟屏上 X 覆盖游戏时，桥接 `reclaimGame` 返回 `ok presses=0 dismissed= moved=1`，`Display #17 topResumedActivity` 回到 `com.netease.onmyoji.na/com.netease.onmyoji.Client`（`moveExisting`/`setFocusedTask` 路径生效；BACK 注入路径作为兜底，系统层 `input -d N keyevent 4` 已验证可用）。注意旧 `oas_shell` 进程会沿用旧 APK 代码，需杀进程重连后才是新实现。
+- **运行时**：重新导出（3725 文件 / 59 任务，`sourceCommit 647919b`，`inputDigest 39bcb886…`）；`check-runtime` fresh。
+- **文档/构建**：`tools/contract_test.py` 30 组、`golden_diff.py` 31 例通过。

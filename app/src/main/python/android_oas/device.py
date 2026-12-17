@@ -154,6 +154,30 @@ def install(root,host,check):
         def top_package(self):
             try:return str(host.topPackage() or '')
             except Exception:return ''
+        def reclaim_foreground(self,wait_ms=4000):
+            """Dismiss a share sheet covering the game display and bring the game back.
+
+            The share sheet opens on the virtual display above the game, where the game is
+            no longer the top activity. host.reclaimGame() injects BACK into whichever
+            display is actually covered and moves the game task back if the share intent
+            dragged it off the virtual display.
+            """
+            check()
+            try:return str(host.reclaimGame(int(wait_ms)))
+            except Exception as error:
+                # Older APK without reclaimGame: best-effort legacy path.
+                deadline=time.monotonic()+max(0.0,float(wait_ms)/1000.0)
+                while time.monotonic()<deadline:
+                    if not self.app_is_running():break
+                    time.sleep(0.3)
+                else:
+                    return 'game'
+                for _ in range(4):
+                    if self.app_is_running():return 'dismissed'
+                    try:self.keyevent('4')
+                    except Exception:return 'error: '+str(error)
+                    time.sleep(0.6)
+                return 'still'
         def app_current_adb(self):return str(host.currentPackage())
         app_current_uiautomator2=app_current_adb
         def wait_app_start_ready(self,timeout=15,interval=.5):

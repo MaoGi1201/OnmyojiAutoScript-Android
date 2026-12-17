@@ -40,6 +40,19 @@ final class TaskController {
         return false;
     }
 
+    /** Package name of the top task on one display, "" when the display has no task. */
+    @SuppressWarnings("deprecation")
+    static String topPackageOnDisplay(int display) throws Exception {
+        ActivityManager manager = (ActivityManager) new ShellContext().getSystemService(Context.ACTIVITY_SERVICE);
+        for (ActivityManager.RunningTaskInfo task : manager.getRunningTasks(100)) {
+            if (displayOf(task) != display) continue;
+            if (task.topActivity != null) return task.topActivity.getPackageName();
+            if (task.baseActivity != null) return task.baseActivity.getPackageName();
+            return "";
+        }
+        return "";
+    }
+
     static boolean moveExisting(String packageName, int target) throws Exception {
         ActivityManager.RunningTaskInfo task = find(packageName);
         if (task == null) return false;
