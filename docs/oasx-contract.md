@@ -689,3 +689,39 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `contract_test` 后重打 `assembleRelease` 覆盖安装；连接内置 ADB 后临时禁用「个人突破」、将「花合战」设为立即运行、启动调度；
   - 设备端高频采样通知文案约 2 分钟：仅出现 `OASA · 任务完成 / 花合战：任务完成`（204 次采样保持稳定，无 `TalismanPass`、无 `返回庭院` 覆盖）；通知栏截图确认标题「OASA · 任务完成」、正文「花合战：…」；
   - 验证后停止调度、恢复「个人突破」启用（已启用 22）；「花合战」下次运行时间由 OAS 正常回写（05:58）。
+
+### Step 17（运行时快照新鲜度：source 摘要 + build.ps1 自动重建 + CI 契约测试）— 2026-12-18
+
+- **问题**：`app/src/main/assets/runtime/oas-runtime.zip` 被 `.gitignore` 忽略，`build.ps1` 不自动重建，OAS 本地改动后 APK 内运行时可能过期；CI 未跑 Python 契约测试。
+- **新增**：
+  - `tools/runtime_source.py`：`collect_entries(source)`（与 `export-runtime.py` 同一套文件收集规则）+ `entries_digest(entries)`（对排序后 `name\0size\0mtime_ns\n` 做 SHA-256，仅 stat 不读内容）。
+  - `tools/check-runtime.py`：比对 `oas-runtime.zip` 与 `source.json` 的 `archiveSha256`、`source.json` 内 `inputDigest` 与当前源目录摘要；退出码 0=fresh、1=stale（缺 zip / 缺 digest 也算 stale）；`--source` 默认 `OASA_OAS_SOURCE` 或 `D:/PythonProgram/OnmyojiAutoScript`，支持 `--json`/`--quiet`。
+  - `tools/requirements-test.txt`：契约测试所需 Python 依赖（干净 venv 可安装）。
+- **改动**：
+  - `tools/export-runtime.py`：复用 `runtime_source`，把 `inputDigest` 写入 zip 内 `runtime-source.json`、`manifest.json.source` 与 `source.json` 顶层。
+  - `build.ps1`：新增 `-OasSource`、`-SkipRuntime`；构建前若源目录含 `script.py` 则跑 `check-runtime.py`，stale 自动执行 `export-runtime.py`；无源目录且 zip 缺失时报错。
+  - `.github/workflows/release-apk.yml` / `release-runtime.yml`：导出后执行 `check-runtime.py --source upstream-oas`、安装 `requirements-test.txt`、跑 `contract_test.py`。
+- **验证**：重新导出运行时（3725 文件 / 59 任务，`sourceCommit 5d73a2c`），`check-runtime` fresh；伪造源目录返回 stale；`contract_test.py` 30 组通过；两 YAML 通过 PyYAML 解析校验。提交 `b4f1621`。
+
+### Step 18（JVM 纯逻辑单元测试：结果通知/模型解析/脚本注册/结果文案）— 2026-12-18
+
+- **新增依赖**：`app/build.gradle.kts` 增 `testImplementation("org.json:json:20160810")`（离线缓存可用），使纯 Java/Kotlin 单测不依赖 Android framework。
+- **测试文件**（`app/src/test/java/com/oas/android/`）：
+  - `ResultNoticeTest.java`（13 例）：`ResultNotice.describe` 各状态标题/正文/重启提示、`GotoMain+finished` 静默、`TaskEnd` 清空 message、`statusLabel`/`errorLabel` 映射；
+  - `api/OasModelsTest.kt`（7 例）：`OasErrorLogMetaList`、`OasSchedule`、`OasScriptState`、`OasErrorLogList` 解析与缺省值；
+  - `script/ScriptRegistryTest.kt`（5 例）：脚本注册/查找/中文标签回落；
+  - `ui/ResultTextTest.kt`（5 例）：`resultStatusText` / `resultText` 文案。
+- **验证**：`:app:testDebugUnitTest --offline` 共 30 个用例通过（`ResultNoticeTest 13, OasModelsTest 7, ScriptRegistryTest 5, ResultTextTest 5`）；`:app:assembleRelease --offline` 成功；`contract_test.py` 30 组、`golden_diff.py` 31 例、`check-runtime` fresh。提交 `3af417d`。
+
+### Step 19（大文件拆分：HomeScreen / IncomeScreen / OasController）— 2026-12-18
+
+纯搬运重构，不改行为；跨文件引用的顶层函数由 `private` 改为 `internal`，每个新文件保留原 package 与 import 头。
+
+- **`HomeScreen.kt`（1769 → 314 行）**，拆出：
+  - `ConfigCollectionPanel.kt`（304）、`PresetDialogs.kt`（192，含 `internal fun TaskPreviewRow`）、`OverviewColumn.kt`（329）、`LogCenterPanel.kt`（645）、`ScreenDestination.kt`（240）、`ResultText.kt`（90）。
+- **`IncomeScreen.kt`（1047 → 547 行）**，拆出：
+  - `IncomeFormat.kt`（176：格式化/字段标签/趋势点构造）、`IncomeTrend.kt`（441：趋势区/图表/状态盒）。
+- **`OasController.kt`（1662 → 737 行）**，拆出：
+  - `ControllerModels.kt`（数据类 `TaskItem/PresetItem/ErrorLogItem/ErrorLogDetail/StatsTaskRun/StatsTaskSummary/StatsDayData` + `ShizukuStage`）；
+  - `OasControllerLogs.kt`（218：历史日志流 + 错误日志）、`OasControllerStats.kt`（128：统计日数据 + 实时流）、`OasControllerIncome.kt`（153：资产/收益）、`OasControllerSystem.kt`（410：连接/Shizuku/悬浮球/设备/系统开关/更新/截图/错误导出）；跨文件成员改为 `internal`（属性 setter 亦为 `internal set`），`MainActivity` 显式 `import com.oas.android.ui.onResume`。
+- **验证**：`:app:compileDebugKotlin --offline`、`:app:testDebugUnitTest --offline`（30 例）、`:app:assembleRelease --offline` 成功；`contract_test.py` 30 组、`golden_diff.py` 31 例通过、`check-runtime` fresh。

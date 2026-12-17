@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import com.oas.android.ui.OasAppScreen
 import com.oas.android.ui.OasController
+import com.oas.android.ui.onResume
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 
