@@ -428,7 +428,9 @@ def _sanitize_device_json(path):
 def _normalize_android_device(settings,create=False):
     # Platform selectors do not describe a desktop emulator on a phone.
     device=settings.model.script.device
-    checkin=settings.model.auto_checkin_big_god.checkin_config
+    # The task may be absent in newer OAS builds (AutoCheckinBigGod was removed).
+    checkin=getattr(settings.model,'auto_checkin_big_god',None)
+    checkin=getattr(checkin,'checkin_config',None) if checkin is not None else None
     values=dict(control_method='adb',screenshot_method='ADB',serial='android-shizuku',
         package_name=str(_host.gamePackage()))
     # Only write when a value really differs. Every save() rewrites the file and
@@ -453,7 +455,7 @@ def _normalize_android_device(settings,create=False):
             reasons.append('emulator_control')
         except Exception:
             pass
-    if not checkin.manual_claim:
+    if checkin is not None and not getattr(checkin,'manual_claim',True):
         checkin.manual_claim=True;reasons.append('manual_claim')
     if reasons:
         settings.save()
@@ -601,6 +603,14 @@ def catalog(settings=None):
         result.append(dict(id=name,label=translations.get(name,name),configKey=key,runnable=False))
     return json.dumps(result,ensure_ascii=False)
 
+def _flatten_labels(target,data):
+    """OAS 2026-12 zh-CN.json nests task/arg translations one level per menu group."""
+    for key,value in data.items():
+        if isinstance(value,dict):
+            _flatten_labels(target,value)
+        elif isinstance(value,str):
+            target[key]=value
+
 def labels():
     from android_oas.task_titles import TITLES
     result=dict(TITLES)
@@ -608,7 +618,8 @@ def labels():
     result.update(TRANSLATIONS)
     for filename in ('module/config/i18n/zh-CN.json','assets/i18n/zh-CN.json'):
         path=_root/filename
-        if path.is_file():result.update(json.loads(path.read_text(encoding='utf-8-sig')))
+        if path.is_file():
+            _flatten_labels(result,json.loads(path.read_text(encoding='utf-8-sig')))
     return json.dumps(result,ensure_ascii=False)
 
 def oas_call(request_json):
@@ -821,46 +832,6 @@ def _stats_service():
     from module.server import log_stats
     log_stats.LOG_ROOT=(_root/'log').resolve()
     return log_stats.log_stats_service
-
-def _income_mod():
-    from module import log_income
-    log_income.INCOME_LOG_DIR=(_root/'log').resolve()
-    log_income.INCOME_STORE_DIR=(_root/'log'/'income').resolve()
-    return log_income
-
-def income_dates(script_name=None):
-    name=str(script_name or _config_name).strip() or _config_name
-    dates=[d.isoformat() for d in _income_mod().income_dates(name)]
-    return json.dumps(dict(script_name=name,dates=dates),ensure_ascii=False)
-
-def income_day(date_text=None,script_name=None):
-    from datetime import date,datetime
-    mod=_income_mod()
-    name=str(script_name or _config_name).strip() or _config_name
-    raw_date=str(date_text or '').strip()
-    target_day=datetime.strptime(raw_date,'%Y-%m-%d').date() if raw_date else date.today()
-    report=mod.build_income_report(name,target_day)
-    if report is None:
-        report=dict(script_name=name,date=target_day.isoformat(),collected_at='',baseline_date='',items=[])
-    return json.dumps(report,ensure_ascii=False)
-
-def income_history(days=30,script_name=None):
-    name=str(script_name or _config_name).strip() or _config_name
-    payload=_income_mod().income_history(name,max(1,min(3650,int(days or 30))))
-    return json.dumps(payload,ensure_ascii=False)
-
-def income_delete(date_text=None,script_name=None):
-    from datetime import datetime
-    mod=_income_mod()
-    name=str(script_name or _config_name).strip() or _config_name
-    raw_date=str(date_text or '').strip()
-    if raw_date:
-        days=[datetime.strptime(part.strip(),'%Y-%m-%d').date() for part in raw_date.split(',') if part.strip()]
-    else:
-        days=mod.income_dates(name)
-    deleted=mod.delete_income_days(name,days)
-    remaining=[d.isoformat() for d in mod.income_dates(name)]
-    return json.dumps(dict(script_name=name,deleted=deleted,dates=remaining),ensure_ascii=False)
 
 def _wake_game(settings,device,host,name=''):
     """游戏未运行时的最小唤醒：只拉起，不重启进程。

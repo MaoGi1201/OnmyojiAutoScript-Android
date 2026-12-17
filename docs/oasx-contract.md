@@ -145,6 +145,20 @@ POST   /tool/annotator/api/images/crop-save
 
 > 另：`tool_router.py:382` 的 `WS /tool/annotator/ws/{session_id}` 未出现在 OpenAPI 中，同样不移植。
 
+### 3.6 资产/收益（`income_router`，4 paths / 5 operations）
+
+桌面 `module/server/income_router.py`（`prefix="/income"`），Step 10 起安卓 `oas_router.py` 已 1:1 实现并纳入 golden diff。
+
+| # | 方法 | 路径 | 请求 | 响应 / 语义 | OASX 调用方 | 安卓现状 |
+|---|---|---|---|---|---|---|
+| 43 | GET | `/income/{script_name}/dates` | path | `IncomeDatesResponse` = `{script_name, dates: ["YYYY-MM-DD", ...]}`（新→旧，只含真有快照的日期） | `getScriptIncomeDates` | ✅ `oas_router._income_dates_route`；`OasApi.getScriptIncomeDates` |
+| 44 | GET | `/income/{script_name}/history` | query `days=30`（1..3650，越界 422）、`end=YYYY-MM-DD?`（非法 422） | `IncomeHistoryResponse` = `{script_name, days, start, end, records:[{date, values:{field:int}}]}`（升序，只含真有记录的日期） | `getScriptIncomeHistory` | ✅ `_income_history_route`；`OasApi.getScriptIncomeHistory(script, days=7, endDate=)` |
+| 45 | GET | `/income/{script_name}` | query `date=YYYY-MM-DD`（必填，缺 422 / 非法 422） | `IncomeDayResponse` = `{script_name, date, collected_at, baseline_date, items:[{name, value, delta}]}`；无快照 404 `No income snapshot on {date}` | `getScriptIncomeDay` | ✅ `_income_day_route`；`OasApi.getScriptIncomeDay`（404 → `null`） |
+| 46 | DELETE | `/income/{script_name}/{date_text}` | path `YYYY-MM-DD`（非法 422） | `IncomeDeleteResponse` = `{script_name, deleted:[...], remaining:int}`；当天无记录 404 `No income record on {date}` | —（OASX 无删除 UI，桌面保留） | ✅ `_income_delete_day_route`（路由对齐，UI 未提供删除入口） |
+| 47 | DELETE | `/income/{script_name}` | query `dates=a,b`（逗号分隔；空=全部；非法 422） | `IncomeDeleteResponse` | — | ✅ `_income_delete_records_route` |
+
+> 422 细节：非法日期 `detail = "Invalid date format, expected YYYY-MM-DD"`；缺 `date` 为 FastAPI 缺参结构 `[{"type":"missing","loc":["query","date"],"msg":"Field required","input":null}]`。路由通过 `module.log_income` 读写 `<root>/log/income/<配置名>.jsonl` 与 `<root>/log/<日期>_<配置名>.txt`（`_income_module()` 将 `INCOME_LOG_DIR/INCOME_STORE_DIR` 指到运行时根目录）。
+
 ---
 
 ## 4. 核心响应模型（逐字段契约）
@@ -266,6 +280,42 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `ScriptErrorLogList/Item/Text/Detail`（`log/models/script_error_log_models.dart`） | 同 §4.4 |
 | `ScriptStatisticsDateList/Day/Update`（`home/models/script_statistics_models.dart`） | 同 §4.3 |
 | `ConfigImportResult/ConfigExportResult/TaskImportResult/TaskExportResult`（`api/config_transfer_models.dart`） | 同 §4.5 |
+| `ScriptIncomeDates/Day/Item/History/Record/TrendPoint`（`home/models/script_income_models.dart`） | 同 §3.6；`OasModels.kt` 已建 `OasIncomeDates/OasIncomeDay/OasIncomeItem/OasIncomeHistory/OasIncomeRecord/OasIncomeTrendPoint` |
+
+### 4.8 资产/收益（`/income/*` → `Income*Response`）
+
+```jsonc
+// GET /income/{script}/dates
+{"script_name": "android", "dates": ["2026-12-17", "2026-12-16"]}
+
+// GET /income/{script}?date=2026-12-16
+{
+  "script_name": "android",
+  "date": "2026-12-16",
+  "collected_at": "2026-12-16 12:00:00",
+  "baseline_date": "2026-12-15",       // 上一次有记录的日期；无则 ""
+  "items": [                            // 顺序同 INCOME_FIELDS（16 项）
+    {"name": "gold", "value": 14500000, "delta": 250000},
+    {"name": "sakura_mochi", "value": -1, "delta": null}   // -1 = 未读取，不按 0 计
+  ]
+}
+
+// GET /income/{script}/history?days=7&end=2026-12-16
+{
+  "script_name": "android",
+  "days": 7,
+  "start": "2026-12-10",
+  "end": "2026-12-16",
+  "records": [{"date": "2026-12-14", "values": {"gold": 14000000, "…": 0}}]
+}
+
+// DELETE /income/{script}/{date} 或 DELETE /income/{script}?dates=a,b
+{"script_name": "android", "deleted": ["2026-12-16"], "remaining": 1}
+```
+
+- 16 个字段顺序：`gold, jade, ap, soul_jade, mystery_amulet, present_amulet, gold_ofuda, ofuda, sca_orochi_scales, sca_reverse_scale, sca_demon_souls, sca_picture_book, spirit_key, obsession_ticket, sakura_mochi, hyakki_ticket`。
+- OASX `HomeIncomeController`：`dates/day/trend` 分开 loading + 请求序号失效；`loadIncome(preferredDate)` → dates → `chooseIncomeDate(dates, today, preferred)`；趋势 `getScriptIncomeHistory(days:7, endDate:selectedDate)`；重绑同一脚本保留展开趋势，切脚本/离开面板重置；`toggleTrend` 展开/收起，切日期时若展开则重载。
+- OASX 前端格式化：`formatIncomeDisplayNumber`（中文 万/亿，<1万 千分位）、`formatIncomeDelta`（null→`—`，正数 `+`）、`formatIncomeCollectedAt`（`MM-DD HH:MM`）、`formatIncomeMonthDay`（`MM-DD`）、`buildIncomeTrendPoints`（跳过 -1，change 相对上一个有值点）。
 
 ---
 
@@ -278,7 +328,8 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `lib/service/websocket_service.dart`、`websocket_client.dart` | WS 传输与重连 | `IScriptCallback` + Binder 回调 | 🟡 消息协议不一致（§4.6） |
 | `lib/modules/args/controllers/args_controller.dart` + `args/widgets/*` | 参数分组加载、按字段保存、dirty/error/draft、`loadRevision` 防串页、日期/时间/TimeDelta/multi_enum 控件 | `ui/OasxArgsForm.kt`、`ui/TaskEditor.kt`、`ui/OasxMultiEnumField.kt`、`ui/WheelDateTimePicker.kt`、`NativeFormStyle.java` | 🟡 数据源是自定义 `{value,schema}`；缺 draft/dirty/按字段保存/loadRevision |
 | `lib/modules/home/controllers/dashboard_controller*.dart` | 配置列表/状态筛选、选中集、批量 quick schedule（5s 超时）、关联配置 scope、工作台布局、拖拽复制 | `ui/OasController.kt`（1322 行）、`ui/HomeScreen.kt`、`ui/TaskScreen.kt`、`ui/HomeHeader.kt`、`FloatingOverlayController.kt` | 🟡 页面齐全，但状态模型自造、缺 drag copy / task copy / group copy / 关联 scope |
-| `lib/modules/home/controllers/statistics_controller.dart` + `script_statistics_models.dart` + 统计 widgets | dates/day/SSE 增量、图表指标与排序、历史轴 | `ui/StatisticsScreen.kt`、`ui/DateDistribution.kt`、`ui/IncomeScreen.kt` | 🟡 无 SSE；模型字段需按 §4.3 对齐；`Income*` 为 🧩 自研扩展 |
+| `lib/modules/home/controllers/statistics_controller.dart` + `script_statistics_models.dart` + 统计 widgets | dates/day/SSE 增量、图表指标与排序、历史轴 | `ui/StatisticsScreen.kt`、`ui/DateDistribution.kt` | 🟡 无 SSE；模型字段需按 §4.3 对齐 |
+| `lib/modules/home/controllers/income_controller.dart` + `script_income_models.dart` + `income_panel.dart` + `income_trend_section.dart` + `assets/images/income/*.png` | 资产页：dates/day/近 7 天趋势、日期 chip + 更多、核心/其他资源卡、趋势折线图 + 每日明细 | `OasController.kt`（收益状态机）、`ui/IncomeScreen.kt`、`OasApi.kt`（`getScriptIncome*`）、`res/drawable/ic_income_*.png`（16 个） | ✅ Step 10：`/income/*` 契约路由 + 面板 1:1 移植；窄屏第 5 页「资产」/宽屏右栏第 3 项 |
 | `lib/modules/log/*`（`script_log_controller.dart`、`script_log_browser_*.dart`、`models/*`） | 日志窗口 cursor 翻页、live 流、错误日志列表/详情/图片 | `ui/HomeScreen.kt`（日志面板）、`OasController.kt`（`openHistory/loadHistory/errors`）、`ui/ErrorLogMarkdownExporter.kt` | 🟡 day/skip 模型，无 cursor/流/错误图片接口 |
 | `lib/modules/settings/controllers/settings_controller.dart`、`settings_view.dart`、`system_card.dart` | 桌面服务地址/更新/主题/托盘/退出 | `ui/SettingsScreen.kt`、`ui/SystemSettings.kt`、`DeviceSession.java` | 🟡 设备能力适配（Shizuku/ADB/虚拟屏/悬浮窗）替代桌面项 |
 | `lib/modules/server/controllers/server_controller.dart` | 桌面 OAS 部署/启动/日志 | 无（➖ 桌面专属） | ➖ |
@@ -302,7 +353,7 @@ SSE（`/logs/{script_name}/stream`）事件：`ready`（`script_name, file_name,
 | `log_dates` / `read_log` / `delete_log` | `GET /logs/{script_name}`、`/logs/{script_name}/stream` | 按 `LogWindowResponse` cursor 模型重写；删除日志文件能力保留为安卓扩展（🧩） |
 | `list_error_logs` / `get_error_log` / `delete_error_log` | `/logs/errors`、`/logs/errors/{id}`、`/logs/errors/{id}/images/{name}` | 对齐 `ErrorLog*` 模型；补图片读取接口；删除改为 `DELETE /logs/errors/{id}`（单条）/ `DELETE /logs/errors`（清空）🧩 安卓扩展路由（桌面无删除路由） |
 | `stats_dates` / `stats_day` | `/stats/{script}/dates`、`/stats/{script}?date=`、`/stats/{script}/stream` | 对齐 `StatsResponse` 字段；补 SSE 等价增量推送 |
-| `income_dates/day/history/delete` | 无（OAS/OASX 均无此路由） | 🧩 安卓自研扩展：已迁到统一信封 `GET /android/income/{script}/dates|day|history`、`DELETE /android/income/{script}/days`（`contract_test` 覆盖）；注意运行时包未含 `module/log_income.py` 且 `IncomePanel` 尚无导航入口（见 Step 9） |
+| `income_dates/day/history/delete` | `/income/{script}/dates`、`/income/{script}?date=`、`/income/{script}/history`、`DELETE /income/{script}/{date}`、`DELETE /income/{script}?dates=` | ✅ Step 10：已改为桌面 `/income/*` 契约路由（删除 `/android/income/*` 扩展与 `bootstrap.income_*` RPC）；运行时包已重建含 `module/log_income.py`；`IncomePanel` 已接入首页「资产」页；golden 9 例覆盖 |
 | `labels` / `initialize` / `start_scheduler` / `refresh_schedule` | 进程内部接口 | 不属于 HTTP 契约；`refresh_schedule` 对应 `sync_next_run` 的广播部分，已随状态通道改造；`labels` 保持本地 RPC（前端静态文案资源） |
 
 ---
@@ -525,3 +576,28 @@ D:/PythonProgram/OnmyojiAutoScript/toolkit/python.exe tools/contract_test.py
 - **发现的两个既有缺口（非本次改动引入，待决定）**
   - 运行时包 `app/src/main/assets/runtime/oas-runtime.zip`（及 `dist/update/oas-runtime.zip`）**不含 `module/log_income.py`**，因此真机上 `income_*` 一直抛 `ImportError`（旧本地 RPC 与新路由同）；`contract_test` 以桩模块覆盖路由契约。
   - `IncomePanel`（`IncomeScreen.kt`）**没有任何导航入口**被引用，收益页面目前不可达；OASX 也无收益面板。
+
+### Step 10（资产/收益面板对齐 OASX：`/income/*` 契约路由 + 运行时重建 + 资产页）— 2026-12-17
+
+桌面 OAS 补齐 `module/log_income.py` + `module/server/income_router.py`（`/income`），OASX 补齐 `HomeIncomeController` + `income_panel.dart` + `income_trend_section.dart` + 16 张图标；本轮把安卓从「🧩 自研 `/android/income/*`」切回桌面真实契约并 1:1 移植前端。
+
+- **运行时包重建**：`tools/export-runtime.py --source <OAS>`（`sourceCommit 2f357ec`，branch fix-jp，dirty=true）→ 3724 文件，新 `app/src/main/assets/runtime/oas-runtime.zip` 含 `module/log_income.py`、`module/server/income_router.py`、`tasks/DailyTrifles/income/*.png`（zip 本身被 `.gitignore` 忽略，随 `manifest.json`/`source.json` 更新）。
+- **后端路由对齐桌面**（`oas_router.py`）
+  - 删除 `/android/income/*` 扩展；新增 `GET /income/{script}/dates`、`GET /income/{script}/history?days=&end=`、`GET /income/{script}?date=`、`DELETE /income/{script}/{date}`、`DELETE /income/{script}?dates=`，内部 `_income_module()` 调 `module.log_income` 并设置 `INCOME_LOG_DIR=<root>/log`、`INCOME_STORE_DIR=<root>/log/income`。
+  - 错误结构对齐：非法日期 422 `Invalid date format, expected YYYY-MM-DD`；无快照 404 `No income snapshot on {date}`；删除无记录 404 `No income record on {date}`；缺 `date` 的 422 payload 补 `input: None`（`_required` 与 stats 两处），与 FastAPI 缺参结构一致。
+  - `bootstrap.py`：删除 `_income_mod` / `income_dates` / `income_day` / `income_history` / `income_delete`；兼容新 OAS：`_normalize_android_device` 用 `getattr(..., 'auto_checkin_big_god', None)`（任务已删）、`labels()` 用 `_flatten_labels` 递归扁平化新嵌套 `assets/i18n/zh-CN.json`。
+- **Kotlin 对齐 OASX**
+  - `OasModels.kt`：`OasIncomeDates`、`OasIncomeItem(name,value,delta)`（`isUnread = value < 0`）、`OasIncomeDay`、`OasIncomeRecord`、`OasIncomeHistory`、`OasIncomeTrendPoint`；`OasApi.kt`：`getScriptIncomeDates` / `getScriptIncomeDay`（404→`null`）/ `getScriptIncomeHistory(days=7, endDate=)`。
+  - `OasController.kt`：按 `HomeIncomeController` 重写状态机（`incomeDates/incomeSelectedDate/incomeDay/incomeError` + `incomeTrendField/History/Loading/Error` 分离；`loadIncome(preferredDate)`、`selectIncomeDate`、`loadIncomeDay`、`loadIncomeTrend`、`toggleIncomeTrend`、`collapseIncomeTrend`、`retryIncomeTrend`、`refreshIncome`、`leaveIncome`；`incomeBoundScript` 实现「重绑同脚本保留趋势、切脚本重置」；请求序号失效旧响应）。
+  - `IncomeScreen.kt` 整文件按 `income_panel.dart` + `income_trend_section.dart` 重写：空态（请选择脚本/加载/失败+重试/无记录）、日期 chip 栏（最多 3 个，选中项不在前 3 置首；今天 chip「今天 · MM-DD」；>3 个「更多」下拉；刷新按钮含 loading 圈）、2dp 进度条、`_MetaLine`、核心 4 项（`gold/jade/ap/mystery_amulet`，列数 <236dp 为 1 否则 2，gap 7）+ 其他资源（26dp 图标，趋势块在该卡片行下方展开）、页脚、趋势块（标题/收起、副标题、最新/近 7 天变化、Canvas 折线图 150dp + 点击 tooltip、每日明细降序）、16 个中文资源名。
+  - 补齐 `res/drawable/ic_income_*.png` 至 16 个（从 OASX `assets/images/income/` 复制）。
+  - `HomeScreen.kt`：`ScreenPage.INCOME("资产")`；窄屏 5 页签（任务/总览/日志/统计/资产，第 5 页 `IncomePanel`）；宽屏右栏 3 项（日志/统计/资产）。
+- **测试与验证**
+  - `tools/contract_test.py` → **27 组通过**（收益组改用新运行时真实 `module.log_income`：写入 `log/income/android.jsonl` 两天，验证 dates/day 基线差/422/404 文案/history 窗口/DELETE 单日与 `?dates=` 剩余数）。
+  - `tools/golden_seed.py` + `tools/golden_diff.py` → **28 例 PASSED**（新增 9 例：`income_dates`、`income_day`、`income_history`、`income_delete_day`、`income_delete_missing`、`income_delete_records`、`error_income_bad_date`、`error_income_missing_date`、`error_income_bad_days`；`_desktop_generate` 直调 `module.server.income_router.income_app`）。
+  - `:app:compileDebugKotlin :app:compileDebugJavaWithJavac --offline`、`:app:assembleRelease --offline` 成功；真机（192.168.66.33:5555，PHB110）覆盖安装验证（临时置 `isDebuggable` 以 `run-as` 写入样例 `log/income/CDB.jsonl`，验证后已恢复 build 配置并清除样例数据）：
+    - 无数据：空态「这一天还没有资产记录」+「重试」；切换 CDB/CDB-HJ 正常。
+    - 有 4 天样例数据：日期 chip（`今天 · 12-17`/12-16/12-15 + 「更多」下拉含 12-14）、`采集于 12-17 12:00 · 对比 12-16`、核心 4 卡（1475万 +25万 等）、其他资源 12 项、`樱饼 未读取 —`、页脚文案；
+    - 点金币展开趋势（近 7 天 · 12-11~12-17 · 有记录 4 天、最新 1475万、近 7 天变化 +75万、折线图 + 点击 tooltip `12-16 1450万`、每日明细 12-16/12-15/12-14 降序及差值）、点其他资源卡趋势出现在该行下方；选 12-14 时 chip 置首且 `对比 暂无对比基准`、差值全 `—`；刷新保持趋势展开；切脚本趋势收起并回到今天；全程无崩溃。
+  - 未验证：宽屏右栏「资产」布局仅代码接入（真机未旋转出宽屏断点）。
+- **遗留**：桌面 `DELETE /income/*` 路由已对齐但 OASX 新版面板无删除 UI，安卓同样不提供删除入口；`oas_router._androidize_config_data` 仍保留 `auto_checkin_big_god` 数据层容错（无害）。

@@ -60,9 +60,9 @@ private enum class ScriptStateFilter(val label: String) {
     ALL("全部"), RUNNING("运行中"), STOPPED("已停止"), ABNORMAL("异常")
 }
 
-/** 工作台页签：顺序按 OASX 0.3.25，共 总览 / 任务 / 日志 / 统计 四页。 */
+/** 工作台页签：顺序按 OASX（窄屏 任务/总览/日志/统计/资产），共五页。 */
 enum class ScreenPage(val label: String) {
-    OVERVIEW("总览"), TASKS("任务"), LOGS("日志"), STATS("统计");
+    OVERVIEW("总览"), TASKS("任务"), LOGS("日志"), STATS("统计"), INCOME("资产");
 
     companion object {
         fun of(index: Int): ScreenPage = entries[index.coerceIn(0, entries.size - 1)]
@@ -121,6 +121,7 @@ fun HomeWorkbench(
                     ScreenPage.TASKS -> TasksColumn(controller, onEdit, onDevice)
                     ScreenPage.LOGS -> LogCenterPanel(controller)
                     ScreenPage.STATS -> OasxPanel(Modifier.fillMaxSize()) { StatisticsPanel(controller) }
+                    ScreenPage.INCOME -> OasxPanel(Modifier.fillMaxSize()) { IncomePanel(controller) }
                 }
             }
         }
@@ -151,13 +152,13 @@ fun HomeWorkbench(
     }
 }
 
-/** 窄屏页签行：OASX 0.3.25 手机端为四等宽块，默认落在「任务」。 */
+/** 窄屏页签行：OASX 手机端为五等宽块（任务/总览/日志/统计/资产），默认落在「任务」。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MobilePageTabs(tab: Int, onTab: (Int) -> Unit) {
     val current = ScreenPage.of(tab)
     val teal = oasxTeal()
-    val order = listOf(ScreenPage.TASKS, ScreenPage.OVERVIEW, ScreenPage.LOGS, ScreenPage.STATS)
+    val order = listOf(ScreenPage.TASKS, ScreenPage.OVERVIEW, ScreenPage.LOGS, ScreenPage.STATS, ScreenPage.INCOME)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         order.forEach { page ->
             val selected = page == current
@@ -856,12 +857,12 @@ internal fun TasksColumn(controller: OasController, onEdit: (String) -> Unit, on
 
 /** 队列面板工具栏已并入 OasxPanelToolbar（TaskScreen.kt），此函数保留空位说明以免误引用。 */
 
-/** 宽屏右栏：日志 / 统计 二选一。 */
+/** 宽屏右栏：日志 / 统计 / 资产 三选一（OASX _RightColumn）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SideColumn(controller: OasController) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
-    val labels = listOf("日志", "统计")
+    val labels = listOf("日志", "统计", "资产")
 
     OasCard(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -886,7 +887,8 @@ internal fun SideColumn(controller: OasController) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when(sub) {
                     0 -> LogCenterPanel(controller)
-                    else -> OasxPanel(Modifier.fillMaxSize()) { StatisticsPanel(controller) }
+                    1 -> OasxPanel(Modifier.fillMaxSize()) { StatisticsPanel(controller) }
+                    else -> OasxPanel(Modifier.fillMaxSize()) { IncomePanel(controller) }
                 }
             }
         }

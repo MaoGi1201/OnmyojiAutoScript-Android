@@ -58,7 +58,8 @@ def _q(query: Any, key: str, default: Any = None) -> Any:
 def _required(query: Any, key: str) -> str:
     value = _q(query, key)
     if value is None or str(value).strip() == '':
-        raise OasHttpError(422, [{'loc': ['query', key], 'msg': 'Field required', 'type': 'missing'}])
+        raise OasHttpError(422, [{'type': 'missing', 'loc': ['query', key],
+                                  'msg': 'Field required', 'input': None}])
     return str(value)
 
 
@@ -659,7 +660,8 @@ def _stats_day(script_name: str, query: Any) -> dict:
     b = _bootstrap()
     date_text = _q(query, 'date')
     if not date_text:
-        raise OasHttpError(422, [{'loc': ['query', 'date'], 'msg': 'Field required', 'type': 'missing'}])
+        raise OasHttpError(422, [{'type': 'missing', 'loc': ['query', 'date'],
+                                  'msg': 'Field required', 'input': None}])
     try:
         target = datetime.strptime(str(date_text), '%Y-%m-%d').date()
     except ValueError as error:
@@ -681,7 +683,8 @@ def _stats_stream_poll(script_name: str, query: Any) -> dict:
     b = _bootstrap()
     date_text = _q(query, 'date')
     if not date_text:
-        raise OasHttpError(422, [{'loc': ['query', 'date'], 'msg': 'Field required', 'type': 'missing'}])
+        raise OasHttpError(422, [{'type': 'missing', 'loc': ['query', 'date'],
+                                  'msg': 'Field required', 'input': None}])
     try:
         target = datetime.strptime(str(date_text), '%Y-%m-%d').date()
     except ValueError as error:
@@ -710,43 +713,74 @@ def _stats_stream_poll(script_name: str, query: Any) -> dict:
     return {'events': [{'event': 'update', 'data': payload}]}
 
 
-# --------------------------------------------------------------------- android extension routes
-# Not part of the desktop OAS/OASX contract (see docs/oasx-contract.md §6): the
-# income (resource tracking) panel only exists on Android, so its routes live under
-# /android/income/* and reuse the local bootstrap implementation.
-def _income_dates(script_name: str) -> dict:
-    return json.loads(_bootstrap().income_dates(unquote(script_name)))
+# --------------------------------------------------------------------- income routes
+# Mirrors module/server/income_router.py (prefix /income) and calls module.log_income
+# directly, so shapes, validation and error details match the desktop OAS.
+def _income_module():
+    from module import log_income
+    log_root = (_root() / 'log').resolve()
+    log_income.INCOME_LOG_DIR = log_root
+    log_income.INCOME_STORE_DIR = (log_root / 'income').resolve()
+    return log_income
 
 
-def _income_day(script_name: str, query: Any) -> dict:
-    date_text = _q(query, 'date')
-    if date_text:
-        try:
-            datetime.strptime(str(date_text), '%Y-%m-%d')
-        except ValueError as error:
-            raise OasHttpError(422, 'Invalid date format, expected YYYY-MM-DD') from error
-    return json.loads(_bootstrap().income_day(str(date_text) if date_text else None,
-                                              unquote(script_name)))
+def _parse_income_date(text: str):
+    try:
+        return datetime.strptime(str(text), '%Y-%m-%d').date()
+    except ValueError as error:
+        raise OasHttpError(422, 'Invalid date format, expected YYYY-MM-DD') from error
 
 
-def _income_history(script_name: str, query: Any) -> dict:
+def _income_dates_route(script_name: str) -> dict:
+    mod = _income_module()
+    name = unquote(script_name)
+    return {'script_name': name, 'dates': [day.isoformat() for day in mod.income_dates(name)]}
+
+
+def _income_day_route(script_name: str, query: Any) -> dict:
+    mod = _income_module()
+    name = unquote(script_name)
+    date_text = _required(query, 'date')
+    report = mod.build_income_report(name, _parse_income_date(date_text))
+    if report is None:
+        raise OasHttpError(404, f'No income snapshot on {date_text}')
+    return report
+
+
+def _income_history_route(script_name: str, query: Any) -> dict:
+    mod = _income_module()
+    name = unquote(script_name)
     days = _int_query(query, 'days', 30, ge=1, le=3650)
-    return json.loads(_bootstrap().income_history(days, unquote(script_name)))
+    end_text = _q(query, 'end')
+    end_day = _parse_income_date(str(end_text)) if end_text else None
+    return mod.income_history(name, days, end=end_day)
 
 
-def _income_delete(script_name: str, query: Any) -> dict:
-    date_text = _q(query, 'date')
-    if date_text:
-        for part in str(date_text).split(','):
-            part = part.strip()
-            if not part:
-                continue
-            try:
-                datetime.strptime(part, '%Y-%m-%d')
-            except ValueError as error:
-                raise OasHttpError(422, 'Invalid date format, expected YYYY-MM-DD') from error
-    return json.loads(_bootstrap().income_delete(str(date_text) if date_text else None,
-                                                 unquote(script_name)))
+def _income_delete_day_route(script_name: str, date_text: str) -> dict:
+    mod = _income_module()
+    name = unquote(script_name)
+    day_text = unquote(date_text)
+    day = _parse_income_date(day_text)
+    if day_text not in {item.isoformat() for item in mod.income_dates(name)}:
+        raise OasHttpError(404, f'No income record on {day_text}')
+    return {
+        'script_name': name,
+        'deleted': mod.delete_income_days(name, [day]),
+        'remaining': len(mod.income_dates(name)),
+    }
+
+
+def _income_delete_records_route(script_name: str, query: Any) -> dict:
+    mod = _income_module()
+    name = unquote(script_name)
+    dates = str(_q(query, 'dates') or '')
+    wanted = [text.strip() for text in dates.split(',') if text.strip()]
+    days = [_parse_income_date(text) for text in wanted] if wanted else mod.income_dates(name)
+    return {
+        'script_name': name,
+        'deleted': mod.delete_income_days(name, days),
+        'remaining': len(mod.income_dates(name)),
+    }
 
 
 # --------------------------------------------------------------------- dispatch
@@ -761,10 +795,10 @@ _LOGS_WINDOW_RE = re.compile(r'^/logs/(?P<script>[^/]+)$')
 _STATS_STREAM_RE = re.compile(r'^/stats/(?P<script>[^/]+)/stream$')
 _STATS_DATES_RE = re.compile(r'^/stats/(?P<script>[^/]+)/dates$')
 _STATS_DAY_RE = re.compile(r'^/stats/(?P<script>[^/]+)$')
-_ANDROID_INCOME_DATES_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/dates$')
-_ANDROID_INCOME_DAY_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/day$')
-_ANDROID_INCOME_HISTORY_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/history$')
-_ANDROID_INCOME_DAYS_RE = re.compile(r'^/android/income/(?P<script>[^/]+)/days$')
+_INCOME_DATES_RE = re.compile(r'^/income/(?P<script>[^/]+)/dates$')
+_INCOME_HISTORY_RE = re.compile(r'^/income/(?P<script>[^/]+)/history$')
+_INCOME_DAY_RE = re.compile(r'^/income/(?P<script>[^/]+)$')
+_INCOME_DELETE_DAY_RE = re.compile(r'^/income/(?P<script>[^/]+)/(?P<date>[^/]+)$')
 
 
 def _dispatch(method: str, path: str, query: Any, body: Any):
@@ -834,19 +868,21 @@ def _dispatch(method: str, path: str, query: Any, body: Any):
     if method == 'GET' and matched:
         return 200, _stats_day(matched.group('script'), query)
 
-    # ---- android extension: income panel
-    matched = _ANDROID_INCOME_DATES_RE.match(path)
+    # ---- income (module/server/income_router.py)
+    matched = _INCOME_DATES_RE.match(path)
     if method == 'GET' and matched:
-        return 200, _income_dates(matched.group('script'))
-    matched = _ANDROID_INCOME_DAY_RE.match(path)
+        return 200, _income_dates_route(matched.group('script'))
+    matched = _INCOME_HISTORY_RE.match(path)
     if method == 'GET' and matched:
-        return 200, _income_day(matched.group('script'), query)
-    matched = _ANDROID_INCOME_HISTORY_RE.match(path)
+        return 200, _income_history_route(matched.group('script'), query)
+    matched = _INCOME_DAY_RE.match(path)
     if method == 'GET' and matched:
-        return 200, _income_history(matched.group('script'), query)
-    matched = _ANDROID_INCOME_DAYS_RE.match(path)
+        return 200, _income_day_route(matched.group('script'), query)
     if method == 'DELETE' and matched:
-        return 200, _income_delete(matched.group('script'), query)
+        return 200, _income_delete_records_route(matched.group('script'), query)
+    matched = _INCOME_DELETE_DAY_RE.match(path)
+    if method == 'DELETE' and matched:
+        return 200, _income_delete_day_route(matched.group('script'), matched.group('date'))
 
     # ---- dynamic script routes
     matched = _ARGS_RE.match(path)

@@ -82,14 +82,18 @@ def _desktop_generate(root: Path, out_path: Path) -> int:
 
     sys.path.insert(0, str(OAS_REPO))
     from module.server import log_service, log_stats
+    from module import log_income
     log_service.LOG_ROOT = (root / 'log').resolve()
     log_service.ERROR_LOG_ROOT = (root / 'log' / 'error').resolve()
     log_stats.LOG_ROOT = (root / 'log').resolve()
+    log_income.INCOME_LOG_DIR = (root / 'log').resolve()
+    log_income.INCOME_STORE_DIR = (root / 'log' / 'income').resolve()
 
     from fastapi import FastAPI
     from module.server.script_router import script_app
     from module.server.stats_router import stats_app
     from module.server.log_router import log_app
+    from module.server.income_router import income_app
 
     # module/logger.py chdir()s to the OAS repo root at import time; move back to
     # the seeded runtime root so ConfigManager / Config read the same files the
@@ -100,6 +104,7 @@ def _desktop_generate(root: Path, out_path: Path) -> int:
     app.include_router(script_app)
     app.include_router(stats_app)
     app.include_router(log_app)
+    app.include_router(income_app)
 
     today = golden_seed.today_text()
     recorded: dict[str, dict] = {}

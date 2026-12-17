@@ -3,7 +3,6 @@
     "AbyssShadows",
     "ActivityShikigami",
     "AreaBoss",
-    "AutoCheckinBigGod",
     "BondlingFairyland",
     "Chess",
     "CollectiveMissions",
@@ -61,21 +60,21 @@
     "WantedQuests",
     "WeeklyTrifles"
   ],
-  "taskCount": 60,
-  "fileCount": 3719,
-  "unpackedBytes": 68792726,
+  "taskCount": 59,
+  "fileCount": 3724,
+  "unpackedBytes": 68858728,
   "source": {
-    "sourceCommit": "845c8fe",
+    "sourceCommit": "2f357ec",
     "branch": "fix-jp",
-    "committedAt": "2026-12-12",
-    "description": "fix(ActivityShikigami): 跳过改用 OCR 并修中转页浮层与提示",
+    "committedAt": "2026-12-17",
+    "description": "fix(DemonMartialTrials): 重裁日服素材并修复调度白名单勾选无效",
     "dirty": true
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "076133501262906afff07932d7722c1a7dd966f9ab5b2a9d7918207650b6145d",
+  "archiveSha256": "34aa5814ffd609bed7c5db400d2cb86611c0e476d57b1d89e3e7be3e3846764b",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -105,7 +104,6 @@
     "memory_profiler",
     "msgpack",
     "numpy",
-    "oas_checkin_biggod",
     "omegaconf",
     "onepush",
     "onnxruntime",
@@ -131,7 +129,6 @@
     "tqdm",
     "typing_extensions",
     "uiautomator2",
-    "urllib3",
     "urlparse",
     "utils",
     "websockets",
@@ -329,18 +326,18 @@
     },
     {
       "path": "module/config/config_manual.py",
-      "size": 1687,
-      "sha256": "02e55fb37c775167ac2aff04b0fc5d413484b8f2a983d7720397e55894750509"
+      "size": 1665,
+      "sha256": "cb7bb98efa56cb75fc4b138b8df68e28aa8af2c1a8d40f5777bd52add78a2d42"
     },
     {
       "path": "module/config/config_menu.py",
-      "size": 2745,
-      "sha256": "5f04a40b8526e09fb600eda8b9a17410c53ad1e7a6940b94c7dc558195da05e0"
+      "size": 2724,
+      "sha256": "e7165c2bf33f25c8dbea6c86b0d0f5db250ee6f79e2af41a276c8944900ccb31"
     },
     {
       "path": "module/config/config_model.py",
-      "size": 38558,
-      "sha256": "1860e3961736c3907efe6537c13f56eee97beb7d115130e3797a1133fd91d5b6"
+      "size": 38588,
+      "sha256": "0c3ff77e7887612357508f2e0ce57b5b58ad11467020af52a4a9ed243164a599"
     },
     {
       "path": "module/config/config_modify.py",
@@ -763,6 +760,11 @@
       "sha256": "54a28a2004487dca2728d9c1909eb48bb5501c0474e6604a6e3b6586e73a9b79"
     },
     {
+      "path": "module/log_income.py",
+      "size": 13730,
+      "sha256": "dc26e1a0fe6be6b130180e930787c05ff36eada6e16de8675fea8b84ca79aa5b"
+    },
+    {
       "path": "module/logger.py",
       "size": 17348,
       "sha256": "65df191a4416cf89d01cda7f0a89a7685b32954e95a382c4517047efd3b4c67e"
@@ -839,8 +841,8 @@
     },
     {
       "path": "module/server/app.py",
-      "size": 3427,
-      "sha256": "4bfee0be0efee8c56ab5915d4a7e787e1a949a103690acbf8b22ab69a18e766f"
+      "size": 3509,
+      "sha256": "f37da4d76e52f14b92cbb3b533b8d567c4b0e47ac08702f0b1180ce4bd9fb83c"
     },
     {
       "path": "module/server/config.py",
@@ -859,13 +861,18 @@
     },
     {
       "path": "module/server/home_router.py",
-      "size": 3435,
-      "sha256": "82dac264d524d6dfa460652bfd712ea61a0fc433c221817eb950abb7e179414e"
+      "size": 3232,
+      "sha256": "31f66772677be08ec9697e90ba3da2b4ebebe1e8673a16b8e9212e353f9ba0bc"
     },
     {
       "path": "module/server/i18n.py",
-      "size": 1333,
-      "sha256": "d9b9b5d9041f317e86e788797dd97a21d5c26a8984969e7e4e7caf8ca8e30d8b"
+      "size": 1115,
+      "sha256": "e868ac0aff53969ff26e1abcb6e9139fe805b7166397cf429823a5eb79ed6a66"
+    },
+    {
+      "path": "module/server/income_router.py",
+      "size": 5372,
+      "sha256": "58e996cfbd31e6364a7ecff851cdbc6ab6dcfd22839c30984d2d095dc97abd4b"
     },
     {
       "path": "module/server/log_router.py",
@@ -1981,81 +1988,6 @@
       "path": "tasks/AreaBoss/script_task.py",
       "size": 18158,
       "sha256": "673234af8c744f44ec495239d23f30718c3bdab9a12853a5dc9dbeb10513dc0f"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/assets.py",
-      "size": 2479,
-      "sha256": "8d3527e068e6095ca640b738bb96a79fcf2a7ad383af143d14faa35cdac8e8fb"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/config.py",
-      "size": 710,
-      "sha256": "aeaf2d2fcd352ff61d7d18db619880e0d89b2d7cb07bddb3d54e3df729be906c"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/manual_claim.py",
-      "size": 13804,
-      "sha256": "e95b9bcc4fe7ea8b48f54132239776936ff52504160d5efe4d15c442d880a221"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/portrait_ui.py",
-      "size": 6904,
-      "sha256": "18348f374cb2c5201ba8804a7ba1bee8ac4fd05eedae2eb2399da4f38db87d1d"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/image.json",
-      "size": 2429,
-      "sha256": "e1ec6d2e6bae61a7224266f94acadd4447fd777309fcb08ed4688f54f5c96c88"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/image_login.png",
-      "size": 1987,
-      "sha256": "d442aaccd375a422fcd664d173b47b9d73c1b4e071d2c5f326478a1881c9dd66"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_Circle.png",
-      "size": 1655,
-      "sha256": "32ccf6e5c61aa9438080eb8c33eefe30d11a59393479407fea106984ed1478a7"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_circle_check.png",
-      "size": 5745,
-      "sha256": "e060b2f308f49a90cdf0a9213e45ca206433e7277d4f8e63f7b3e4be7f26b5a1"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_claim.png",
-      "size": 2275,
-      "sha256": "88d031a3ade785e0bfc5456724e0bb55d385bbb081ae892d4fc3d88870feefae"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_claim_s.png",
-      "size": 2590,
-      "sha256": "3d5147ab328db9806377fe0e10ce6733910a49c6d552e840e5c61f0313461604"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_gift.png",
-      "size": 4307,
-      "sha256": "3741c9222a21b3c775ac6c79428b137208e9c8b737a80699848cc53d47dd346d"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_login_again.png",
-      "size": 2017,
-      "sha256": "8ba92d62d7af7af5d4ccd88747e4e501b39d9ef257d865e6b882c50294d372d2"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_welfare.png",
-      "size": 1857,
-      "sha256": "99086b00ee68322cf3f7cc52c622d698d9cac237149fdca61dd926032f56f9e7"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/res/res_x.png",
-      "size": 1330,
-      "sha256": "e3939618f948820738b533cffd59c5bd37b3cbc10a1881dc0550b14b865a9286"
-    },
-    {
-      "path": "tasks/AutoCheckinBigGod/script_task.py",
-      "size": 48044,
-      "sha256": "3946f88c6e3854efdc64996333af037ff301b81b4312bee9b4eb38b1707b2fa5"
     },
     {
       "path": "tasks/base_task.py",
@@ -8239,13 +8171,13 @@
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
-      "size": 13531,
-      "sha256": "04f1c74b5066b019b16b8bff3200c2c9d55c47a4e0e8082adb31c4b0f359bed5"
+      "size": 20062,
+      "sha256": "474b2bfc4dd65995d8a8c9e2cb92024ba4c6c66123a54f24c4ffcdadd2bd9fe6"
     },
     {
       "path": "tasks/DailyTrifles/config.py",
-      "size": 3973,
-      "sha256": "2505e51663039c00d70cd4830dad115c5fc64b1b137c37ec342a0ad8afdbaf73"
+      "size": 5017,
+      "sha256": "a73ef54c216ae2d64aa2c59db677abaff9da43f08a71cff07cb2f33ab9ccd4b5"
     },
     {
       "path": "tasks/DailyTrifles/dt/click.json",
@@ -8458,6 +8390,86 @@
       "sha256": "03b3a91f4dd8442d575ceea4583889acc46c2975a351e51f63b416600cd1cb82"
     },
     {
+      "path": "tasks/DailyTrifles/income/click.json",
+      "size": 650,
+      "sha256": "a79f41655f84914c11046c7f0ebc5551ff745090623faf335ffc8c28c8bc00ed"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/image.json",
+      "size": 3726,
+      "sha256": "949b6c25063eec642896c61684b9c59df69fd79cbadd0aa90174394b52681599"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_gold_ofuda.png",
+      "size": 7956,
+      "sha256": "e695474f2442bbb08b40caf78b3a5b9eb405b964656e574cbe3f89510711b3b6"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_hyakki_ticket.png",
+      "size": 8236,
+      "sha256": "a308aeacea143a172a13461ce760fd0ee6955b38418dc4efa683303dee7a5698"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_mystery_amulet.png",
+      "size": 7868,
+      "sha256": "7395ad1af5cb2a4888489b50fff2d35107610a4fb2e7e2bf79585168ac040bc0"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_obsession_ticket.png",
+      "size": 8722,
+      "sha256": "e8fc58eeca82897515a4dac542694ce3f982ce93a51ad464ba4be2849f1cdc6a"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_ofuda.png",
+      "size": 8006,
+      "sha256": "e98579892eb9a958dcc68b0e82cf78877be63b3b178ee67ce52a236edf8f0379"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_present_amulet.png",
+      "size": 7865,
+      "sha256": "ed8d8f56dac8617e0bb5f9b6d4de307c539219c4959250fb9585b8f0c42d15d1"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_sakura_mochi.png",
+      "size": 7802,
+      "sha256": "d843e20b29d7e0d09102960b3b971299b044d119e379347adab9f4da961303d8"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_sca_demon_souls.png",
+      "size": 8069,
+      "sha256": "011841f5dca3df68d3682bba80c1c840324be16b3fdc1e7102664adb0d75f2be"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_sca_orochi_scales.png",
+      "size": 7325,
+      "sha256": "ed67bbcc0aba3708682bbd1b2e29ba02209a8c0923732fa0476ca18fba0f51d1"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_sca_picture_book.png",
+      "size": 7402,
+      "sha256": "87c8e0921ddafa32d192b14b3605bc21e59626cf115726e9934a46b322f4b997"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_sca_reverse_scale.png",
+      "size": 7813,
+      "sha256": "0e97d4f32d0bd932c1c6c0aadac629eadb050c95abb548237a7119a94fa64e02"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_icon_spirit_key.png",
+      "size": 7937,
+      "sha256": "c1a1c256ee437e4e3bcad7468708266e3b9a7f7f99b8e4890a61e9a84e965d0a"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/income_tab_basic.png",
+      "size": 3394,
+      "sha256": "c5a1aaf20d021d436862a5e41fee15d31113589a7a706811a2719302810d4148"
+    },
+    {
+      "path": "tasks/DailyTrifles/income/ocr.json",
+      "size": 3585,
+      "sha256": "4f22e085523fb835cd06025eb69d4534d1e68f04688463c45ab87edea7c612fb"
+    },
+    {
       "path": "tasks/DailyTrifles/love/friendship_up.png",
       "size": 1827,
       "sha256": "d921bca78062a764960805d934f0885628ba32940f1fbe245c321596648b8522"
@@ -8514,13 +8526,13 @@
     },
     {
       "path": "tasks/DailyTrifles/page.py",
-      "size": 1227,
-      "sha256": "c425d13639126fea98f3cfa9f77fc57c1985f371191f5c66bae245810af3794c"
+      "size": 1581,
+      "sha256": "3862dc65b029b0930828067e7365ade95b1728514478e64c89cb4c1a49369cf3"
     },
     {
       "path": "tasks/DailyTrifles/script_task.py",
-      "size": 25482,
-      "sha256": "a710f169bacd317ef997308885c6799f5401b7b13d2c9ce7e742ccf3399f342d"
+      "size": 34111,
+      "sha256": "373565d994ac9572208765f8b01dbe8edb5e7a8f0d282bc4f4e327273125362f"
     },
     {
       "path": "tasks/DailyTrifles/store/image.json",
@@ -8584,8 +8596,8 @@
     },
     {
       "path": "tasks/Delegation/assets.py",
-      "size": 4844,
-      "sha256": "193123085fb1fc62a73c27616d0cb057ef6ada8a17618870b6d3abca20c94a0b"
+      "size": 4843,
+      "sha256": "6e97e89b1c9f37fba67f3be8886163c42e610179c094363bbc05903f8538bf95"
     },
     {
       "path": "tasks/Delegation/config.py",
@@ -8599,18 +8611,18 @@
     },
     {
       "path": "tasks/Delegation/d/d_auto_select.png",
-      "size": 7387,
-      "sha256": "45e33ecfdc8eb0d7c01c1ae4699380fb2c0c10a2071c4b854c1897889770235d"
+      "size": 8879,
+      "sha256": "6f9b0494a159fe69e086d86e5d7254d35a079f209a63211ceafc57d6f5ad6891"
     },
     {
       "path": "tasks/Delegation/d/d_d_back.png",
-      "size": 4378,
-      "sha256": "fad1702abc10b20627cab115a69de8b0c2efb2d9bbb2f5ac0bfed033b4133301"
+      "size": 4914,
+      "sha256": "880eb5509fb81a804fb883f05450988fae1863a1ecd56f9d16ee2511b07dbf0e"
     },
     {
       "path": "tasks/Delegation/d/d_d_cancel.png",
-      "size": 10843,
-      "sha256": "c2ec4359cb8a4561c817579cbc786f98d0459eaeb33f9cb47244af482b5ce112"
+      "size": 4643,
+      "sha256": "95d0d63c9c81754e903be056bf681abf7a2e73540a98f4f118cb4ae90772a10f"
     },
     {
       "path": "tasks/Delegation/d/d_d_confirm.png",
@@ -8654,18 +8666,18 @@
     },
     {
       "path": "tasks/Delegation/d/image.json",
-      "size": 2553,
-      "sha256": "8c83717fef386e70196a6542d9afe63c78e66a182ff440e1c88ffb0e31b8484a"
+      "size": 2653,
+      "sha256": "3d791274bdefd7fb8e76ddbe63f7cb87c6356fee6dc90f176b68349304dfbabf"
     },
     {
       "path": "tasks/Delegation/d/ocr.json",
-      "size": 219,
-      "sha256": "ab5e03a81d45d3b59ecc0260647b67473d0aa306c47c3ddebcadb5d8ff03dfe8"
+      "size": 229,
+      "sha256": "2354ccb0503d568af2e52f6e3a025225a9c4df0f437d379c6d7bc2bf1c091f67"
     },
     {
       "path": "tasks/Delegation/rewards/image.json",
-      "size": 1681,
-      "sha256": "bc4640035d656c3a2346bb016e18e32cd377dd5489a396ccbddc61d471ab10fd"
+      "size": 1745,
+      "sha256": "2f0a64a43bd74addcb884c0af2192f16337330b889589cd6d2f9ce66207bdd2b"
     },
     {
       "path": "tasks/Delegation/rewards/ocr.json",
@@ -8689,8 +8701,8 @@
     },
     {
       "path": "tasks/Delegation/rewards/rewards_rewards_done.png",
-      "size": 13945,
-      "sha256": "10914ef04cf7063548e7ef30e76898493e8a6bff498586c3336b752a621ee32d"
+      "size": 9858,
+      "sha256": "dba59a914529a117ca92e1558b569126a9f4f5afd683ca09c9a0781e4b3d02a7"
     },
     {
       "path": "tasks/Delegation/rewards/rewards_rewards_false.png",
@@ -8710,7 +8722,7 @@
     {
       "path": "tasks/Delegation/script_task.py",
       "size": 6479,
-      "sha256": "a13908977f2f5b75a2061d0d6d3b20a289dd9c954b00843bf9aaf685928b45c3"
+      "sha256": "5fb69f82fe557194638bd4cb58d79b54029bd4ea19b14daf87636570a475da02"
     },
     {
       "path": "tasks/DemonEncounter/assets.py",
@@ -9004,8 +9016,8 @@
     },
     {
       "path": "tasks/DemonMartialTrials/assets.py",
-      "size": 3526,
-      "sha256": "a3f10324b812099b3e0eeb48dd5622ae2040148b58fe25f649c4d99086f2cc1d"
+      "size": 3524,
+      "sha256": "9cf0728ad41c90724805b4d9aa49f645350e5b4d65770521eaddd0372f51bbc9"
     },
     {
       "path": "tasks/DemonMartialTrials/config.py",
@@ -9019,28 +9031,28 @@
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_challenge_check.png",
-      "size": 12736,
-      "sha256": "089512e5b09f8dff34411deee04623e9b5e1cfba7196e20f36863589f8e075b6"
+      "size": 7281,
+      "sha256": "68cf3ef891f85175daed63fcf09b07553756071006c905d517215eb5d50f070a"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_challenge_fire.png",
-      "size": 11141,
-      "sha256": "0071e7ecdf5bda9d98a65b047d10496cb49db67a278ee977e8be178e2ff1367f"
+      "size": 11381,
+      "sha256": "b8ce1ff5dfe102d41b83a2b40c03d0edee49d402f4b8559399df79dce2879d2f"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_check.png",
-      "size": 10308,
-      "sha256": "fa9ba1e4c7e184964ed99696f0cbac3bcdc6862636182a2bc946f95716f696d5"
+      "size": 7029,
+      "sha256": "d9a777cabab7dc26580f3c9ed7e02d8c49ed076f2101e8be6f0ab1b922bf0d87"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_delegate_entry.png",
-      "size": 10971,
-      "sha256": "7676c1484f34c033a2b2f451e9a4024c0ac03f0af42430007f89ee8d446a3f3c"
+      "size": 10012,
+      "sha256": "b932f224ccd2781eb7a9e360da9b7973daf58228d9570c28204ea0a933472756"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_delegate_tag.png",
-      "size": 3596,
-      "sha256": "22959755d3d300be4947f4f59a65623c36ca2cb4967fdd73070630508308dfac"
+      "size": 2409,
+      "sha256": "771fd21c41c9f9aa0ca88e2eab46687a233630b81d3f25edac3ac6505ff7b7fc"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_delegate_task.png",
@@ -9054,28 +9066,28 @@
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_team_create.png",
-      "size": 10556,
-      "sha256": "9174af09d7ca3ffdbb610954aa6875dde7e52dd71a91d872d6ae0c889bf5699a"
+      "size": 7531,
+      "sha256": "de1f23dd3ccff102d30991aacfd5c9e24571031b9e508fe98596dd5cc12391a6"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_team_ensure.png",
-      "size": 7247,
-      "sha256": "5429eaf2af137bf33535c54a7872600eb8c0d9004b3aa279bc7edb52a9c572cb"
+      "size": 6416,
+      "sha256": "e0e8e3c87265cf6aa678d6105846aa7efdc683215b8efafdcdebd8daca4d6b7a"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_team_entry.png",
-      "size": 9978,
-      "sha256": "faab96277ccc400d3550eef0dd8f1844f4a0cdd0d4ceef3db05a8d0b7e85cb7e"
+      "size": 7747,
+      "sha256": "994e92231149501b3bb17212df27bf8b3c3ec36cdc6cedca3da362371b4487d1"
     },
     {
       "path": "tasks/DemonMartialTrials/res/demon_yanwu_challenge.png",
-      "size": 12542,
-      "sha256": "e5f7b3994eedebb6b186b6db8604eb507488f0fbdab36ad21c9674d460788a54"
+      "size": 11778,
+      "sha256": "9938699ea954839dd6229655233349000ed5fc164efab577b5cd7f93ab4f8cdd"
     },
     {
       "path": "tasks/DemonMartialTrials/res/image.json",
-      "size": 2969,
-      "sha256": "1d60a0fcbf25396b8cc4e567ead29948454d88840f3e3cbacdcd1684d77afec3"
+      "size": 2968,
+      "sha256": "04725a178dd8d5463c9a89896168765837e6674fad9a879b51472f7de3f9bc82"
     },
     {
       "path": "tasks/DemonMartialTrials/res/ocr.json",
@@ -10664,8 +10676,8 @@
     },
     {
       "path": "tasks/GameUi/assets.py",
-      "size": 21941,
-      "sha256": "1ac9d481572f247c033be8f25bf4dea04ac7aad06d3c9d09d8c698278e363eb8"
+      "size": 22351,
+      "sha256": "da2c469c7cde434789117f12c71f3aa18e0cb2b5b273e05bec2d723286424828"
     },
     {
       "path": "tasks/GameUi/chess_battle.py",
@@ -10719,8 +10731,8 @@
     },
     {
       "path": "tasks/GameUi/page/image_main.json",
-      "size": 7364,
-      "sha256": "737a3bc0748fea292acb1436b6c9739691d853941f06189b140cf1760af7cba8"
+      "size": 8152,
+      "sha256": "b1411eaa8ac503ae8ee0cb176b016ee5ade9f7978f2b64bc0d701804abbe850b"
     },
     {
       "path": "tasks/GameUi/page/image_name.png",
@@ -11003,6 +11015,11 @@
       "sha256": "651877d0419ccda1bafccff08d13963aba9ace29f2b5e807e9e67682ea37f643"
     },
     {
+      "path": "tasks/GameUi/page/page_check_storage.png",
+      "size": 6893,
+      "sha256": "99f976104fbc5ecdcdcd808e0c42184f71976a435ddbbb2b584cfede3af7868c"
+    },
+    {
       "path": "tasks/GameUi/page/page_check_summon.png",
       "size": 2262,
       "sha256": "53fc3441927067d1bf9f31ac195b7135cf855abd824122cf4bc0d7144aaf9dc3"
@@ -11211,6 +11228,11 @@
       "path": "tasks/GameUi/page/page_main_goto_shikigami_records.png",
       "size": 4511,
       "sha256": "e58710495d796d6848d0a230c86f193761f36cc26d9decc93a90a6a86c44c6c5"
+    },
+    {
+      "path": "tasks/GameUi/page/page_main_goto_storage.png",
+      "size": 5172,
+      "sha256": "e724766befd777a7975c2b34c36e7e7a288b40f01227af83c3edddded6282592"
     },
     {
       "path": "tasks/GameUi/page/page_main_goto_summon.png",
@@ -14149,8 +14171,8 @@
     },
     {
       "path": "tasks/Orochi/script_task.py",
-      "size": 17653,
-      "sha256": "03ec97204ec0080a87e3b7f6e6cd50ced6d0736451d720d19fd468380eba898a"
+      "size": 17915,
+      "sha256": "79fe292d964715e61482e26411a32ce5b9768f4773dedf8843553bc6fb721f4f"
     },
     {
       "path": "tasks/OrochiMoans/assets.py",
@@ -14214,8 +14236,8 @@
     },
     {
       "path": "tasks/Pets/assets.py",
-      "size": 1602,
-      "sha256": "c92ffc8c26da7058ace6c64c3978939b6b85042003903d9d402521de71d198dd"
+      "size": 1600,
+      "sha256": "71031ce23dda4cf607da1b44f7ae1f71b80fdefc7ddc6743992aff60b0d38a2a"
     },
     {
       "path": "tasks/Pets/config.py",
@@ -14224,8 +14246,8 @@
     },
     {
       "path": "tasks/Pets/pet/image.json",
-      "size": 1147,
-      "sha256": "e07ad4b56e1a87fc81b08e920d670945a8759a634dc1e4604c37bf6f009aad5f"
+      "size": 1192,
+      "sha256": "b8188ee9744c8959cf2b83dae9d9814324c2f7c786baa1ed6c209ada283e3df5"
     },
     {
       "path": "tasks/Pets/pet/ocr.json",
@@ -14239,13 +14261,13 @@
     },
     {
       "path": "tasks/Pets/pet/pet_pet_feast.png",
-      "size": 8131,
-      "sha256": "dcd9faa365acbf1cce546c36e863baf9aa7bce27f5988b449331f716f25d41cd"
+      "size": 8396,
+      "sha256": "c95b943a38b637da3c78cf5efbf8ffb45c62278b444b9de25fed3fae841b880e"
     },
     {
       "path": "tasks/Pets/pet/pet_pet_feed.png",
-      "size": 11009,
-      "sha256": "de60d42bc97e5b0ff9411da2a0be98e51e0cde9ada728d227631e25e21b504fe"
+      "size": 11935,
+      "sha256": "20edb6ccebbf1ad190568eef34ced317446b4e65c2b6d2444a5810e5cdb3c2f5"
     },
     {
       "path": "tasks/Pets/pet/pet_pet_house.png",
@@ -14254,8 +14276,8 @@
     },
     {
       "path": "tasks/Pets/pet/pet_pet_skip.png",
-      "size": 7099,
-      "sha256": "f0ec27342029ff5f4d015640fb8bc442255469cd9d80a70a7cf0e3510767c657"
+      "size": 6803,
+      "sha256": "7b787dc88a78c11f4a1ae871aad91f68dec48072664762e58203dc363b1edd45"
     },
     {
       "path": "tasks/Pets/script_task.py",
@@ -17594,8 +17616,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 30116,
-      "sha256": "0d02a17f7071414b45de4002381602dfd34aca3fc2c84a9a2b2bdae332938d10"
+      "size": 63704,
+      "sha256": "7671fc3f652bb1ecb3c9a9e32cf04dca69d4b576d286a25c5dc25e9d5d4b9327"
     },
     {
       "path": "deploy/adb.py",

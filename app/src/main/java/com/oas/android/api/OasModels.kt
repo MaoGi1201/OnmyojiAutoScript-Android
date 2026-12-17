@@ -434,3 +434,107 @@ data class OasLogStreamPoll(val events: List<OasStreamEvent>, val cursor: String
 
 /** Result of one GET /stats/{script}/stream poll tick. */
 data class OasStatsStreamPoll(val events: List<OasStreamEvent>)
+
+// ---------------------------------------------------------------- income (assets)
+/** GET /income/{script}/dates — snapshot dates, newest first. */
+data class OasIncomeDates(val scriptName: String, val dates: List<String>) {
+    companion object {
+        fun fromJson(json: JSONObject) = OasIncomeDates(
+            scriptName = json.optString("script_name"),
+            dates = jsonStringList(json.optJSONArray("dates")),
+        )
+    }
+}
+
+/** One asset row: [value] < 0 means unread; [delta] null means no baseline. */
+data class OasIncomeItem(val name: String, val value: Int, val delta: Int?) {
+    val isUnread: Boolean get() = value < 0
+
+    companion object {
+        fun fromJson(json: JSONObject) = OasIncomeItem(
+            name = json.optString("name"),
+            value = if (json.isNull("value")) -1 else json.optInt("value", -1),
+            delta = if (json.isNull("delta")) null else json.optInt("delta"),
+        )
+    }
+}
+
+/** GET /income/{script}?date= — one day's snapshot and deltas vs the baseline day. */
+data class OasIncomeDay(
+    val scriptName: String,
+    val date: String,
+    val collectedAt: String,
+    val baselineDate: String,
+    val items: List<OasIncomeItem>,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): OasIncomeDay {
+            val items = mutableListOf<OasIncomeItem>()
+            val array = json.optJSONArray("items")
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val parsed = OasIncomeItem.fromJson(item)
+                    if (parsed.name.isNotEmpty()) items.add(parsed)
+                }
+            }
+            return OasIncomeDay(
+                scriptName = json.optString("script_name"),
+                date = json.optString("date"),
+                collectedAt = json.optString("collected_at"),
+                baselineDate = json.optString("baseline_date"),
+                items = items,
+            )
+        }
+    }
+}
+
+/** One recorded day in the history; values keyed by backend field, -1 when unread. */
+data class OasIncomeRecord(val date: String, val values: Map<String, Int>) {
+    companion object {
+        fun fromJson(json: JSONObject): OasIncomeRecord {
+            val values = LinkedHashMap<String, Int>()
+            val obj = json.optJSONObject("values")
+            if (obj != null) {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (!obj.isNull(key)) values[key] = obj.optInt(key, -1)
+                }
+            }
+            return OasIncomeRecord(json.optString("date"), values)
+        }
+    }
+}
+
+/** GET /income/{script}/history?days=&end= — recorded days only, ascending. */
+data class OasIncomeHistory(
+    val scriptName: String,
+    val days: Int,
+    val start: String,
+    val end: String,
+    val records: List<OasIncomeRecord>,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): OasIncomeHistory {
+            val records = mutableListOf<OasIncomeRecord>()
+            val array = json.optJSONArray("records")
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val record = array.optJSONObject(i)?.let { OasIncomeRecord.fromJson(it) } ?: continue
+                    if (record.date.isNotEmpty()) records.add(record)
+                }
+            }
+            return OasIncomeHistory(
+                scriptName = json.optString("script_name"),
+                days = json.optInt("days", 7),
+                start = json.optString("start"),
+                end = json.optString("end"),
+                records = records,
+            )
+        }
+    }
+}
+
+/** One point of the asset trend curve (change null for the first point). */
+data class OasIncomeTrendPoint(val date: String, val value: Int, val change: Int?)

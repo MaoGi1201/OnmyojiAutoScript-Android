@@ -69,6 +69,23 @@ def seed_files(root: Path) -> None:
     (error_dir / 'log.txt').write_text('golden boom\n', encoding='utf-8')
     (error_dir / 'shot.png').write_bytes(b'\x89PNG\r\n\x1a\nfakepng')
 
+    # Income (asset) snapshots: fixed dates so the fixture never depends on today.
+    income_fields = (
+        'gold', 'jade', 'ap', 'soul_jade', 'mystery_amulet', 'present_amulet',
+        'gold_ofuda', 'ofuda', 'sca_orochi_scales', 'sca_reverse_scale',
+        'sca_demon_souls', 'sca_picture_book', 'spirit_key', 'obsession_ticket',
+        'sakura_mochi', 'hyakki_ticket',
+    )
+    income_dir = root / 'log' / 'income'
+    income_dir.mkdir(parents=True, exist_ok=True)
+    store_lines = []
+    for day, offset in (('2026-01-05', 0), ('2026-01-06', 1)):
+        values = {field: 100 + index + offset for index, field in enumerate(income_fields)}
+        store_lines.append(json.dumps(
+            {'date': day, 'dt': f'{day} 12:00:00', 'values': values},
+            ensure_ascii=False, sort_keys=True))
+    (income_dir / 'android.jsonl').write_text('\n'.join(store_lines) + '\n', encoding='utf-8')
+
 
 def seed_android_config(root: Path):
     """Seeds config/android.json + config/template.json through the Android engine.
@@ -115,6 +132,22 @@ def golden_cases() -> list[dict]:
          'query': {'date': '2026/01/01'}, 'status': 422},
         {'name': 'error_export_missing', 'method': 'GET', 'path': '/config/export',
          'query': {'name': 'missing'}, 'status': 404},
+        {'name': 'income_dates', 'method': 'GET', 'path': '/income/android/dates'},
+        {'name': 'income_day', 'method': 'GET', 'path': '/income/android',
+         'query': {'date': '2026-01-06'}},
+        {'name': 'income_history', 'method': 'GET', 'path': '/income/android/history',
+         'query': {'days': '7', 'end': '2026-01-06'}},
+        {'name': 'income_delete_day', 'method': 'DELETE', 'path': '/income/android/2026-01-05'},
+        {'name': 'income_delete_missing', 'method': 'DELETE', 'path': '/income/android/2026-01-05',
+         'status': 404},
+        {'name': 'income_delete_records', 'method': 'DELETE', 'path': '/income/android',
+         'query': {'dates': '2026-01-06'}},
+        {'name': 'error_income_bad_date', 'method': 'GET', 'path': '/income/android',
+         'query': {'date': '2026/01/01'}, 'status': 422},
+        {'name': 'error_income_missing_date', 'method': 'GET', 'path': '/income/android',
+         'status': 422},
+        {'name': 'error_income_bad_days', 'method': 'GET', 'path': '/income/android/history',
+         'query': {'days': '0'}, 'status': 422},
     ]
 
 

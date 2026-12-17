@@ -9,6 +9,8 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.*
 import com.oas.android.*
+import com.oas.android.api.OasIncomeDay
+import com.oas.android.api.OasIncomeHistory
 import com.oas.android.api.OasLogLine
 import com.oas.android.api.OasStatsDay
 import com.oas.android.api.OasStatsUpdate
@@ -39,11 +41,6 @@ data class ErrorLogDetail(val item: ErrorLogItem, val logText: String, val image
 data class StatsTaskRun(val startTime: String, val endTime: String, val durationSeconds: Double, val battleCount: Int, val battleAvgDurationSeconds: Double)
 data class StatsTaskSummary(val taskName: String, val runCount: Int, val totalDurationSeconds: Double, val battleCount: Int, val battleAvgDurationSeconds: Double, val runs: List<StatsTaskRun>)
 data class StatsDayData(val scriptName: String, val date: String, val totalRuntimeSeconds: Double, val totalTaskRunCount: Int, val totalBattleCount: Int, val tasks: List<StatsTaskSummary>)
-
-data class IncomeItemData(val name: String, val value: Int, val delta: Int?)
-data class IncomeDayData(val scriptName: String, val date: String, val collectedAt: String, val baselineDate: String, val items: List<IncomeItemData>)
-data class IncomeHistoryRecordData(val date: String, val values: Map<String, Int>)
-data class IncomeHistoryData(val scriptName: String, val days: Int, val start: String, val end: String, val records: List<IncomeHistoryRecordData>)
 
 enum class ShizukuStage { NOT_INSTALLED, NOT_RUNNING, ACTIVATED_OFFLINE, NEED_AUTH, READY, CONNECTED }
 
@@ -139,13 +136,21 @@ class OasController(private val activity: Activity) {
     var statsCompareDay by mutableStateOf<StatsDayData?>(null); private set
     var statsLoading by mutableStateOf(false); private set
     var statsError by mutableStateOf(""); private set
+    // Assets / income tab, mirrors OASX HomeIncomeController state.
     var incomeDates by mutableStateOf<List<String>>(emptyList()); private set
     var incomeSelectedDate by mutableStateOf(""); private set
-    var incomeDay by mutableStateOf<IncomeDayData?>(null); private set
-    var incomeHistory by mutableStateOf<IncomeHistoryData?>(null); private set
-    var incomeHistoryDays by mutableIntStateOf(30); private set
-    var incomeLoading by mutableStateOf(false); private set
+    var incomeDay by mutableStateOf<OasIncomeDay?>(null); private set
+    var incomeDatesLoading by mutableStateOf(false); private set
+    var incomeDayLoading by mutableStateOf(false); private set
     var incomeError by mutableStateOf(""); private set
+    var incomeTrendField by mutableStateOf(""); private set
+    var incomeTrendHistory by mutableStateOf<OasIncomeHistory?>(null); private set
+    var incomeTrendLoading by mutableStateOf(false); private set
+    var incomeTrendError by mutableStateOf(""); private set
+    private var incomeBindingRevision = 0
+    private var incomeDayRequestId = 0
+    private var incomeTrendRequestId = 0
+    private var incomeBoundScript = ""
     var localRuntimeVersion by mutableStateOf(RuntimeUpdater.localRuntimeInfo(activity).version); private set
     var updateManifestUrl by mutableStateOf(preferences.getString("updateManifestUrl", RuntimeUpdater.DEFAULT_MANIFEST_URL) ?: RuntimeUpdater.DEFAULT_MANIFEST_URL); private set
     var updateMirrorPrefix by mutableStateOf(preferences.getString("updateMirrorPrefix", "") ?: ""); private set
@@ -954,80 +959,158 @@ class OasController(private val activity: Activity) {
     /** Reads one GET /stats/{script_name}?date= snapshot; shared by selected/compare day. */
     private fun readStatsDay(date: String, scriptName: String): StatsDayData =
         toStatsDay(oasApi.getScriptStatisticsDay(scriptName, date), scriptName, date)
-    fun loadIncome(targetDate: String? = null, days: Int = incomeHistoryDays) {
-        if(incomeLoading) return
-        incomeLoading = true; incomeError = ""; incomeHistoryDays = days
-        val scriptName = activePreset
+    // ------------------------------------------------------------------ assets / income
+    // Mirrors OASX HomeIncomeController: GET /income/{script}/dates, /income/{script}?date=,
+    // /income/{script}/history?days=7&end=<selected date>.
+    private fun incomeTodayKey(): String = java.time.LocalDate.now().toString()
+
+    private fun chooseIncomeDate(dates: List<String>, today: String, preferred: String?): String {
+        if (dates.isEmpty()) return ""
+        if (!preferred.isNullOrEmpty() && preferred in dates) return preferred
+        if (today.isNotEmpty() && today in dates) return today
+        return dates.first()
+    }
+
+    private fun resetIncomeTrend() {
+        incomeTrendRequestId++
+        incomeTrendField = ""; incomeTrendHistory = null; incomeTrendLoading = false; incomeTrendError = ""
+    }
+
+    /** Re-binds the assets tab to the active preset (OASX syncIncomeBinding -> _bootstrap). */
+    fun loadIncome(preferredDate: String? = null) {
+        val script = activePreset
+        if (script.isBlank()) { leaveIncome(); return }
+        val revision = ++incomeBindingRevision
+        incomeDayRequestId++
+        // OASX: keep the expanded trend only when re-binding the same config.
+        val keepTrend = if (incomeBoundScript == script) incomeTrendField else ""
+        incomeBoundScript = script
+        incomeDates = emptyList(); incomeSelectedDate = ""; incomeDay = null; incomeError = ""
+        incomeDatesLoading = true; incomeDayLoading = false
+        resetIncomeTrend()
         executor.submit {
             try {
-                // GET /android/income/{script}/dates|day|history (Android extension routes)
-                val datesObj = oasApi.getIncomeDates(scriptName)
-                val datesArr = datesObj.optJSONArray("dates") ?: JSONArray()
-                val dates = (0 until datesArr.length()).map { datesArr.getString(it) }
-                val chosen = when {
-                    !targetDate.isNullOrBlank() -> targetDate
-                    incomeSelectedDate.isNotBlank() && incomeSelectedDate in dates -> incomeSelectedDate
-                    dates.isNotEmpty() -> dates.first()
-                    else -> ""
-                }
-                val dayData = if(chosen.isNotBlank()) {
-                    val obj = oasApi.getIncomeDay(scriptName, chosen)
-                    val arr = obj.optJSONArray("items") ?: JSONArray()
-                    val items = (0 until arr.length()).map { i ->
-                        val item = arr.getJSONObject(i)
-                        val delta = if(item.isNull("delta")) null else item.optInt("delta")
-                        IncomeItemData(item.optString("name"), item.optInt("value", -1), delta)
-                    }
-                    if(items.isEmpty()) null else IncomeDayData(
-                        scriptName = obj.optString("script_name", scriptName),
-                        date = obj.optString("date", chosen),
-                        collectedAt = obj.optString("collected_at", ""),
-                        baselineDate = obj.optString("baseline_date", ""),
-                        items = items
-                    )
-                } else null
-                val histObj = oasApi.getIncomeHistory(scriptName, days)
-                val recArr = histObj.optJSONArray("records") ?: JSONArray()
-                val recs = (0 until recArr.length()).map { i ->
-                    val r = recArr.getJSONObject(i)
-                    val valsObj = r.optJSONObject("values") ?: JSONObject()
-                    val map = mutableMapOf<String, Int>()
-                    val kIt = valsObj.keys()
-                    while(kIt.hasNext()) { val k = kIt.next(); map[k] = valsObj.optInt(k, -1) }
-                    IncomeHistoryRecordData(r.optString("date", ""), map)
-                }
-                val histData = IncomeHistoryData(
-                    scriptName = histObj.optString("script_name", scriptName),
-                    days = histObj.optInt("days", days),
-                    start = histObj.optString("start", ""),
-                    end = histObj.optString("end", ""),
-                    records = recs
-                )
+                val dates = oasApi.getScriptIncomeDates(script).dates
                 ui {
+                    if (revision != incomeBindingRevision || activePreset != script) return@ui
                     incomeDates = dates
-                    incomeSelectedDate = chosen
-                    incomeDay = dayData
-                    incomeHistory = histData
-                    incomeLoading = false
+                    incomeDatesLoading = false
                 }
-            } catch(problem: Throwable) {
-                ui { incomeError = problem.message ?: "收益加载失败"; incomeLoading = false }
+                if (revision != incomeBindingRevision || activePreset != script) return@submit
+                if (dates.isEmpty()) return@submit
+                val chosen = chooseIncomeDate(dates, incomeTodayKey(), preferredDate)
+                ui {
+                    if (revision != incomeBindingRevision || activePreset != script) return@ui
+                    incomeSelectedDate = chosen
+                }
+                if (keepTrend.isNotEmpty()) {
+                    ui { if (revision == incomeBindingRevision && activePreset == script) incomeTrendField = keepTrend }
+                    loadIncomeTrend(script, chosen, keepTrend, revision)
+                }
+                loadIncomeDay(script, chosen, revision)
+            } catch (problem: Throwable) {
+                ui {
+                    if (revision != incomeBindingRevision || activePreset != script) return@ui
+                    incomeDatesLoading = false
+                    incomeError = problem.message ?: "资产加载失败"
+                }
             }
         }
     }
-    fun deleteIncome(targetDate: String? = null) {
-        if(incomeLoading) return
-        incomeLoading = true
-        val scriptName = activePreset
+
+    /** Switches to another available date and loads its snapshot (+ trend if expanded). */
+    fun selectIncomeDate(dateKey: String) {
+        if (dateKey == incomeSelectedDate || dateKey !in incomeDates) return
+        val script = activePreset
+        if (script.isBlank()) return
+        incomeSelectedDate = dateKey
+        val revision = incomeBindingRevision
+        loadIncomeDay(script, dateKey, revision)
+        val field = incomeTrendField
+        if (field.isNotEmpty()) loadIncomeTrend(script, dateKey, field, revision)
+    }
+
+    private fun loadIncomeDay(script: String, dateKey: String, revision: Int) {
+        val requestId = ++incomeDayRequestId
+        incomeDayLoading = true; incomeError = ""
         executor.submit {
             try {
-                val res = oasApi.deleteIncomeDays(scriptName, targetDate)
-                val count = res.optJSONArray("deleted")?.length() ?: 0
-                ui { incomeLoading = false; incomeSelectedDate = ""; notify("已删除 $count 条收益记录"); loadIncome(null, incomeHistoryDays) }
-            } catch(problem: Throwable) {
-                ui { incomeLoading = false; notify(problem.message ?: "删除失败") }
+                val day = oasApi.getScriptIncomeDay(script, dateKey)
+                ui {
+                    if (revision == incomeBindingRevision && activePreset == script &&
+                        requestId == incomeDayRequestId && incomeSelectedDate == dateKey) {
+                        incomeDay = day; incomeDayLoading = false
+                    }
+                }
+            } catch (problem: Throwable) {
+                ui {
+                    if (revision == incomeBindingRevision && activePreset == script &&
+                        requestId == incomeDayRequestId && incomeSelectedDate == dateKey) {
+                        incomeDay = null; incomeError = problem.message ?: "资产加载失败"; incomeDayLoading = false
+                    }
+                }
             }
         }
+    }
+
+    private fun loadIncomeTrend(script: String, dateKey: String, field: String, revision: Int) {
+        val requestId = ++incomeTrendRequestId
+        incomeTrendLoading = true; incomeTrendError = ""; incomeTrendHistory = null
+        executor.submit {
+            try {
+                val history = oasApi.getScriptIncomeHistory(script, days = 7, endDate = dateKey)
+                ui {
+                    if (revision == incomeBindingRevision && activePreset == script &&
+                        requestId == incomeTrendRequestId && incomeSelectedDate == dateKey && incomeTrendField == field) {
+                        incomeTrendHistory = history; incomeTrendLoading = false
+                    }
+                }
+            } catch (problem: Throwable) {
+                ui {
+                    if (revision == incomeBindingRevision && activePreset == script &&
+                        requestId == incomeTrendRequestId && incomeSelectedDate == dateKey && incomeTrendField == field) {
+                        incomeTrendHistory = null; incomeTrendError = problem.message ?: "走势加载失败"; incomeTrendLoading = false
+                    }
+                }
+            }
+        }
+    }
+
+    /** Tapping a card toggles its 7-day trend block (OASX toggleTrend). */
+    fun toggleIncomeTrend(field: String) {
+        val name = field.trim()
+        val script = activePreset
+        if (name.isEmpty() || script.isBlank() || incomeSelectedDate.isEmpty()) return
+        if (incomeTrendField == name) { collapseIncomeTrend(); return }
+        incomeTrendField = name
+        loadIncomeTrend(script, incomeSelectedDate, name, incomeBindingRevision)
+    }
+
+    fun collapseIncomeTrend() { resetIncomeTrend() }
+
+    fun retryIncomeTrend() {
+        val field = incomeTrendField
+        val script = activePreset
+        val date = incomeSelectedDate
+        if (field.isEmpty() || script.isBlank() || date.isEmpty()) return
+        loadIncomeTrend(script, date, field, incomeBindingRevision)
+    }
+
+    fun refreshIncome() {
+        if (incomeDatesLoading || incomeDayLoading) return
+        val script = activePreset
+        if (script.isBlank()) return
+        loadIncome(preferredDate = incomeSelectedDate)
+    }
+
+    /** Called when the assets tab leaves composition: drops state and stale responses. */
+    fun leaveIncome() {
+        incomeBindingRevision++
+        incomeDayRequestId++
+        incomeBoundScript = ""
+        incomeDatesLoading = false; incomeDayLoading = false
+        incomeDates = emptyList(); incomeSelectedDate = ""; incomeDay = null; incomeError = ""
+        resetIncomeTrend()
     }
     fun loadEditor(id: String) {
         val preset = activePreset

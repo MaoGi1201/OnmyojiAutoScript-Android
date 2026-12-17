@@ -1,10 +1,10 @@
 {
   "source": {
-    "sourceCommit": "845c8fe",
+    "sourceCommit": "2f357ec",
     "branch": "fix-jp",
-    "committedAt": "2026-12-12",
-    "description": "fix(ActivityShikigami): 跳过改用 OCR 并修中转页浮层与提示",
+    "committedAt": "2026-12-17",
+    "description": "fix(DemonMartialTrials): 重裁日服素材并修复调度白名单勾选无效",
     "dirty": true
   },
-  "archiveSha256": "076133501262906afff07932d7722c1a7dd966f9ab5b2a9d7918207650b6145d"
+  "archiveSha256": "34aa5814ffd609bed7c5db400d2cb86611c0e476d57b1d89e3e7be3e3846764b"
 }

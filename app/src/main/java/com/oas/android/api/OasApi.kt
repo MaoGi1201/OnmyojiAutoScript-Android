@@ -381,30 +381,31 @@ class OasApi(private val engine: ConfigEngineClient) {
         return OasStatsDay.fromJson(reply)
     }
 
-    // ------------------------------------------------- android extension: income panel
-    // Desktop OAS/OASX has no income (resource tracking) routes; these live under
-    // /android/income/* in the same envelope (docs/oasx-contract.md §6).
-    /** GET /android/income/{script_name}/dates */
-    fun getIncomeDates(scriptName: String): JSONObject =
-        request("GET", "/android/income/${segment(scriptName)}/dates") as? JSONObject
+    // ------------------------------------------------- income (assets): /income/*
+    /** GET /income/{script}/dates — snapshot dates, newest first. */
+    fun getScriptIncomeDates(scriptName: String): OasIncomeDates {
+        val reply = request("GET", "/income/${segment(scriptName)}/dates") as? JSONObject
             ?: throw OasApiException(500, "无效的收益日期响应")
-
-    /** GET /android/income/{script_name}/day?date=YYYY-MM-DD (empty date = today). */
-    fun getIncomeDay(scriptName: String, dateKey: String? = null): JSONObject {
-        val query = if (dateKey.isNullOrBlank()) emptyMap() else mapOf<String, Any?>("date" to dateKey)
-        return request("GET", "/android/income/${segment(scriptName)}/day", query) as? JSONObject
-            ?: throw OasApiException(500, "无效的收益日报响应")
+        return OasIncomeDates.fromJson(reply)
     }
 
-    /** GET /android/income/{script_name}/history?days=30 */
-    fun getIncomeHistory(scriptName: String, days: Int = 30): JSONObject =
-        request("GET", "/android/income/${segment(scriptName)}/history", mapOf("days" to days)) as? JSONObject
-            ?: throw OasApiException(500, "无效的收益历史响应")
+    /** GET /income/{script}?date= — null when the backend has no snapshot for that day (404). */
+    fun getScriptIncomeDay(scriptName: String, dateKey: String): OasIncomeDay? {
+        val reply = try {
+            request("GET", "/income/${segment(scriptName)}", mapOf("date" to dateKey))
+        } catch (error: OasApiException) {
+            if (error.status == 404) return null
+            throw error
+        } as? JSONObject ?: throw OasApiException(500, "无效的收益快照响应")
+        return OasIncomeDay.fromJson(reply)
+    }
 
-    /** DELETE /android/income/{script_name}/days?date=YYYY-MM-DD (empty = all days). */
-    fun deleteIncomeDays(scriptName: String, dateKey: String? = null): JSONObject {
-        val query = if (dateKey.isNullOrBlank()) emptyMap() else mapOf<String, Any?>("date" to dateKey)
-        return request("DELETE", "/android/income/${segment(scriptName)}/days", query) as? JSONObject
-            ?: throw OasApiException(500, "无效的收益删除响应")
+    /** GET /income/{script}/history?days=&end= — recorded days only, ascending. */
+    fun getScriptIncomeHistory(scriptName: String, days: Int = 7, endDate: String? = null): OasIncomeHistory {
+        val query = linkedMapOf<String, Any?>("days" to days.coerceIn(1, 3650))
+        if (!endDate.isNullOrBlank()) query["end"] = endDate.trim()
+        val reply = request("GET", "/income/${segment(scriptName)}/history", query) as? JSONObject
+            ?: throw OasApiException(500, "无效的收益历史响应")
+        return OasIncomeHistory.fromJson(reply)
     }
 }

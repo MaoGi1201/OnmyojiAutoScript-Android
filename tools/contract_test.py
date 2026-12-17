@@ -307,58 +307,42 @@ def main() -> int:
         assert not err_dir.exists()
         passed.append('DELETE /logs/errors* (android extension)')
 
-        # ---- android income routes (/android/income/*), backed by module.log_income
-        # The bundled runtime pack does not ship module/log_income.py, so stub it here
-        # to exercise the route contract (validation, shapes, delete round-trip).
+        # ---- income routes (module/server/income_router.py: /income/*)
         import datetime as _dt
-        import types
-        module_pkg = __import__('module')
-        fake_income = types.ModuleType('module.log_income')
-        fake_income.INCOME_LOG_DIR = root / 'log'
-        fake_income.INCOME_STORE_DIR = root / 'log' / 'income'
-        stored = {'2026-12-16': {'gold': 100, 'jade': 5}, '2026-12-17': {'gold': 120}}
-        fake_income.income_dates = lambda name: sorted(_dt.date.fromisoformat(d) for d in stored)
+        from module import log_income as _li
+        _li.INCOME_LOG_DIR = root / 'log'
+        _li.INCOME_STORE_DIR = root / 'log' / 'income'
+        base_values = {field: 100 + index for index, field in enumerate(_li.INCOME_FIELDS)}
+        _li.write_income_day('android', _dt.date(2026, 1, 5),
+                             {'dt': '2026-01-05 12:00:00', 'values': base_values})
+        later_values = {field: value + 1 for field, value in base_values.items()}
+        _li.write_income_day('android', _dt.date(2026, 1, 6),
+                             {'dt': '2026-01-06 12:00:00', 'values': later_values})
 
-        def _income_report(name, day):
-            key = day.isoformat()
-            if key not in stored:
-                return None
-            return {'script_name': name, 'date': key, 'collected_at': f'{key}T12:00:00',
-                    'baseline_date': '2026-12-15',
-                    'items': [{'name': k, 'value': v, 'delta': v} for k, v in stored[key].items()]}
-
-        fake_income.build_income_report = _income_report
-        fake_income.income_history = lambda name, days: {
-            'script_name': name, 'days': days, 'start': '2026-12-16', 'end': '2026-12-17',
-            'records': [{'date': d, 'values': stored[d]} for d in sorted(stored)][-days:]}
-
-        def _income_delete(name, days):
-            removed = []
-            for day in days:
-                key = day.isoformat()
-                if key in stored:
-                    stored.pop(key)
-                    removed.append(key)
-            return removed
-
-        fake_income.delete_income_days = _income_delete
-        sys.modules['module.log_income'] = fake_income
-        setattr(module_pkg, 'log_income', fake_income)
-
-        income_dates = ok(engine, 'GET', '/android/income/android/dates')
-        assert income_dates['script_name'] == 'android'
-        assert income_dates['dates'] == ['2026-12-16', '2026-12-17'], income_dates
-        income_day = ok(engine, 'GET', '/android/income/android/day', query={'date': '2026-12-16'})
-        assert income_day['date'] == '2026-12-16' and income_day['items'][0]['name'] == 'gold', income_day
-        fail(engine, 'GET', '/android/income/android/day', 422, query={'date': '2026/12/16'})
-        income_history = ok(engine, 'GET', '/android/income/android/history', query={'days': '7'})
-        assert income_history['days'] == 7 and len(income_history['records']) == 2, income_history
-        fail(engine, 'GET', '/android/income/android/history', 422, query={'days': '0'})
-        income_deleted = ok(engine, 'DELETE', '/android/income/android/days', query={'date': '2026-12-16'})
-        assert income_deleted['deleted'] == ['2026-12-16'], income_deleted
-        assert income_deleted['dates'] == ['2026-12-17'], income_deleted
-        fail(engine, 'DELETE', '/android/income/android/days', 422, query={'date': 'bad'})
-        passed.append('android income routes (/android/income/*)')
+        income_dates = ok(engine, 'GET', '/income/android/dates')
+        assert income_dates == {'script_name': 'android', 'dates': ['2026-01-06', '2026-01-05']}, income_dates
+        income_day = ok(engine, 'GET', '/income/android', query={'date': '2026-01-06'})
+        assert income_day['date'] == '2026-01-06' and income_day['baseline_date'] == '2026-01-05', income_day
+        assert income_day['collected_at'] == '2026-01-06 12:00:00'
+        assert len(income_day['items']) == len(_li.INCOME_FIELDS)
+        assert all(item['delta'] == 1 for item in income_day['items']), income_day['items'][:2]
+        fail(engine, 'GET', '/income/android', 422, query={'date': '2026/01/01'})
+        fail(engine, 'GET', '/income/android', 422, query={})
+        missing_day = fail(engine, 'GET', '/income/android', 404, query={'date': '2026-01-01'})
+        assert missing_day == 'No income snapshot on 2026-01-01', missing_day
+        income_history = ok(engine, 'GET', '/income/android/history', query={'days': '7', 'end': '2026-01-06'})
+        assert income_history['days'] == 7 and income_history['start'] == '2025-12-31', income_history
+        assert [record['date'] for record in income_history['records']] == ['2026-01-05', '2026-01-06']
+        fail(engine, 'GET', '/income/android/history', 422, query={'days': '0'})
+        fail(engine, 'GET', '/income/android/history', 422, query={'end': 'bad'})
+        deleted_one = ok(engine, 'DELETE', '/income/android/2026-01-05')
+        assert deleted_one == {'script_name': 'android', 'deleted': ['2026-01-05'], 'remaining': 1}, deleted_one
+        fail(engine, 'DELETE', '/income/android/2026-01-05', 404)
+        fail(engine, 'DELETE', '/income/android/bad', 422)
+        deleted_many = ok(engine, 'DELETE', '/income/android', query={'dates': '2026-01-06'})
+        assert deleted_many == {'script_name': 'android', 'deleted': ['2026-01-06'], 'remaining': 0}, deleted_many
+        assert ok(engine, 'GET', '/income/android/dates')['dates'] == []
+        passed.append('income routes (/income/*)')
 
         # ---- stats routes
         dates = ok(engine, 'GET', '/stats/android/dates')
