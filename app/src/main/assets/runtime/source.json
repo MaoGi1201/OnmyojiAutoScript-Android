@@ -4,7 +4,9 @@
     "branch": "fix-jp",
     "committedAt": "2026-12-17",
     "description": "refactor(i18n): 翻译改由后端单源下发、按任务分组并补齐审计与译文",
-    "dirty": true
+    "dirty": true,
+    "inputDigest": "85e006a071050b02fa9765d65d35e19c7a48a0adb58fd974d1eb6e26deb13099"
   },
-  "archiveSha256": "e681a9ed9e8bef1c00a9765ffe935d3a38b57260b7e6373379939084f81da7c7"
+  "archiveSha256": "cc6174663fd0791638ef31fd861e1b26cb3cce01383e3aaf0b00110e008a9aec",
+  "inputDigest": "85e006a071050b02fa9765d65d35e19c7a48a0adb58fd974d1eb6e26deb13099"
 }

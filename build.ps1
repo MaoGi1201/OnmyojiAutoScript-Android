@@ -1,4 +1,4 @@
-﻿param([string]$JavaHome, [string]$SdkPath, [switch]$Install, [string]$Serial, [string]$PythonExecutable, [switch]$Release)
+﻿param([string]$JavaHome, [string]$SdkPath, [switch]$Install, [string]$Serial, [string]$PythonExecutable, [switch]$Release, [string]$OasSource, [switch]$SkipRuntime)
 $ErrorActionPreference = 'Stop'
 $taskRoot = $PSScriptRoot
 if (-not $JavaHome) { $JavaHome = $env:JAVA_HOME }
@@ -13,6 +13,32 @@ if (-not $SdkPath) { $SdkPath = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path $SdkPath)) { throw '请通过 -SdkPath 指定 Android SDK' }
 $env:JAVA_HOME = $JavaHome
 $env:PYTHONDONTWRITEBYTECODE = '1'
+# oas-runtime.zip is gitignored and rebuilt by tools/export-runtime.py. A stale
+# snapshot silently ships an old OAS engine, so check freshness and re-export
+# automatically before compiling (-SkipRuntime keeps the previous manual flow).
+if (-not $SkipRuntime) {
+    $taskPython = $PythonExecutable
+    if (-not $taskPython) {
+        $taskCandidate = Join-Path (Split-Path $taskRoot -Parent) 'OnmyojiAutoScript\toolkit\python.exe'
+        $taskPython = if (Test-Path -LiteralPath $taskCandidate) { $taskCandidate } else { 'python' }
+    }
+    if (-not $OasSource) {
+        $OasSource = if ($env:OASA_OAS_SOURCE) { $env:OASA_OAS_SOURCE } else { Join-Path (Split-Path $taskRoot -Parent) 'OnmyojiAutoScript' }
+    }
+    $taskRuntimeZip = Join-Path $taskRoot 'app\src\main\assets\runtime\oas-runtime.zip'
+    if (Test-Path -LiteralPath (Join-Path $OasSource 'script.py')) {
+        & $taskPython (Join-Path $taskRoot 'tools\check-runtime.py') --source $OasSource --quiet
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "运行时包缺失或过期，重新导出: $OasSource"
+            & $taskPython (Join-Path $taskRoot 'tools\export-runtime.py') --source $OasSource
+            if ($LASTEXITCODE -ne 0) { throw '运行时导出失败' }
+        }
+    } elseif (-not (Test-Path -LiteralPath $taskRuntimeZip)) {
+        throw "未找到 OAS 源目录（$OasSource）且缺少运行时包，请通过 -OasSource 指定 OAS 仓库"
+    } else {
+        Write-Warning "未找到 OAS 源目录（$OasSource），跳过运行时新鲜度检查（使用现有 oas-runtime.zip）"
+    }
+}
 & (Join-Path $taskRoot 'tools\build-frames.ps1') -NdkPath (Join-Path $taskRoot '.toolchains\android-ndk-r27d')
 $taskSdkValue = $SdkPath.Replace('\', '/').Replace(':', '\:')
 [System.IO.File]::WriteAllText((Join-Path $taskRoot 'local.properties'), "sdk.dir=$taskSdkValue`r`n", (New-Object System.Text.UTF8Encoding $false))

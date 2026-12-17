@@ -61,20 +61,21 @@
     "WeeklyTrifles"
   ],
   "taskCount": 59,
-  "fileCount": 3724,
-  "unpackedBytes": 68864096,
+  "fileCount": 3725,
+  "unpackedBytes": 68877491,
   "source": {
     "sourceCommit": "5d73a2c",
     "branch": "fix-jp",
     "committedAt": "2026-12-17",
     "description": "refactor(i18n): 翻译改由后端单源下发、按任务分组并补齐审计与译文",
-    "dirty": true
+    "dirty": true,
+    "inputDigest": "85e006a071050b02fa9765d65d35e19c7a48a0adb58fd974d1eb6e26deb13099"
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "e681a9ed9e8bef1c00a9765ffe935d3a38b57260b7e6373379939084f81da7c7",
+  "archiveSha256": "cc6174663fd0791638ef31fd861e1b26cb3cce01383e3aaf0b00110e008a9aec",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -8171,8 +8172,8 @@
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
-      "size": 20263,
-      "sha256": "3966fdcebd6c7ac6c26f92f919b260614b4566367952a913e94be2df2e7a71d2"
+      "size": 20231,
+      "sha256": "187a70ec57ffeaec46a3d2cc2cb1ec6bac05b721055e7ad842ed7ca4f38b8ff0"
     },
     {
       "path": "tasks/DailyTrifles/config.py",
@@ -8206,18 +8207,18 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_confirm.png",
-      "size": 1934,
-      "sha256": "9241aa62c2db8aff55b3be127c17652fc9c58d0cdf115230fd21c9b0d5078439"
+      "size": 1514,
+      "sha256": "b331c05cfb66d4015508896cbbde5eeec24842df54c6e937cf7a22fd4fbbaeb3"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_donate.png",
-      "size": 3822,
-      "sha256": "d9955c187da86368264b68c7e2f6d1472f83e4955823880f37392f7da3635f8d"
+      "size": 5984,
+      "sha256": "24dd731080d9bd9f6082814ff0be2692ba2d78b58c9d5900ff9f1b34831bca89"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_donate_record.png",
-      "size": 8222,
-      "sha256": "ab1b062ed1a2bd5af8f943e3cb47869bdfe95fcb113da1d99838c61c0ffc3071"
+      "size": 6743,
+      "sha256": "ee0dde2347d3e3eea6b8263733fbd1586a3beb1895720293c6deb822513f27bf"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_donate_record_red.png",
@@ -8236,28 +8237,28 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_friend_selected.png",
-      "size": 2199,
-      "sha256": "a7806957fb3c797104fe79c9bffee6773b0c6575db7b2bab22bb2d3966dd4956"
+      "size": 2254,
+      "sha256": "2a21162b755f0dfa3aa2cb7577607924f6fadde864fd09d8c4b70a423ad48865"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_full.png",
-      "size": 4713,
-      "sha256": "75957398d2bacefe3ce516077c1cc78e1c859726bc315b259f0a36d819cd00f5"
+      "size": 5451,
+      "sha256": "63ef6e44a49db823831740884f34db23cd72bd34e394c3db71c706f5fe8e0618"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_give.png",
-      "size": 5892,
-      "sha256": "6038cf6d01968984b330a24a99af13027a25e9ce6e32b01ac3a08761986bce77"
+      "size": 5575,
+      "sha256": "58b75f26d185b6cae476fee43219d9e9d5ef095b7573fe32e77bd84d52f9e78d"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_guild_member_selected.png",
-      "size": 5338,
-      "sha256": "4a9762012024a22c6ebc12532b9af967bd95b010732f1c6b7a183c86fb38cc29"
+      "size": 5451,
+      "sha256": "332c9c5da36fd78c09d146d46e4733caebb35f87a5008e55ff9938897d2a43fb"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_insufficient.png",
-      "size": 6088,
-      "sha256": "b326625d11faad0f6d1d6649c58062ed9222408777d1eac5f0ea2f889c54834b"
+      "size": 6033,
+      "sha256": "e59366207ad86dce0a4cce0506c3eb87639a1215fb48b6528266c19c3ec2c95a"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_one_collect.png",
@@ -8266,53 +8267,53 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_search_by_name.png",
-      "size": 5583,
-      "sha256": "ce738655aa12d81c223597aa0aa5249bde1592ccd4ce85f5f967f42b4762a26e"
+      "size": 4816,
+      "sha256": "69430eec2cc6e69849ec8654d0d5ae6a3c1b5aa3c1ca7cb2c3eafcdfa08c2bda"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_search_by_swap.png",
-      "size": 5386,
-      "sha256": "abb0f4cb986b963a926b5fbf07757c62de32e51287595d585e759c71e2bcc85d"
+      "size": 6148,
+      "sha256": "9938b3866c7785595f24a48567a9f6d735c5a4afe05f0d55ea18ecf61b222d34"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_search_empty.png",
-      "size": 64326,
-      "sha256": "ec05c083b00c66ccb960e9a474288dc4d34174b34fbc0620ac58ebacc52c3755"
+      "size": 62396,
+      "sha256": "d0f68fc8ee728685974fa3a3a412a4a5bdbb83cce8b9bf1a89874ade2728e95e"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_select_by_name.png",
-      "size": 3553,
-      "sha256": "18b3b4889059ff6b9d2e4149fff4d16b24d48ed580231239c992e2b76fb00d4b"
+      "size": 7025,
+      "sha256": "38f0f2d4d0dcda1057cf2d8f52d386e8f9d65dd21b6cde7291e8f8cff685961f"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_select_by_swap.png",
-      "size": 3382,
-      "sha256": "25c41dfbad430331b84c204439e4219ccd58b5b3d94cd37ea43c359fe2b6564c"
+      "size": 8013,
+      "sha256": "01c0d63a46b2da2ecc3a4d0e3d66965d6ddab6711803c48edea9a72b9cc0e723"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_select_friend.png",
-      "size": 5301,
-      "sha256": "dbb812e81e3427a86dbd58f5309a31fbaf0c51a4034fe433e5188fe69afee25e"
+      "size": 5321,
+      "sha256": "0a3968bb7a5f5d0e5542258aa22920d6a4e342567c80a5408e18747b41b4b591"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_select_guild_member.png",
-      "size": 8319,
-      "sha256": "a9eb60460709fa5e506b1bf970097a444e067f95c8b7c27ac6c83e58bdb26977"
+      "size": 8269,
+      "sha256": "7fc03802530bedf97d76e7c288d591308ec3453767c675585370a8cadd094bad"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_swap.png",
-      "size": 3880,
-      "sha256": "33e0eea3e92d722646ec01469c0f49d538e2fea000f0bcfb690ba572858ca9fc"
+      "size": 6986,
+      "sha256": "246f788a3bf409cc52f7829ea7de1616137154de430eadab96034e5e83102d45"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_thanked.png",
-      "size": 6706,
-      "sha256": "b5f56c543c69e858441ea43d28b257abef44e1401692cf58c1426862b2bac196"
+      "size": 7319,
+      "sha256": "7a63b5c1f33f43eb8d3de0894a0fc5ae90e30b8aee0ec15df87bf4c3571ec0a2"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_thanks.png",
-      "size": 8548,
-      "sha256": "c2978e7d6c775ddb92a10aa7acaeb5589d3832ae595c88a0725295077c17c7dd"
+      "size": 10823,
+      "sha256": "8b6d4cc387163e81c7198f264e571294a766404458259972f9b5c34344ab08b0"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_enter_courtyard_affairs.png",
@@ -8326,8 +8327,8 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_guild_to_wish.png",
-      "size": 6212,
-      "sha256": "07604d49cf8ce4de82b51e6b869e38a62448f2a8a45aad5b6c738451cd6ec40c"
+      "size": 6196,
+      "sha256": "5101d23a7f06f0179f0f2b4db40473cac824026d505908cd30b02205c24a8e59"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_harvest_mail.png",
@@ -8371,8 +8372,8 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/image_guild_wish.json",
-      "size": 6344,
-      "sha256": "227bf853de59b3fb7285e063ad74fd6d6b8dd71c71b1a113b8c120d7a906a858"
+      "size": 6573,
+      "sha256": "4e3f2e16c8de30104268087f5070384c8fb2eeb8a1b406d25036677e2310eca9"
     },
     {
       "path": "tasks/DailyTrifles/dt/image_pickup_email.json",
@@ -8397,7 +8398,7 @@
     {
       "path": "tasks/DailyTrifles/income/image.json",
       "size": 3726,
-      "sha256": "949b6c25063eec642896c61684b9c59df69fd79cbadd0aa90174394b52681599"
+      "sha256": "c3f31e0cdf43684c9f9aa5a730025e7096f9b0bda247203c1f5877b12fe9f961"
     },
     {
       "path": "tasks/DailyTrifles/income/income_icon_gold_ofuda.png",
@@ -8470,6 +8471,11 @@
       "sha256": "4f22e085523fb835cd06025eb69d4534d1e68f04688463c45ab87edea7c612fb"
     },
     {
+      "path": "tasks/DailyTrifles/income/swipe.json",
+      "size": 197,
+      "sha256": "3fc74356dfab0d0649bf49cec323694ebc5fc46d076d53279577c3f890737f50"
+    },
+    {
       "path": "tasks/DailyTrifles/love/friendship_up.png",
       "size": 1827,
       "sha256": "d921bca78062a764960805d934f0885628ba32940f1fbe245c321596648b8522"
@@ -8531,8 +8537,8 @@
     },
     {
       "path": "tasks/DailyTrifles/script_task.py",
-      "size": 34934,
-      "sha256": "1338011f815b20c6c9015fee2d653ec92c17faca1abe26f66de991443c65ddf0"
+      "size": 35022,
+      "sha256": "1188bc2995525ce9efcb77eb976e0e6a544a09c294577a25c90352f88f95798a"
     },
     {
       "path": "tasks/DailyTrifles/store/image.json",

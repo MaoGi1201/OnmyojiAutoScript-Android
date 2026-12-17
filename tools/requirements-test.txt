@@ -1,0 +1,35 @@
+# Minimal third-party deps for tools/contract_test.py on a clean CI runner.
+# Runtime-only pure-python packages (rapidocr, omegaconf, colorlog, paho-mqtt,
+# onepush, six) ship inside oas-runtime.zip and are imported from there.
+anytree==2.8.0
+attrs==23.1.0
+cached-property==1.5.2
+certifi==2023.11.17
+cffi==1.16.0
+chardet==5.2.0
+charset-normalizer==3.3.2
+cn2an==0.5.23
+defusedxml==0.7.1
+fastapi==0.104.1
+filelock==3.13.1
+idna==3.6
+inflection==0.5.1
+lxml==5.0.0
+numpy==1.24.3
+opencv-python-headless==4.7.0.72
+pillow==10.2.0
+proces==0.1.7
+psutil==6.1.1
+pycparser==2.21
+pycryptodome==3.21.0
+pydantic==2.10.0
+pydantic-core==2.27.0
+pygments==2.17.2
+pyyaml==6.0
+requests==2.31.0
+rich==13.3.5
+simplejson==3.19.2
+six==1.16.0
+typing-extensions==4.12.2
+urllib3==2.1.0
+zstandard==0.22.0

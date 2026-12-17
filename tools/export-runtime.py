@@ -16,29 +16,11 @@ parser.add_argument('--source',required=True,type=Path)
 args=parser.parse_args()
 source=args.source.resolve()
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'tools'))
+from runtime_source import collect_entries, entries_digest
 destination=root/'app/src/main/assets/runtime'
 destination.mkdir(parents=True,exist_ok=True)
-allowed={'.py','.json','.png','.webp','.jpg','.jpeg','.gif','.yaml','.yml','.txt','.ttf','.otf','.onnx','.npy','.npz','.csv'}
-excluded={'__pycache__','.git','log','logs','real_matches','records','captures'}
-# 额外的单文件排除：百鬼夜行的桌面模型不随包（Android 用 assets/hyakkiyakou 的整帧模型）。
-excluded_paths={'tasks/Hyakkiyakou/model/tracker.onnx'}
-entries={}
-for folder in ('module','tasks','assets','deploy'):
-    for path in sorted((source/folder).rglob('*')):
-        rel=path.relative_to(source).as_posix()
-        if path.is_file() and path.suffix.lower() in allowed and rel not in excluded_paths and not excluded.intersection(path.relative_to(source).parts):
-            entries[rel]=path
-for filename in ('LICENSE','LICENSE.txt','script.py','config/deploy.template.yaml'):
-    if (source/filename).is_file():entries[filename]=source/filename
-entries['dev_tools/assets_test.py']=source/'dev_tools/assets_test.py'
-site=source/'toolkit/Lib/site-packages'
-# ppocronnx 已不再随包（OCR 走 rapidocr + PP-OCRv6），留 paho/onepush 供推送与通知。
-for package in ('paho','onepush','rapidocr','omegaconf','colorlog'):
-    for path in sorted((site/package).rglob('*')):
-        if path.is_file() and path.suffix.lower() in allowed and '__pycache__' not in path.parts:
-            entries[path.relative_to(site).as_posix()]=path
-# six ships as a single module (omegaconf / rapidocr depend on it).
-if (site/'six.py').is_file():entries['six.py']=site/'six.py'
+entries=collect_entries(source)
 def git_info():
     """Record which OAS commit got baked in, so the app can prove how fresh it is."""
     import subprocess
@@ -58,6 +40,7 @@ def git_info():
 
 
 source_info=git_info()
+source_info['inputDigest']=entries_digest(entries)
 manifest=[]
 imports=set()
 with zipfile.ZipFile(destination/'oas-runtime.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
@@ -85,5 +68,5 @@ report=dict(tasks=tasks,taskCount=len(tasks),fileCount=len(manifest),unpackedByt
             archiveSha256=hashlib.sha256((destination/'oas-runtime.zip').read_bytes()).hexdigest(),
             thirdPartyImports=sorted(imports-sys.stdlib_module_names-{'module','tasks','assets','deploy','ppocronnx','oashya'}),files=manifest)
 (destination/'manifest.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-(destination/'source.json').write_text(json.dumps(dict(source=source_info,archiveSha256=report['archiveSha256']),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+(destination/'source.json').write_text(json.dumps(dict(source=source_info,archiveSha256=report['archiveSha256'],inputDigest=source_info['inputDigest']),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(json.dumps({key:report[key] for key in ('taskCount','fileCount','unpackedBytes','thirdPartyImports')},ensure_ascii=False))

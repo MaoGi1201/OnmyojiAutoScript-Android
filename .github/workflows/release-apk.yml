@@ -107,6 +107,15 @@ jobs:
           PY
           python3 tools/export-runtime.py --source upstream-oas
 
+      - name: Verify exported runtime snapshot
+        run: python3 tools/check-runtime.py --source upstream-oas
+
+      - name: Install test dependencies
+        run: pip install --disable-pip-version-check -r tools/requirements-test.txt
+
+      - name: Run contract tests
+        run: python3 tools/contract_test.py
+
       - name: Decode release signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}

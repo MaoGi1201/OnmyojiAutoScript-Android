@@ -84,7 +84,7 @@ jobs:
           RUNTIME_NOTES: ${{ github.event.inputs.runtime_notes }}
           REPO_NAME: ${{ github.repository }}
         run: |
-          python tools/export-runtime.py --source upstream-oas
+          python3 tools/export-runtime.py --source upstream-oas
           mkdir -p dist/update
           cp app/src/main/assets/runtime/oas-runtime.zip dist/update/oas-runtime.zip
           cp app/src/main/assets/runtime/manifest.json dist/update/manifest.json
@@ -112,6 +112,15 @@ jobs:
           Path('dist/update/update.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
           print(json.dumps(payload, ensure_ascii=False, indent=2))
           PY
+
+      - name: Verify exported runtime snapshot
+        run: python3 tools/check-runtime.py --source upstream-oas
+
+      - name: Install test dependencies
+        run: pip install --disable-pip-version-check -r tools/requirements-test.txt
+
+      - name: Run contract tests
+        run: python3 tools/contract_test.py
 
       - name: Upload hot-update assets to GitHub Release
         uses: softprops/action-gh-release@v2
