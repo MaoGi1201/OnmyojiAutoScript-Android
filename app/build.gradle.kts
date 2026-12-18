@@ -18,8 +18,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // 上游 1.0.3 + 本仓日服改造（OASX 0.3.25 界面 / RapidOCR / 百鬼夜行 / 应用内更新）合成 1.0.5-jp。
-        versionCode = 28
-        versionName = "1.0.16-jp"
+        versionCode = 29
+        versionName = "1.0.17-jp"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // OpenCV's prefab ships a shared-STL build, so the pairing library must match it.
         externalNativeBuild {

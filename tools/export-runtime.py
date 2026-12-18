@@ -40,6 +40,9 @@ def git_info():
 
 
 source_info=git_info()
+if source_info.get('dirty'):
+    print('WARNING: OAS 工作区有未提交改动，runtime 快照 dirty=true（发布脚本会拒绝，'
+          '请先提交或清理 OAS 仓库）', file=sys.stderr)
 source_info['inputDigest']=entries_digest(entries)
 manifest=[]
 imports=set()

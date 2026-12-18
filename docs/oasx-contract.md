@@ -805,3 +805,13 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **验证**：`contract_test` 全部通过（含 fresh default preset materialized）；`golden_diff` 通过；`:app:testDebugUnitTest` 33 例通过；`:app:assembleRelease` 成功。
 - **注意**：本地 OAS 源仓库 `D:/PythonProgram/OnmyojiAutoScript` 在 14:14–18:27 有新的未提交改动（`module/config/*`、`script_router.py`、`tasks/AutoStory`、`tasks/CustomTask`、DailyTrifles 等），`check-runtime` 因此报运行时快照过期；本轮 Android 修复不依赖这些 OAS 改动，未重新导出 runtime。
 - **补充（快捷操作点击后的颜色反馈）**：用户指出桌面端点击「立即运行 / 置为等待」后对应图标会变色，Android 任务页（`TaskStatusRow`）此前没有传 `appliedActions`，所以点了不变色。现按 OASX `_TaskRowTile` 补齐：`RowActionIcon` 增加 `active/activeTint`，点击成功写入 `appliedActions[task.id] = "run"|"wait"` 后闪电图标染 teal、时钟图标染 blue（失败时移除标记）；目录页 `ChipIcon` 让 `active` 优先于禁用置灰；切换预设或运行结束时清空标记（对齐 OASX `didUpdateWidget` / `ScriptState != running`）。
+
+### Step 25（发布包含未提交改动；同步 OAS 27659f7 发布 1.0.17-jp）— 2026-12-18
+
+- **疑问**：1.0.15/1.0.16 的 runtime `source.json` 记录 `dirty: true`，发布包带了 OAS 工作区未提交的改动。
+- **原因**：`tools/export-runtime.py` 打包的是 OAS 工作区实际文件（不是按 git 提交打包），`source.json` 如实记录 `sourceCommit=f234e21` 且 `dirty=true`。当时 WeeklyTrifles 已提交，但工作区里 DailyTrifles 等本地改动尚未提交，被一并打进了 1.0.15/1.0.16 的 runtime；`publish_gitee.py` 没有校验 dirty，于是直接发了出去。
+- **现状**：OAS `fix-jp` 已提交这些改动（`bed81a69` 自动剧情与自定义任务编排、`c0c3e735` DailyTrifles 日服寮祈愿适配、`50f44826` Delegation 修正、`b2365108` 删除素材重裁清单、`27659f71` 探索推进任务），工作区干净。重新导出 runtime：`sourceCommit 27659f7`、`dirty=false`、`taskCount 62`、`inputDigest 4898cbb9…`、`archiveSha256 a5aaadec…`。
+- **防呆**：`publish_gitee.py` 发布前检查 `app/src/main/assets/runtime/source.json`，`dirty=true` 直接拒绝（确有必要时 `--allow-dirty`）；`export-runtime.py` 在 dirty 时打印警告。
+- **夹具**：OAS 新增 `gamehelper` 菜单组（AutoStory/ExplorationFight/CustomTask）与配置导出新段，用 `tools/golden_diff.py --update` 走桌面真实路由重新生成 `oas_golden.json`（+6 行），31 例全通过；`contract_test.py` 通过（含 62 任务翻译覆盖）。
+- **构建发布**：`versionCode 29` / `1.0.17-jp`；`build.ps1 -Release` 成功（33 单测 + lintDebug）；`dist/OASA-1.0.17-jp.apk`（315,035,955B，sha256 `f7a516e1…`）；删除旧 `v1.0.15-jp` Release（id 1469914）后发布 `v1.0.17-jp`（runtimeVersion `2026.12.18.2224`）。
+- **已知限制**：桌面新增的 `/config/{script}/{task}/list`、`/config/{script}/CustomTask/entry-args` 路由与 `task_list` 编排控件尚未移植到 Android；配置页对 CustomTask 的 `task_list` 目前按文本 JSON 编辑（`script_set_arg` 可解析保存）。

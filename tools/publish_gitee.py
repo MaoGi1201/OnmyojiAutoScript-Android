@@ -167,7 +167,19 @@ def main():
     parser.add_argument('--notes', default='')
     parser.add_argument('--update-dir', default='dist/update')
     parser.add_argument('--apk', default='')
+    parser.add_argument('--allow-dirty', action='store_true',
+                        help='允许发布含 OAS 未提交改动的 runtime 快照')
     args = parser.parse_args()
+
+    # A published runtime must be traceable to a commit. `source.json` records
+    # whether the OAS working tree had uncommitted edits at export time.
+    source_path = Path(__file__).resolve().parents[1] / 'app/src/main/assets/runtime/source.json'
+    if source_path.is_file():
+        source = json.loads(source_path.read_text(encoding='utf-8')).get('source', {})
+        if source.get('dirty') and not args.allow_dirty:
+            fail('runtime 快照包含 OAS 未提交改动（source.json dirty=true，commit '
+                 f"{source.get('sourceCommit', '?')}）；请先提交/清理 OAS 仓库并重新运行 "
+                 'tools/export-runtime.py，确有必要时加 --allow-dirty')
 
     if args.token_file:
         token_path = Path(args.token_file)

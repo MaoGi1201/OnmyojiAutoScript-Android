@@ -3,9 +3,11 @@
     "AbyssShadows",
     "ActivityShikigami",
     "AreaBoss",
+    "AutoStory",
     "BondlingFairyland",
     "Chess",
     "CollectiveMissions",
+    "CustomTask",
     "DailyTrifles",
     "Delegation",
     "DemonEncounter",
@@ -18,6 +20,7 @@
     "EvoZone",
     "ExperienceYoukai",
     "Exploration",
+    "ExplorationFight",
     "FallenSun",
     "FindJade",
     "FloatParade",
@@ -60,22 +63,22 @@
     "WantedQuests",
     "WeeklyTrifles"
   ],
-  "taskCount": 59,
-  "fileCount": 3725,
-  "unpackedBytes": 68878413,
+  "taskCount": 62,
+  "fileCount": 3758,
+  "unpackedBytes": 69011222,
   "source": {
-    "sourceCommit": "f234e21",
+    "sourceCommit": "27659f7",
     "branch": "fix-jp",
     "committedAt": "2026-12-18",
-    "description": "fix(WeeklyTrifles): 图鉴分享每次点击后收回系统分享面板，避免虚拟屏被遮挡",
-    "dirty": true,
-    "inputDigest": "c51e8ae4a58b9f9866c8090d7de5cb5c0e850d6c960cf1dab542cdaaec7fe277"
+    "description": "feat(游戏辅助): 新增探索推进任务",
+    "dirty": false,
+    "inputDigest": "4898cbb9704fe501dbdf69294ad597a7de0dac286744ddf450eff97fa5994bfe"
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "5503ca9d2cb7e4b68970d1a276f5a4a9148a905ac31c3956c009f74370182ea1",
+  "archiveSha256": "a5aaadecb84bb31828a2275a772e6f7a69427186c1f240e89f96cdc789b1b7ab",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -327,18 +330,18 @@
     },
     {
       "path": "module/config/config_manual.py",
-      "size": 1665,
-      "sha256": "cb7bb98efa56cb75fc4b138b8df68e28aa8af2c1a8d40f5777bd52add78a2d42"
+      "size": 1709,
+      "sha256": "fc96ffcbd38a91cfc3524186e0e34cc4c4835e18c2456a5b83678963f0076d6f"
     },
     {
       "path": "module/config/config_menu.py",
-      "size": 2724,
-      "sha256": "e7165c2bf33f25c8dbea6c86b0d0f5db250ee6f79e2af41a276c8944900ccb31"
+      "size": 2829,
+      "sha256": "7343c7f5ec95deedae326214c561a04de8204167f094bd378f60fc76206d8e48"
     },
     {
       "path": "module/config/config_model.py",
-      "size": 38588,
-      "sha256": "0c3ff77e7887612357508f2e0ce57b5b58ad11467020af52a4a9ed243164a599"
+      "size": 43336,
+      "sha256": "902388267cf501ddf381385bf23e6b11df578c47d1890eba80ae18f0755ffac3"
     },
     {
       "path": "module/config/config_modify.py",
@@ -902,8 +905,8 @@
     },
     {
       "path": "module/server/script_router.py",
-      "size": 16255,
-      "sha256": "e7fbbdbd7b5c6dd0320f967b6fd90666d03a3aa1255c106d3832f057ea60ccc9"
+      "size": 18159,
+      "sha256": "3f92af74b45fb90d582af3137a48fd874190e1d7defa2fb1ec7d55bc39155c78"
     },
     {
       "path": "module/server/script_websocket.py",
@@ -1989,6 +1992,121 @@
       "path": "tasks/AreaBoss/script_task.py",
       "size": 18158,
       "sha256": "673234af8c744f44ec495239d23f30718c3bdab9a12853a5dc9dbeb10513dc0f"
+    },
+    {
+      "path": "tasks/AutoStory/__init__.py",
+      "size": 28,
+      "sha256": "45727f9c1481a90f15a241e2b835584c5abd2a2f007ca2962c124b60d6d6c4cd"
+    },
+    {
+      "path": "tasks/AutoStory/assets.py",
+      "size": 3457,
+      "sha256": "55b97dd2e834b8f557bff3d083159723724d30b4b2e2ac55a11355906e9e80bd"
+    },
+    {
+      "path": "tasks/AutoStory/config.py",
+      "size": 285,
+      "sha256": "88e394eb03eae12128f7bf50343d7d41e39c8504b76e6eee3ab1ae725e249c5d"
+    },
+    {
+      "path": "tasks/AutoStory/res/click.json",
+      "size": 317,
+      "sha256": "ea1421f2981c35e4dfdf313668e0cffb6b1034f81dacdb9a945c7725b4113f76"
+    },
+    {
+      "path": "tasks/AutoStory/res/image.json",
+      "size": 3398,
+      "sha256": "c60ae11ba94c8df8100497767b8a1c98bf707f77b3b056130755fb5be19efde8"
+    },
+    {
+      "path": "tasks/AutoStory/res/image_courtyard.json",
+      "size": 268,
+      "sha256": "c177bd721e8a65be21b4849ccdd849df3f8d8dc4f7b054b1eef3f4c9ce370cb0"
+    },
+    {
+      "path": "tasks/AutoStory/res/ocr.json",
+      "size": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "tasks/AutoStory/res/page_check_main_set.png",
+      "size": 3059,
+      "sha256": "2c44578133a3375f1e88fa510f76b4d3323d296533e697d6d2d88fae799a8da7"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_loading_1.png",
+      "size": 5751,
+      "sha256": "e4d95e7d635cc1615900c517fab15542fa2d4161e2e7a91c12f747a627599c57"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_loading_2.png",
+      "size": 11406,
+      "sha256": "0f36b438117b45f7d65872f6d6adcd20480fe9cb27dce57045adb7e4cd8a3186"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_main_chat_skip.png",
+      "size": 6663,
+      "sha256": "67d48b8364b43a80807ee95b7be27737deb9a98763964c7b8b77de9ec3442e61"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_new_onmyoji_red_close.png",
+      "size": 4112,
+      "sha256": "6f1dd9b53347cdcb746c526037749b3cc8aca968fefa1c37843fd68aab08d7bf"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_back.png",
+      "size": 3597,
+      "sha256": "017a6f86d4ffd0fbe35b31f4181abf567c2be6ceb7166aab2ff8eb48100e4939"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_chat_1.png",
+      "size": 2027,
+      "sha256": "90cda8566c3855067d54f7fcde9649135e0f639933260bce1205ee025bde2da5"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_chat_2.png",
+      "size": 1920,
+      "sha256": "b0fd0193080dc30f5f0d1f50ff4e19cc16a544a262f75e326e3e7f009ae75874"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_chat_skip.png",
+      "size": 4331,
+      "sha256": "2131ff7705dc5ac964bf9c4568ffd0fe769d556b88ed55c96ef44da09f725220"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_check_video_speed.png",
+      "size": 3252,
+      "sha256": "7d5103c842e9f37a44c36619e4faa62c1c15b31d488f0443646244ae622b4eed"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_fight.png",
+      "size": 3491,
+      "sha256": "aee59757103025b1bba689c962048f53ece5ba5074d279a6ce07704a361250ca"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_onmyoji_eye.png",
+      "size": 5624,
+      "sha256": "5c88f0315f44b02be869931a9e7720a10bbb574ceda56b45ef276731a239ddfb"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_video_skip.png",
+      "size": 2852,
+      "sha256": "eded0b634f1f3c0ea1cb2d5cb926e739e1e6fcf987f79af9dd37e914923f92d2"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_video_skip_confirm.png",
+      "size": 7133,
+      "sha256": "2a382fc594f2ee76335eca16685b9a59e432465fb3941e570bb112986bd0ae44"
+    },
+    {
+      "path": "tasks/AutoStory/res/res_story_video_speed.png",
+      "size": 2919,
+      "sha256": "6b164572d9223590b5cfba3fa9fb9153224fd6198f08fe99fb62cc346abf1861"
+    },
+    {
+      "path": "tasks/AutoStory/script_task.py",
+      "size": 10164,
+      "sha256": "c807ca039ae8e1a5b0cb219a1eb18b06afd1d000a1b50e24c4927773021258d8"
     },
     {
       "path": "tasks/base_task.py",
@@ -8171,6 +8289,16 @@
       "sha256": "6ebf245f01ae1e4fd28f27aa909b8ff75cf2dd4dd60750c5dbe533c98a162d61"
     },
     {
+      "path": "tasks/CustomTask/config.py",
+      "size": 8290,
+      "sha256": "fbc2335566b5943c5bd60da1880eef0e1593c52048e70ffaed887b8218af3d24"
+    },
+    {
+      "path": "tasks/CustomTask/script_task.py",
+      "size": 4767,
+      "sha256": "f268b09d2e3952bf88115507f9c13000fc994e5a775ac8a6c6615fcc165eaa70"
+    },
+    {
       "path": "tasks/DailyTrifles/assets.py",
       "size": 20231,
       "sha256": "187a70ec57ffeaec46a3d2cc2cb1ec6bac05b721055e7ad842ed7ca4f38b8ff0"
@@ -8727,8 +8855,8 @@
     },
     {
       "path": "tasks/Delegation/script_task.py",
-      "size": 7668,
-      "sha256": "0977c5cec45e663d86764da9c89adb332721273403861ec26ee6c44ca5a3fb34"
+      "size": 7926,
+      "sha256": "9bd00f3227dd41be28b1fbb18e54581765a1c630189746944264c3cf0efebf18"
     },
     {
       "path": "tasks/DemonEncounter/assets.py",
@@ -10249,6 +10377,46 @@
       "path": "tasks/Exploration/version.py",
       "size": 1938,
       "sha256": "eaa62444b12989595b0e3ee816535a89e0ba6eec6eac8fc1faacd4c29598d960"
+    },
+    {
+      "path": "tasks/ExplorationFight/assets.py",
+      "size": 1388,
+      "sha256": "c2800850c667781c8faebff28854c23c36de17008c246d907780e9835ff4262d"
+    },
+    {
+      "path": "tasks/ExplorationFight/config.py",
+      "size": 3362,
+      "sha256": "88c6c87345e4f43ed91cee8c264259faf093718499aff174ba1a470f3c9bfb06"
+    },
+    {
+      "path": "tasks/ExplorationFight/res/click.json",
+      "size": 482,
+      "sha256": "6e4985a05ecc9290dc289c197b590f35ae817205cf312e073ace912f6b9a943a"
+    },
+    {
+      "path": "tasks/ExplorationFight/res/image.json",
+      "size": 764,
+      "sha256": "12927203d65b8b0e759044b6ef7bfdf6d2b3a860ccb6034172044973305a37e9"
+    },
+    {
+      "path": "tasks/ExplorationFight/res/res_exp_lock.png",
+      "size": 2260,
+      "sha256": "efe4afe61c878b05423a8fa2c765aae70defa824060987e454f5944324b32172"
+    },
+    {
+      "path": "tasks/ExplorationFight/res/res_exp_unlock.png",
+      "size": 2272,
+      "sha256": "33167d754933edbff84a4b00cf6b09b14eff5ecf0082d60ca3ef7acecd1607f2"
+    },
+    {
+      "path": "tasks/ExplorationFight/res/res_unknown_shikigami.png",
+      "size": 5211,
+      "sha256": "ba05339e46fdedb1e0e18f74650f3dde32bf4b4c9eb8daef38c4d421e370f8e0"
+    },
+    {
+      "path": "tasks/ExplorationFight/script_task.py",
+      "size": 8456,
+      "sha256": "70d7a1e008072a362767d63c272ec3b35828c86013754eb53e9f83a02f18433e"
     },
     {
       "path": "tasks/FallenSun/assets.py",
@@ -17617,13 +17785,13 @@
     },
     {
       "path": "assets/i18n/en-US.json",
-      "size": 107,
-      "sha256": "a79c03eadd36f9994794e5d01ca47d071012904817c34d826791627a1422c093"
+      "size": 141,
+      "sha256": "52fa4c381a39a9eb212e582dbe8a4cb29bf2207d9f08b74b290d58e434fae0f0"
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 63935,
-      "sha256": "1ce73ae4aeb1475890ba7a87c745111b1404982fb16539ec4ca394cce2cb9e9d"
+      "size": 66342,
+      "sha256": "7996c83b506c209550f84cbf7a35c9cccc78874d1dc147709be9225ceef441a4"
     },
     {
       "path": "deploy/adb.py",
