@@ -815,3 +815,4 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **夹具**：OAS 新增 `gamehelper` 菜单组（AutoStory/ExplorationFight/CustomTask）与配置导出新段，用 `tools/golden_diff.py --update` 走桌面真实路由重新生成 `oas_golden.json`（+6 行），31 例全通过；`contract_test.py` 通过（含 62 任务翻译覆盖）。
 - **构建发布**：`versionCode 29` / `1.0.17-jp`；`build.ps1 -Release` 成功（33 单测 + lintDebug）；`dist/OASA-1.0.17-jp.apk`（315,035,955B，sha256 `f7a516e1…`）；删除旧 `v1.0.15-jp` Release（id 1469914）后发布 `v1.0.17-jp`（runtimeVersion `2026.12.18.2224`）。
 - **已知限制**：桌面新增的 `/config/{script}/{task}/list`、`/config/{script}/CustomTask/entry-args` 路由与 `task_list` 编排控件尚未移植到 Android；配置页对 CustomTask 的 `task_list` 目前按文本 JSON 编辑（`script_set_arg` 可解析保存）。
+- **发布续传**：v1.0.17-jp 首次上传 part02 时 Gitee 写超时中断；`publish_gitee.py` 改为跳过 release 中已上传的同名资产、单资产最多重试 3 次（timeout 900s），重跑后仅补传 part02–04，全部匿名校验 HTTP 200；线上 `runtime-source.json` 确认为 `sourceCommit 27659f7`、`dirty=false`。

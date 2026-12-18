@@ -142,17 +142,30 @@ def create_release(repo, tag, token, notes):
     return response.json()
 
 
-def upload_asset(repo, release_id, token, path):
-    with path.open('rb') as handle:
-        response = requests.post(
-            f'{API}/repos/{repo}/releases/{release_id}/attach_files',
-            data={'access_token': token},
-            files={'file': (path.name, handle)},
-            timeout=600,
-        )
-    if response.status_code not in (200, 201):
-        fail(f'上传 {path.name} 失败：HTTP {response.status_code} {response.text[:300]}')
-    print(f'  uploaded {path.name} ({path.stat().st_size} bytes)')
+def upload_asset(repo, release_id, token, path, existing=()):
+    if path.name in existing:
+        print(f'  skip {path.name}（已上传）')
+        return
+    last_error = None
+    for attempt in range(1, 4):
+        try:
+            with path.open('rb') as handle:
+                response = requests.post(
+                    f'{API}/repos/{repo}/releases/{release_id}/attach_files',
+                    data={'access_token': token},
+                    files={'file': (path.name, handle)},
+                    timeout=900,
+                )
+        except requests.RequestException as error:
+            last_error = error
+            print(f'  重试 {path.name}（{attempt}/3）：{error}')
+            continue
+        if response.status_code in (200, 201):
+            print(f'  uploaded {path.name} ({path.stat().st_size} bytes)')
+            return
+        last_error = f'HTTP {response.status_code} {response.text[:300]}'
+        print(f'  重试 {path.name}（{attempt}/3）：{last_error}')
+    fail(f'上传 {path.name} 失败：{last_error}')
 
 
 def main():
@@ -256,8 +269,9 @@ def main():
     else:
         print(f"release {args.tag} 已存在（id={release['id']}），复用")
 
+    uploaded = {asset.get('name') for asset in release.get('assets', [])}
     for asset in assets:
-        upload_asset(args.repo, release['id'], args.token, asset)
+        upload_asset(args.repo, release['id'], args.token, asset, uploaded)
 
     # Release 建好、附件传完不代表手机能拉到：Gitee 的匿名下载、CDN 缓存、
     # 中文文件名编码都可能让 URL 404。这里按 App 实际使用的地址逐一验证。
