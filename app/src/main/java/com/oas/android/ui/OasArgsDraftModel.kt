@@ -115,7 +115,10 @@ class OasArgsDraftModel(
     fun changes(): List<OasArgChange> {
         if (invalid.isNotEmpty()) throw IllegalArgumentException(invalid.values.first())
         val out = mutableListOf<OasArgChange>()
-        for (group in groupNames) {
+        // CustomTask 的 task_list 控制字段必须最后提交：task_types/append_entry 会重建
+        // 条目并切换 selected_entry，先提交它们会把同批的 entry 参数写错条目。
+        val ordered = groupNames.sortedBy { if (it == "task_list") 1 else 0 }
+        for (group in ordered) {
             val hidden = hiddenFields[group].orEmpty()
             for (arg in groups[group].orEmpty()) {
                 if (arg.name in hidden) continue

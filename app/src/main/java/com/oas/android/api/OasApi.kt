@@ -216,6 +216,10 @@ class OasApi(private val engine: ConfigEngineClient) {
     fun getScriptTask(scriptName: String, taskName: String): Map<String, List<OasArgument>> {
         val body = request("GET", "/${segment(scriptName)}/${segment(taskName)}/args") as? JSONObject
             ?: return emptyMap()
+        return parseArgGroups(body)
+    }
+
+    private fun parseArgGroups(body: JSONObject): Map<String, List<OasArgument>> {
         val out = LinkedHashMap<String, List<OasArgument>>()
         val keys = body.keys()
         while (keys.hasNext()) {
@@ -252,6 +256,22 @@ class OasApi(private val engine: ConfigEngineClient) {
         val result = request("PUT", path, mapOf("target_dt" to targetDt)) == true
         if (result) SchedulerBridge.refresh()
         return result
+    }
+
+    /**
+     * POST /{script_name}/{task}/list — CustomTask 条目增删改序（桌面 script_router）。
+     * body: {action: "list"|"add"|"reorder"|"remove", type, id, ids, preview, entries}
+     */
+    fun changeTaskList(scriptName: String, taskName: String, body: JSONObject): JSONObject? {
+        val path = "/${segment(scriptName)}/${segment(taskName)}/list"
+        return request("POST", path, body = body) as? JSONObject
+    }
+
+    /** POST /{script_name}/CustomTask/entry-args — 预览未保存条目的独立参数。 */
+    fun customTaskEntryArgs(scriptName: String, entry: JSONObject): Map<String, List<OasArgument>> {
+        val path = "/${segment(scriptName)}/CustomTask/entry-args"
+        val body = request("POST", path, body = entry) as? JSONObject ?: return emptyMap()
+        return parseArgGroups(body)
     }
 
     // ------------------------------------------------------------------ logs

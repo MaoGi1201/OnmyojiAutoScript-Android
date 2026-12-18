@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -144,7 +145,10 @@ fun OasxTaskParameterPanel(
                     OasxArgGroupCard(
                         model = model,
                         groupName = groupName,
-                        args = definitionGroups[groupName].orEmpty()
+                        args = definitionGroups[groupName].orEmpty(),
+                        customTaskEntries = controller.customTaskEntries,
+                        busy = controller.editorBusy,
+                        onRemoveCustomTaskEntry = controller::removeCustomTaskEntry
                     )
                 }
             }
@@ -237,12 +241,29 @@ private fun TaskJsonImportDialog(
 private fun OasxArgGroupCard(
     model: OasArgsDraftModel,
     groupName: String,
-    args: List<OasArgument>
+    args: List<OasArgument>,
+    customTaskEntries: List<Pair<String, String>> = emptyList(),
+    busy: Boolean = false,
+    onRemoveCustomTaskEntry: (String) -> Unit = {}
 ) {
     // OASX ExpansionTile defaults initiallyExpanded = true.
     var expanded by remember(groupName) { mutableStateOf(true) }
     val hidden = model.hiddenFields[groupName].orEmpty()
     val visible = remember(args, hidden) { args.filter { it.name !in hidden } }
+
+    // CustomTask 的编排控件：任务清单多选排序、追加同类任务、选择编辑条目、删除条目。
+    // 选中条目的独立参数分组由后端合并进同一页，继续走下方通用卡片。
+    if(groupName == "task_list" && visible.any { it.name == "task_types" }) {
+        OasxCustomTaskListCard(
+            model = model,
+            groupName = groupName,
+            args = visible,
+            entries = customTaskEntries,
+            busy = busy,
+            onRemoveEntry = onRemoveCustomTaskEntry
+        )
+        return
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -285,6 +306,146 @@ private fun OasxArgGroupCard(
                             OasxArgField(model = model, group = groupName, arg = arg)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** CustomTask 编排控件：对齐桌面 CustomTask.oasx_args 的 task_list 组。 */
+@Composable
+private fun OasxCustomTaskListCard(
+    model: OasArgsDraftModel,
+    groupName: String,
+    args: List<OasArgument>,
+    entries: List<Pair<String, String>>,
+    busy: Boolean,
+    onRemoveEntry: (String) -> Unit
+) {
+    var expanded by remember(groupName) { mutableStateOf(true) }
+    val byName = remember(args) { args.associateBy { it.name } }
+    val typesArg = byName["task_types"]
+    val appendArg = byName["append_entry"]
+    val selectedArg = byName["selected_entry"]
+    val selectedLabel = if(selectedArg == null) "" else model.valueOf(groupName, selectedArg)?.toString().orEmpty()
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.24f)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "自定义任务列表",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    painterResource(if(expanded) R.drawable.ic_oasx_expand_less else R.drawable.ic_oasx_expand_more),
+                    null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if(expanded) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    thickness = 0.8.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                )
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if(typesArg != null) {
+                        OasxArgumentLayout(
+                            title = model.label(typesArg.title),
+                            description = model.descriptionOf(typesArg),
+                            control = {
+                                OasxMultiEnumField(
+                                    selected = parseMultiSelectValue(model.valueOf(groupName, typesArg)),
+                                    options = typesArg.enumEnum.orEmpty(),
+                                    labelOf = { model.label(it) },
+                                    onCommit = { model.stage(groupName, typesArg, it) }
+                                )
+                            }
+                        )
+                    }
+                    if(appendArg != null) {
+                        val current = model.valueOf(groupName, appendArg)?.toString().orEmpty()
+                        val options = appendArg.enumEnum.orEmpty().map { it to model.label(it) }
+                        OasxArgumentLayout(
+                            title = model.label(appendArg.title),
+                            description = model.descriptionOf(appendArg),
+                            control = {
+                                OasxEnumDropdown(
+                                    selectedLabel = options.firstOrNull { it.first == current }?.second ?: model.label(current),
+                                    options = options,
+                                    onSelect = { raw -> if(raw != current) model.stage(groupName, appendArg, raw) }
+                                )
+                            }
+                        )
+                    }
+                    if(selectedArg != null && entries.size > 1) {
+                        val current = model.valueOf(groupName, selectedArg)?.toString().orEmpty()
+                        val options = selectedArg.enumEnum.orEmpty().map { it to it }
+                        OasxArgumentLayout(
+                            title = model.label(selectedArg.title),
+                            description = model.descriptionOf(selectedArg),
+                            control = {
+                                OasxEnumDropdown(
+                                    selectedLabel = current,
+                                    options = options,
+                                    onSelect = { raw -> if(raw != current) model.stage(groupName, selectedArg, raw) }
+                                )
+                            }
+                        )
+                    }
+                    if(entries.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "任务条目",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            entries.forEach { (entryId, label) ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if(label == selectedLabel) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { onRemoveEntry(entryId) },
+                                        enabled = !busy,
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            "删除任务条目",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "任务清单、追加与编辑条目修改后点「保存配置」生效；删除条目立即生效。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

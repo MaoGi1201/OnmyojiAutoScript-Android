@@ -97,6 +97,8 @@ class OasController(internal val activity: Activity) {
     var deviceEpoch by mutableIntStateOf(0); internal set
     /** GET /{script}/{task}/args result for the open parameter panel. */
     var argGroups by mutableStateOf<Map<String, List<com.oas.android.api.OasArgument>>>(emptyMap()); internal set
+    /** CustomTask 条目列表（id 与「序号. 类型」标签），用于编排控件的删除按钮。 */
+    var customTaskEntries by mutableStateOf<List<Pair<String, String>>>(emptyList()); internal set
     var editorRevision by mutableIntStateOf(0); internal set
     var labels by mutableStateOf(JSONObject()); internal set
     var editorError by mutableStateOf(""); internal set
@@ -623,18 +625,51 @@ class OasController(internal val activity: Activity) {
     fun loadEditor(id: String) {
         val preset = activePreset
         editorPreset = preset
-        editing = id; argGroups = emptyMap(); editorError = ""
+        editing = id; argGroups = emptyMap(); editorError = ""; customTaskEntries = emptyList()
         executor.submit {
             try {
                 // GET /{script}/{task}/args (ConfigModel.script_task)
                 val groups = oasApi.getScriptTask(preset, id)
                 val translations = JSONObject(engine().call("labels").toString())
+                val entries = if(id == "CustomTask") runCatching { customTaskEntriesOf(preset) }.getOrDefault(emptyList()) else emptyList()
                 ui {
                     if(editing == id && editorPreset == preset) {
-                        argGroups = groups; labels = translations; editorRevision++
+                        argGroups = groups; labels = translations; customTaskEntries = entries; editorRevision++
                     }
                 }
             } catch(problem: Throwable) { ui { if(editing == id && editorPreset == preset) editorError = problem.message ?: "配置加载失败" } }
+        }
+    }
+
+    private fun customTaskEntriesOf(preset: String): List<Pair<String, String>> {
+        val payload = oasApi.changeTaskList(preset, "CustomTask", JSONObject().put("action", "list")) ?: return emptyList()
+        val array = payload.optJSONArray("entries") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val entryId = item.optString("id")
+            if(entryId.isBlank()) null else entryId to "${index + 1}. ${item.optString("title", entryId)}"
+        }
+    }
+
+    /** 删除 CustomTask 的一个条目（POST /{script}/{task}/list action=remove）并刷新当前面板。 */
+    fun removeCustomTaskEntry(entryId: String) {
+        if(editorBusy || entryId.isBlank()) return
+        val preset = editorPreset
+        editorBusy = true; editorError = ""
+        executor.submit {
+            try {
+                oasApi.changeTaskList(preset, "CustomTask", JSONObject().put("action", "remove").put("id", entryId))
+                val groups = oasApi.getScriptTask(preset, "CustomTask")
+                val entries = customTaskEntriesOf(preset)
+                ui {
+                    editorBusy = false
+                    if(editing == "CustomTask" && editorPreset == preset) {
+                        argGroups = groups; customTaskEntries = entries; editorRevision++
+                    }
+                    notify("已删除任务条目")
+                    refresh()
+                }
+            } catch(problem: Throwable) { ui { editorBusy = false; editorError = problem.message ?: "删除任务条目失败" } }
         }
     }
     /**
@@ -652,10 +687,12 @@ class OasController(internal val activity: Activity) {
                     oasApi.putScriptArg(preset, id, change.group, change.name, change.type, change.value)
                 }
                 val groups = runCatching { oasApi.getScriptTask(preset, id) }.getOrNull()
+                val entries = if(id == "CustomTask") runCatching { customTaskEntriesOf(preset) }.getOrDefault(emptyList()) else null
                 ui {
                     editorBusy = false
                     if(groups != null && editing == id && editorPreset == preset) {
                         argGroups = groups; editorRevision++
+                        if(entries != null) customTaskEntries = entries
                     }
                     notify(if(changes.isEmpty()) "已启动任务" else "配置已保存")
                     refresh()

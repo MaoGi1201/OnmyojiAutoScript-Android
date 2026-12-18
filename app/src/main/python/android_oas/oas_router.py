@@ -422,6 +422,55 @@ def _script_args(script_name: str, task: str) -> dict:
         raise OasHttpError(500, f'{type(error).__name__}: {error}') from error
 
 
+def _script_task_list(script_name: str, task: str, body: Any) -> dict:
+    """POST /{script}/{task}/list — CustomTask 条目的 add/reorder/remove（桌面 script_router）。"""
+    from tasks.CustomTask.config import CustomTask
+
+    settings = _script_config(script_name)
+    model = settings.model
+    group = getattr(model, _to_underscore(unquote(task)), None)
+    if not isinstance(group, CustomTask):
+        raise OasHttpError(404, 'Task list not found')
+    change = body if isinstance(body, dict) else {}
+    action = str(change.get('action') or '')
+    preview = bool(change.get('preview'))
+    if action == 'list':
+        return group.list_payload()
+    try:
+        if preview:
+            group = CustomTask(entries=change.get('entries') or [])
+        if action == 'add':
+            group.add(str(change.get('type') or ''))
+        elif action == 'reorder':
+            group.reorder([str(item) for item in (change.get('ids') or [])])
+        elif action == 'remove':
+            group.remove(str(change.get('id') or ''))
+        else:
+            raise ValueError('未知操作：' + action)
+        if not preview:
+            model.save()
+    except ValueError as error:
+        raise OasHttpError(400, str(error)) from error
+    except Exception as error:
+        raise OasHttpError(500, f'{type(error).__name__}: {error}') from error
+    return group.list_payload()
+
+
+def _custom_task_entry_args(script_name: str, body: Any) -> dict:
+    """POST /{script}/CustomTask/entry-args — 预览未保存条目的独立参数（桌面 script_router）。"""
+    from tasks.CustomTask.config import CustomTask, CustomTaskEntry, ENTRY_PREFIX
+
+    settings = _script_config(script_name)
+    entry = body if isinstance(body, dict) else {}
+    try:
+        candidate = CustomTaskEntry.model_validate(entry)
+        group = CustomTask(entries=[candidate])
+    except ValueError as error:
+        raise OasHttpError(400, str(error)) from error
+    model = settings.model.model_copy(update={'custom_task': group}, deep=True)
+    return model.script_task(ENTRY_PREFIX + candidate.id)
+
+
 def _script_set_arg(script_name: str, task: str, group: str, argument: str, query: Any) -> bool:
     types = _q(query, 'types')
     value = _q(query, 'value')
@@ -433,6 +482,8 @@ def _script_set_arg(script_name: str, task: str, group: str, argument: str, quer
     value = str(value)
     try:
         match types:
+            case 'task_list':
+                value = json.loads(value) if isinstance(value, str) else value
             case 'multi_enum':
                 from module.config.multi_select import normalize_multi_select
                 value = normalize_multi_select(value)
@@ -838,6 +889,8 @@ def _income_delete_records_route(script_name: str, query: Any) -> dict:
 # --------------------------------------------------------------------- dispatch
 _SCRIPT_START_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<action>start|stop)$')
 _ARGS_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<task>[^/]+)/args$')
+_LIST_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<task>[^/]+)/list$')
+_ENTRY_ARGS_RE = re.compile(r'^/(?P<script>[^/]+)/CustomTask/entry-args$')
 _VALUE_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<task>[^/]+)/(?P<group>[^/]+)/(?P<argument>[^/]+)/value$')
 _SYNC_RE = re.compile(r'^/(?P<script>[^/]+)/(?P<task>[^/]+)/sync_next_run$')
 _LOGS_ERROR_IMAGE_RE = re.compile(r'^/logs/errors/(?P<error_id>[^/]+)/images/(?P<image>[^/]+)$')
@@ -942,6 +995,12 @@ def _dispatch(method: str, path: str, query: Any, body: Any):
     matched = _ARGS_RE.match(path)
     if method == 'GET' and matched:
         return 200, _script_args(matched.group('script'), matched.group('task'))
+    matched = _LIST_RE.match(path)
+    if method == 'POST' and matched:
+        return 200, _script_task_list(matched.group('script'), matched.group('task'), body)
+    matched = _ENTRY_ARGS_RE.match(path)
+    if method == 'POST' and matched:
+        return 200, _custom_task_entry_args(matched.group('script'), body)
     matched = _VALUE_RE.match(path)
     if method == 'PUT' and matched:
         return 200, _script_set_arg(matched.group('script'), matched.group('task'),

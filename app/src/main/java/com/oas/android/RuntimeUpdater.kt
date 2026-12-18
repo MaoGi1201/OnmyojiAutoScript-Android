@@ -113,16 +113,43 @@ object RuntimeUpdater {
         return conn
     }
 
+    private const val MAX_ATTEMPTS = 4
+
+    /** Gitee 对匿名下载大附件有频率限制，429/5xx 属于可重试的临时失败。 */
+    private fun isRetryable(code: Int): Boolean = code == 429 || code in 500..599
+
+    private fun retryDelayMs(attempt: Int, retryAfter: String?): Long {
+        val header = retryAfter?.trim()?.toLongOrNull()
+        if(header != null && header in 1..30) return header * 1000
+        return 1000L shl (attempt - 1).coerceAtMost(4)
+    }
+
+    private fun failureText(code: Int, label: String): String =
+        if(code == 429) "$label（HTTP 429）：Gitee 下载限流，请稍后重试" else "$label（HTTP $code）"
+
     private fun fetchText(url: String, timeoutMs: Int = 20_000): String {
-        val conn = openConnection(url)
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        try {
-            val code = conn.responseCode
-            if(code !in 200..299) throw IllegalStateException("HTTP $code")
-            return conn.inputStream.use { it.readBytes().decodeToString() }
-        } finally {
-            conn.disconnect()
+        var attempt = 0
+        while (true) {
+            attempt++
+            val conn = openConnection(url)
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            try {
+                val code = conn.responseCode
+                if(code in 200..299) return conn.inputStream.use { it.readBytes().decodeToString() }
+                if(isRetryable(code) && attempt < MAX_ATTEMPTS) {
+                    val wait = retryDelayMs(attempt, conn.getHeaderField("Retry-After"))
+                    conn.disconnect()
+                    Thread.sleep(wait)
+                    continue
+                }
+                throw IllegalStateException(failureText(code, "请求失败"))
+            } catch (problem: java.io.IOException) {
+                if(attempt >= MAX_ATTEMPTS) throw problem
+                Thread.sleep(retryDelayMs(attempt, null))
+            } finally {
+                conn.disconnect()
+            }
         }
     }
 
@@ -151,58 +178,79 @@ object RuntimeUpdater {
         val raw = manifestUrl.ifBlank { DEFAULT_MANIFEST_URL }
         val resolved = if(raw.contains("gitee.com")) resolveGiteeManifest(raw) else raw
         val target = applyMirror(resolved, mirrorPrefix)
-        val conn = openConnection(target)
-        try {
-            val code = conn.responseCode
-            if(code == 404) throw IllegalStateException("发布仓库还没有 Release（$RELEASE_REPO），先跑一次发布")
-            if(code !in 200..299) throw IllegalStateException("获取更新信息失败（HTTP $code）")
-            val body = conn.inputStream.use { it.readBytes().decodeToString() }
-            val json = JSONObject(body)
-            val local = localRuntimeInfo(context)
-            val rtVer = json.optString("runtimeVersion", "").trim()
-            val rtUrl = json.optString("runtimeArchiveUrl", "").trim()
-            val rtSha = json.optString("runtimeSha256", "").trim().lowercase(Locale.ROOT)
-            val rtManifestUrl = json.optString("runtimeManifestUrl", "").trim()
-            val rtNotes = json.optString("runtimeNotes", "").trim()
-            val appVer = json.optString("appVersion", "").trim()
-            val appCode = json.optInt("appVersionCode", 0)
-            val appUrl = json.optString("appDownloadUrl", DEFAULT_RELEASE_PAGE).trim()
-            val appNotes = json.optString("appNotes", "").trim()
-            val apkUrl = json.optString("apkUrl", "").trim().ifBlank {
-                // 兼容旧清单：只有 appDownloadUrl 直链且确实是 APK 时才尝试使用。
-                appUrl.takeIf { it.endsWith(".apk", ignoreCase = true) } ?: ""
-            }
-            val apkSha = json.optString("apkSha256", "").trim().lowercase(Locale.ROOT)
-            val apkSize = json.optLong("apkSize", 0L)
-            val parts = json.optJSONArray("apkParts")?.let { array ->
-                (0 until array.length()).mapNotNull { index ->
-                    val item = array.optJSONObject(index) ?: return@mapNotNull null
-                    val url = item.optString("url", "").trim()
-                    val size = item.optLong("size", 0L)
-                    val hash = item.optString("sha256", "").trim().lowercase(Locale.ROOT)
-                    if(url.isNotEmpty() && size > 0 && hash.matches(Regex("[0-9a-f]{64}"))) {
-                        ApkPart(url, size, hash)
-                    } else null
+        var attempt = 0
+        var body = ""
+        while (true) {
+            attempt++
+            val conn = openConnection(target)
+            try {
+                val code = conn.responseCode
+                if(code == 404) throw IllegalStateException("发布仓库还没有 Release（$RELEASE_REPO），先跑一次发布")
+                if(code in 200..299) {
+                    body = conn.inputStream.use { it.readBytes().decodeToString() }
+                    break
                 }
-            } ?: emptyList()
-            val singleValid = apkUrl.isNotEmpty() &&
-                ApkUpdateManager.isAllowedReleaseUrl(apkUrl)
-            val partsValid = parts.isNotEmpty() &&
-                parts.sumOf { it.size } == apkSize &&
-                parts.all { ApkUpdateManager.isAllowedReleaseUrl(it.url) }
-            val canInstall = apkSize > 0 && apkSha.matches(Regex("[0-9a-f]{64}")) &&
-                (singleValid || partsValid)
-            val hasRt = rtUrl.isNotEmpty() && rtSha.length == 64 && !rtSha.equals(local.sha256, ignoreCase = true)
-            val hasApp = appCode > BuildConfig.VERSION_CODE
-            return RemoteUpdateInfo(
-                rtVer, rtUrl, rtSha, rtManifestUrl, rtNotes, appVer, appCode,
-                appUrl, appNotes, hasRt, hasApp,
-                apkUrl = apkUrl, apkSha256 = apkSha, apkSize = apkSize,
-                apkParts = parts, canInstallApk = canInstall,
-            )
-        } finally {
-            conn.disconnect()
+                if(isRetryable(code) && attempt < MAX_ATTEMPTS) {
+                    val wait = retryDelayMs(attempt, conn.getHeaderField("Retry-After"))
+                    conn.disconnect()
+                    Thread.sleep(wait)
+                    continue
+                }
+                throw IllegalStateException(failureText(code, "获取更新信息失败"))
+            } catch (problem: java.io.IOException) {
+                if(attempt >= MAX_ATTEMPTS) throw problem
+                Thread.sleep(retryDelayMs(attempt, null))
+            } finally {
+                conn.disconnect()
+            }
         }
+        return parseUpdateInfo(context, body)
+    }
+
+    private fun parseUpdateInfo(context: Context, body: String): RemoteUpdateInfo {
+        val json = JSONObject(body)
+        val local = localRuntimeInfo(context)
+        val rtVer = json.optString("runtimeVersion", "").trim()
+        val rtUrl = json.optString("runtimeArchiveUrl", "").trim()
+        val rtSha = json.optString("runtimeSha256", "").trim().lowercase(Locale.ROOT)
+        val rtManifestUrl = json.optString("runtimeManifestUrl", "").trim()
+        val rtNotes = json.optString("runtimeNotes", "").trim()
+        val appVer = json.optString("appVersion", "").trim()
+        val appCode = json.optInt("appVersionCode", 0)
+        val appUrl = json.optString("appDownloadUrl", DEFAULT_RELEASE_PAGE).trim()
+        val appNotes = json.optString("appNotes", "").trim()
+        val apkUrl = json.optString("apkUrl", "").trim().ifBlank {
+            // 兼容旧清单：只有 appDownloadUrl 直链且确实是 APK 时才尝试使用。
+            appUrl.takeIf { it.endsWith(".apk", ignoreCase = true) } ?: ""
+        }
+        val apkSha = json.optString("apkSha256", "").trim().lowercase(Locale.ROOT)
+        val apkSize = json.optLong("apkSize", 0L)
+        val parts = json.optJSONArray("apkParts")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val url = item.optString("url", "").trim()
+                val size = item.optLong("size", 0L)
+                val hash = item.optString("sha256", "").trim().lowercase(Locale.ROOT)
+                if(url.isNotEmpty() && size > 0 && hash.matches(Regex("[0-9a-f]{64}"))) {
+                    ApkPart(url, size, hash)
+                } else null
+            }
+        } ?: emptyList()
+        val singleValid = apkUrl.isNotEmpty() &&
+            ApkUpdateManager.isAllowedReleaseUrl(apkUrl)
+        val partsValid = parts.isNotEmpty() &&
+            parts.sumOf { it.size } == apkSize &&
+            parts.all { ApkUpdateManager.isAllowedReleaseUrl(it.url) }
+        val canInstall = apkSize > 0 && apkSha.matches(Regex("[0-9a-f]{64}")) &&
+            (singleValid || partsValid)
+        val hasRt = rtUrl.isNotEmpty() && rtSha.length == 64 && !rtSha.equals(local.sha256, ignoreCase = true)
+        val hasApp = appCode > BuildConfig.VERSION_CODE
+        return RemoteUpdateInfo(
+            rtVer, rtUrl, rtSha, rtManifestUrl, rtNotes, appVer, appCode,
+            appUrl, appNotes, hasRt, hasApp,
+            apkUrl = apkUrl, apkSha256 = apkSha, apkSize = apkSize,
+            apkParts = parts, canInstallApk = canInstall,
+        )
     }
 
     fun applyRuntimeUpdate(
@@ -218,35 +266,51 @@ object RuntimeUpdater {
         val root = File(context.filesDir, "oas-engine")
         try {
             onProgress(0f, "正在下载脚本更新包…")
-            val conn = openConnection(applyMirror(info.runtimeArchiveUrl, mirrorPrefix))
-            try {
-                val code = conn.responseCode
-                if(code !in 200..299) throw IllegalStateException("下载脚本包失败（HTTP $code）")
-                val total = conn.contentLengthLong
-                val digest = MessageDigest.getInstance("SHA-256")
-                conn.inputStream.use { input ->
-                    FileOutputStream(tempZip).use { output ->
-                        val buf = ByteArray(16384)
-                        var copied = 0L
-                        while(true) {
-                            val n = input.read(buf)
-                            if(n < 0) break
-                            output.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            copied += n
-                            if(total > 0) {
-                                val pct = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                                onProgress(pct * 0.8f, "正在下载 ${(pct * 100).toInt()}%")
+            var attempt = 0
+            while (true) {
+                attempt++
+                val conn = openConnection(applyMirror(info.runtimeArchiveUrl, mirrorPrefix))
+                try {
+                    val code = conn.responseCode
+                    if(code in 200..299) {
+                        val total = conn.contentLengthLong
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        conn.inputStream.use { input ->
+                            FileOutputStream(tempZip).use { output ->
+                                val buf = ByteArray(16384)
+                                var copied = 0L
+                                while(true) {
+                                    val n = input.read(buf)
+                                    if(n < 0) break
+                                    output.write(buf, 0, n)
+                                    digest.update(buf, 0, n)
+                                    copied += n
+                                    if(total > 0) {
+                                        val pct = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                        onProgress(pct * 0.8f, "正在下载 ${(pct * 100).toInt()}%")
+                                    }
+                                }
                             }
                         }
+                        val actualSha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
+                        if(!actualSha.equals(info.runtimeSha256, ignoreCase = true)) {
+                            throw SecurityException("脚本包 SHA-256 校验失败，已取消更新")
+                        }
+                        break
                     }
+                    if(isRetryable(code) && attempt < MAX_ATTEMPTS) {
+                        val wait = retryDelayMs(attempt, conn.getHeaderField("Retry-After"))
+                        conn.disconnect()
+                        Thread.sleep(wait)
+                        continue
+                    }
+                    throw IllegalStateException(failureText(code, "下载脚本包失败"))
+                } catch (problem: java.io.IOException) {
+                    if(attempt >= MAX_ATTEMPTS) throw problem
+                    Thread.sleep(retryDelayMs(attempt, null))
+                } finally {
+                    conn.disconnect()
                 }
-                val actualSha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
-                if(!actualSha.equals(info.runtimeSha256, ignoreCase = true)) {
-                    throw SecurityException("脚本包 SHA-256 校验失败，已取消更新")
-                }
-            } finally {
-                conn.disconnect()
             }
 
             // Optional remote manifest.json (contains updated task list if upstream added tasks)

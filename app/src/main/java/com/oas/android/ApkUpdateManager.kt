@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Locale
@@ -30,6 +31,27 @@ object ApkUpdateManager {
     private const val READ_BUFFER = 64 * 1024
     private const val REPORT_INTERVAL_NS = 200_000_000L
     private const val EXTRA_SPACE = 32L * 1024 * 1024
+    private const val MAX_ATTEMPTS = 4
+    private const val PART_GAP_MS = 250L
+
+    private val userAgent = "OASA/${BuildConfig.VERSION_NAME}"
+
+    /** Gitee 对匿名下载大附件有频率限制，429/5xx 属于可重试的临时失败。 */
+    private fun isRetryable(code: Int): Boolean = code == 429 || code in 500..599
+
+    private fun retryDelayMs(attempt: Int, retryAfter: String?): Long {
+        val header = retryAfter?.trim()?.toLongOrNull()
+        if(header != null && header in 1..30) return header * 1000
+        return 1000L shl (attempt - 1).coerceAtMost(4)
+    }
+
+    private fun failureMessage(code: Int, label: String): String = when(code) {
+        429 -> "$label（HTTP 429）：Gitee 下载限流，请稍后重试"
+        else -> "$label（HTTP $code）"
+    }
+
+    private fun requestBuilder(url: String): Request.Builder =
+        Request.Builder().url(url).header("Accept-Encoding", "identity").header("User-Agent", userAgent)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -157,34 +179,55 @@ object ApkUpdateManager {
             val lastReport = AtomicLong(0)
             RandomAccessFile(partial, "rw").use { output ->
                 output.setLength(0)
-                for (part in parts) {
-                    val request = Request.Builder()
-                        .url(part.url)
-                        .header("Accept-Encoding", "identity")
-                        .build()
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var written = 0L
-                    client.newCall(request).execute().use { response ->
-                        check(response.isSuccessful) { "下载 APK 分片失败（HTTP ${response.code}）" }
-                        val body = response.body ?: error("下载响应为空")
-                        body.byteStream().use { input ->
-                            val buffer = ByteArray(READ_BUFFER)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                written += count
-                                if (written > part.size) error("APK 分片超出预期大小")
-                                output.write(buffer, 0, count)
-                                digest.update(buffer, 0, count)
-                                report(done.addAndGet(count.toLong()), expectedSize, onProgress, lastReport)
+                for ((index, part) in parts.withIndex()) {
+                    val partStart = output.filePointer
+                    var attempt = 0
+                    while (true) {
+                        attempt++
+                        output.seek(partStart)
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var written = 0L
+                        var retryReason: String? = null
+                        var retryAfter: String? = null
+                        try {
+                            client.newCall(requestBuilder(part.url).build()).execute().use { response ->
+                                if(isRetryable(response.code)) {
+                                    retryAfter = response.header("Retry-After")
+                                    retryReason = failureMessage(response.code, "下载 APK 分片失败")
+                                } else {
+                                    check(response.isSuccessful) { failureMessage(response.code, "下载 APK 分片失败") }
+                                    val body = response.body ?: error("下载响应为空")
+                                    body.byteStream().use { input ->
+                                        val buffer = ByteArray(READ_BUFFER)
+                                        while (true) {
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            written += count
+                                            if (written > part.size) error("APK 分片超出预期大小")
+                                            output.write(buffer, 0, count)
+                                            digest.update(buffer, 0, count)
+                                            report(done.addAndGet(count.toLong()), expectedSize, onProgress, lastReport)
+                                        }
+                                    }
+                                }
                             }
+                        } catch (problem: IOException) {
+                            retryReason = problem.message ?: "网络错误"
                         }
+                        if (retryReason == null) {
+                            check(written == part.size) { "APK 分片大小校验失败" }
+                            val actual = digest.digest().joinToString("") {
+                                "%02x".format(Locale.ROOT, it.toInt() and 0xff)
+                            }
+                            check(actual.equals(part.sha256, ignoreCase = true)) { "APK 分片校验失败" }
+                            break
+                        }
+                        // 失败/限流的字节全部回滚，下一次从该分片起点重新下载。
+                        done.addAndGet(-written)
+                        if (attempt >= MAX_ATTEMPTS) throw IllegalStateException(retryReason)
+                        Thread.sleep(retryDelayMs(attempt, retryAfter))
                     }
-                    check(written == part.size) { "APK 分片大小校验失败" }
-                    val actual = digest.digest().joinToString("") {
-                        "%02x".format(Locale.ROOT, it.toInt() and 0xff)
-                    }
-                    check(actual.equals(part.sha256, ignoreCase = true)) { "APK 分片校验失败" }
+                    if (index < parts.lastIndex) Thread.sleep(PART_GAP_MS)
                 }
             }
             check(partial.length() == expectedSize) { "APK 大小校验失败" }
@@ -307,28 +350,42 @@ object ApkUpdateManager {
         expectedSize: Long,
         onProgress: (Long, Long) -> Unit
     ) {
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept-Encoding", "identity")
-            .build()
-        client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "下载 APK 失败（HTTP ${response.code}）" }
-            val body = response.body ?: error("下载响应为空")
-            var copied = 0L
-            val lastReport = AtomicLong(0)
-            target.outputStream().use { output ->
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(READ_BUFFER)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        copied += count
-                        report(copied, expectedSize, onProgress, lastReport)
+        var attempt = 0
+        while (true) {
+            attempt++
+            var retryReason: String? = null
+            var retryAfter: String? = null
+            try {
+                client.newCall(requestBuilder(url).build()).execute().use { response ->
+                    if(isRetryable(response.code)) {
+                        retryAfter = response.header("Retry-After")
+                        retryReason = failureMessage(response.code, "下载 APK 失败")
+                    } else {
+                        check(response.isSuccessful) { failureMessage(response.code, "下载 APK 失败") }
+                        val body = response.body ?: error("下载响应为空")
+                        var copied = 0L
+                        val lastReport = AtomicLong(0)
+                        target.outputStream().use { output ->
+                            body.byteStream().use { input ->
+                                val buffer = ByteArray(READ_BUFFER)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    copied += count
+                                    report(copied, expectedSize, onProgress, lastReport)
+                                }
+                            }
+                        }
+                        onProgress(copied, expectedSize)
                     }
                 }
+            } catch (problem: IOException) {
+                retryReason = problem.message ?: "网络错误"
             }
-            onProgress(copied, expectedSize)
+            if (retryReason == null) return
+            if (attempt >= MAX_ATTEMPTS) throw IllegalStateException(retryReason)
+            Thread.sleep(retryDelayMs(attempt, retryAfter))
         }
     }
 

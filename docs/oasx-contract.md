@@ -816,3 +816,15 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **构建发布**：`versionCode 29` / `1.0.17-jp`；`build.ps1 -Release` 成功（33 单测 + lintDebug）；`dist/OASA-1.0.17-jp.apk`（315,035,955B，sha256 `f7a516e1…`）；删除旧 `v1.0.15-jp` Release（id 1469914）后发布 `v1.0.17-jp`（runtimeVersion `2026.12.18.2224`）。
 - **已知限制**：桌面新增的 `/config/{script}/{task}/list`、`/config/{script}/CustomTask/entry-args` 路由与 `task_list` 编排控件尚未移植到 Android；配置页对 CustomTask 的 `task_list` 目前按文本 JSON 编辑（`script_set_arg` 可解析保存）。
 - **发布续传**：v1.0.17-jp 首次上传 part02 时 Gitee 写超时中断；`publish_gitee.py` 改为跳过 release 中已上传的同名资产、单资产最多重试 3 次（timeout 900s），重跑后仅补传 part02–04，全部匿名校验 HTTP 200；线上 `runtime-source.json` 确认为 `sourceCommit 27659f7`、`dirty=false`。
+
+### Step 26（更新下载 HTTP 429；补齐 CustomTask 编排控件）— 2026-12-18
+
+- **HTTP 429 原因**：Gitee 对匿名下载大附件有频率限制，同一 IP 短时间连续拉取大文件会返回 `429 Too Many Requests`。App 下载 APK 分片（4×78MB）逐片请求、未带 `User-Agent`，遇到 429/5xx 直接失败且无重试，于是提示 `下载 APK 分片失败（HTTP 429）`。
+- **修复**：
+  - `ApkUpdateManager`：所有请求加 `User-Agent: OASA/<version>`；分片/单文件下载遇 429/5xx/IO 异常自动重试最多 4 次（退避 1s/2s/4s，尊重 `Retry-After` 上限 30s），分片间隔 250ms；重试时回滚该分片已写字节与进度并从分片起点重下；429 提示改为「Gitee 下载限流，请稍后重试」。
+  - `RuntimeUpdater`：`fetchText`（Gitee latest tag API）、`checkUpdate`、`applyRuntimeUpdate` 下载脚本包同样加 429/5xx/IO 重试与 429 提示。
+- **CustomTask 编排控件**（1.0.17 遗漏）：
+  - 后端 `android_oas/oas_router.py`：新增 `POST /{script}/{task}/list`（`action`: `list`/`add`/`reorder`/`remove`/`preview`，对齐桌面 `script_router.change_task_list`，另支持只读 `list` 返回 `list_payload()`）、`POST /{script}/CustomTask/entry-args`（预览未保存条目参数）；`_script_set_arg` 支持 `types=task_list` 的 JSON 解析。
+  - Android `OasxArgsForm`：`task_list` 组改用专用 `OasxCustomTaskListCard`（任务清单多选 + ↑ 排序、追加同类任务下拉、编辑任务下拉、条目列表带删除按钮）；`OasApi.changeTaskList`/`customTaskEntryArgs`；`OasController` 加载/保存/删除后刷新 `customTaskEntries` 与参数分组；`OasArgsDraftModel.changes()` 把 `task_list` 组放到最后提交，避免 `task_types`/`append_entry` 重建条目后把同批 entry 参数写错条目。
+- **验证**：探测脚本验证 list/add/reorder/remove/entry-args 与错误分支（400/404）；`contract_test.py` 通过；`:app:testDebugUnitTest` + `:app:assembleRelease` 成功；MuMu 模拟器（720x1280，Android 12）实测配置页：自定义任务列表卡片正常显示，任务清单多选保存后生成条目、追加同类任务生成第 2 条、编辑任务下拉可切换、删除按钮立即删除条目并刷新、选中条目的独立参数分组随条目切换。
+- **构建发布**：`versionCode 30` / `1.0.18-jp`；`build.ps1 -Release` 成功；`dist/OASA-1.0.18-jp.apk`（315,064,759B，sha256 `a789c275…`）；删除旧 `v1.0.16-jp` Release（id 1469941）后发布 `v1.0.18-jp`（runtime 同 1.0.17，未变）。
