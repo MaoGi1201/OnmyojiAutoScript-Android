@@ -282,8 +282,8 @@ private fun ChipIcon(iconRes: Int, enabled: Boolean, label: String,
     // the shortcut has to read as a button, and the tint has to show which quick action
     // was just applied to this row.
     val tint = when {
-        !enabled -> oasxText3().copy(alpha = 0.30f)
         active -> activeTint
+        !enabled -> oasxText3().copy(alpha = 0.30f)
         else -> oasxText3()
     }
     Surface(

@@ -126,6 +126,7 @@ fun TaskStatusPanel(controller: OasController, onEdit: (String) -> Unit, onDevic
                         // OASX marks the head of the queue as the row that will run next.
                         selected = index == 0,
                         locked = task.running || task.id in controller.pending || controller.bulkMode != "none",
+                        appliedAction = controller.appliedActions[task.id],
                         onToggleEnabled = { controller.setEnabled(task, !task.enabled) },
                         onQuickRun = { controller.quickRun(task) },
                         onQuickWait = { controller.quickWait(task) },
@@ -166,7 +167,8 @@ internal fun TaskStatusRow(
     onQuickRun: () -> Unit,
     onQuickWait: () -> Unit,
     onEditTask: () -> Unit,
-    onClickTime: () -> Unit
+    onClickTime: () -> Unit,
+    appliedAction: String? = null
 ) {
     val bucket = bucketOf(task)
     val teal = oasxTeal()
@@ -250,8 +252,10 @@ internal fun TaskStatusRow(
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                 Icon(painterResource(typeIconRes), null, modifier = Modifier.size(13.dp), tint = typeColor)
             }
-            RowActionIcon(R.drawable.ic_oasx_flash_on, "立即运行", canSchedule, onQuickRun)
-            RowActionIcon(R.drawable.ic_oasx_schedule, "置为等待", canSchedule, onQuickWait)
+            RowActionIcon(R.drawable.ic_oasx_flash_on, "立即运行", canSchedule, onQuickRun,
+                active = appliedAction == "run", activeTint = oasxTeal())
+            RowActionIcon(R.drawable.ic_oasx_schedule, "置为等待", canSchedule, onQuickWait,
+                active = appliedAction == "wait", activeTint = oasxBlue())
             RowActionIcon(R.drawable.ic_oasx_tune, "打开任务参数", true, onEditTask)
         }
         if(selected) {
@@ -283,7 +287,8 @@ internal fun TaskActionButtons(
 
 /** 26dp 圆角方块快捷键，对齐 OASX _RowIconButton(filled: true)：surface2 底 + 13dp 图标。 */
 @Composable
-internal fun RowActionIcon(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun RowActionIcon(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit,
+                           active: Boolean = false, activeTint: Color = Color.Unspecified) {
     Surface(
         // Always clickable: a locked/running row must explain the refusal instead of
         // swallowing the tap silently (mutateSchedule notifies why).
@@ -297,7 +302,13 @@ internal fun RowActionIcon(iconRes: Int, label: String, enabled: Boolean, onClic
                 painterResource(iconRes),
                 label,
                 modifier = Modifier.size(13.dp),
-                tint = if(enabled) oasxText3() else oasxText3().copy(alpha = 0.30f)
+                // OASX _TaskRowTile: the shortcut just applied (run/wait) stays tinted
+                // teal/blue until another action or the run ends.
+                tint = when {
+                    active -> activeTint
+                    enabled -> oasxText3()
+                    else -> oasxText3().copy(alpha = 0.30f)
+                }
             )
         }
     }

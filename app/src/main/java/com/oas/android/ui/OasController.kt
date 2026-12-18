@@ -189,6 +189,8 @@ class OasController(internal val activity: Activity) {
         if (selected == activePreset) return
         activePreset = selected
         tasks = cachedTasks(selected)
+        // OASX clears the quick-action marks when the script/preset changes.
+        appliedActions = emptyMap()
         // Log/stats streams are bound to one script; switching presets drops the old binding.
         stopHistoryStream()
         stopStatisticsStream()
@@ -484,6 +486,7 @@ class OasController(internal val activity: Activity) {
             edit.apply()
             presets = presetList.map { it.copy(active = it.name == selectedPreset()) }
             if(selected) displayTasks(nextActive, values) else syncSelectedPreset()
+            if(nextActive != previous) appliedActions = emptyMap()
             presetBusy = false
             session.notifyStateChanged()
             after(selected)
@@ -587,7 +590,12 @@ class OasController(internal val activity: Activity) {
                     appliedActions = if(action != null) appliedActions + (id to action) else appliedActions - id
                     if(doneText != null) notify(if(session.taskActive.get()) "$doneText（当前任务结束后生效）" else doneText)
                 }
-            } catch(problem: Throwable) { ui { pending = pending - id; notify(problem.message ?: "调度更新失败") } }
+            } catch(problem: Throwable) { ui {
+                pending = pending - id
+                // OASX only keeps the tint when the write really succeeded.
+                if(action != null) appliedActions = appliedActions - id
+                notify(problem.message ?: "调度更新失败")
+            } }
         }
     }
 

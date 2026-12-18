@@ -804,3 +804,4 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `tools/contract_test.py`：新增全新配置目录场景——`schedule_view('android')` 自动落盘 `config/android.json`，任意缺失名字仍报 `预设不存在`。
 - **验证**：`contract_test` 全部通过（含 fresh default preset materialized）；`golden_diff` 通过；`:app:testDebugUnitTest` 33 例通过；`:app:assembleRelease` 成功。
 - **注意**：本地 OAS 源仓库 `D:/PythonProgram/OnmyojiAutoScript` 在 14:14–18:27 有新的未提交改动（`module/config/*`、`script_router.py`、`tasks/AutoStory`、`tasks/CustomTask`、DailyTrifles 等），`check-runtime` 因此报运行时快照过期；本轮 Android 修复不依赖这些 OAS 改动，未重新导出 runtime。
+- **补充（快捷操作点击后的颜色反馈）**：用户指出桌面端点击「立即运行 / 置为等待」后对应图标会变色，Android 任务页（`TaskStatusRow`）此前没有传 `appliedActions`，所以点了不变色。现按 OASX `_TaskRowTile` 补齐：`RowActionIcon` 增加 `active/activeTint`，点击成功写入 `appliedActions[task.id] = "run"|"wait"` 后闪电图标染 teal、时钟图标染 blue（失败时移除标记）；目录页 `ChipIcon` 让 `active` 优先于禁用置灰；切换预设或运行结束时清空标记（对齐 OASX `didUpdateWidget` / `ScriptState != running`）。
