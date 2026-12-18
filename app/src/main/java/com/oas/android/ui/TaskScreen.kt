@@ -287,8 +287,9 @@ private fun ChipIcon(iconRes: Int, enabled: Boolean, label: String,
         else -> oasxText3()
     }
     Surface(
+        // Keep the tap: a disabled-looking shortcut explains why it cannot run
+        // (task not enabled / running / pending) instead of doing nothing.
         onClick = onClick,
-        enabled = enabled,
         modifier = Modifier.size(26.dp),
         shape = RoundedCornerShape(OasDesignTokens.Radius.button),
         color = oasxSurface2()

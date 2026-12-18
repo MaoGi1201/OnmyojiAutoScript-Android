@@ -791,3 +791,16 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
 - **修复**：新增 `ui/ControllerModels.kt` 的 `internal fun parseDashboardTasks(raw, preset, runActive)`，读取行内 `running` 并用 `session.taskActive.get() && preset == session.runningPreset` 兜底过滤（防止被杀的调度进程留在缓存 dashboard JSON 里的 `running:true` 复活）；`OasController.parseTasks()` 改为调用该函数。
 - **测试**：新增 `ui/TaskDashboardTest.kt`（3 例：运行中槽位保留/排序桶、无运行会话丢弃陈旧 running、空闲帧无运行任务）；`:app:testDebugUnitTest` 33 例通过。
 - **真机验证**（PHB110，虚拟屏 Display #21，配置 CDB-HJ）：调度运行 RealmRaid 时，任务页第一行显示 `02:38 个人突破 [运行中]`（绿底选中条），后跟 `02:32 探索`、`07:27 结界蹭卡`；点运行中行勾选弹出 Toast「「个人突破」正在运行中，结束后才能调整」，任务不被取消；快捷按钮置灰。验证后已停止调度。
+
+### Step 24（另一设备 `ValueError: 预设不存在：android`，快捷调度按钮点击无反馈）— 2026-12-18
+
+- **现象**：另一台设备（全新安装/配置目录为空）打开主页「总览」显示 `ValueError: 预设不存在：android`、共 0 项、暂无任务；配置卡右上角的批量「立即运行 / 置为等待」按钮点击无任何效果。
+- **根因**：
+  - `bootstrap._list_presets()` 在 `config/*.json` 为空时会虚构一个占位预设 `android`，UI 也默认选中 `activePreset=android`；但 `bootstrap.config('android')` 要求 `config/android.json` 已存在，否则抛 `ValueError('预设不存在：android')`。全新安装从未写入该文件，于是 `schedule_view` / `task_catalog` 之后的调度面板全部失败（`_config_names()` 反而返回空，与占位预设不一致）。
+  - 任务数为 0 时配置卡 `hasBulkTasks=false`，两个批量快捷按钮被禁用且静默吞掉点击；同时 `RowActionIcon` / `ChipIcon` 对锁定（运行中/未启用/提交中）行也是 `enabled=false`，点击没有 Toast 解释。
+- **修复**：
+  - `bootstrap.py`：新增 `_has_saved_preset()`；`config(preset)` 在文件缺失时，若 `name=='android'` 或目录里没有任何已保存预设，就调用 `_load_config(name)` 用默认值生成并保存 `config/<name>.json`（走 `_normalize_android_device` 写手机端设备字段），其余不存在的名字仍抛 `ValueError('预设不存在：…')`。
+  - `OasController.mutateSchedule()`：补充 `!task.schedulable` 与快捷操作（`action != null`）要求 `task.enabled` 的拦截提示；`RowActionIcon` / `ChipIcon` 改为始终可点（保留置灰外观），点击后由 `mutateSchedule` 用 Toast 说明原因（运行中/未启用/提交中/批量调度中）。
+  - `tools/contract_test.py`：新增全新配置目录场景——`schedule_view('android')` 自动落盘 `config/android.json`，任意缺失名字仍报 `预设不存在`。
+- **验证**：`contract_test` 全部通过（含 fresh default preset materialized）；`golden_diff` 通过；`:app:testDebugUnitTest` 33 例通过；`:app:assembleRelease` 成功。
+- **注意**：本地 OAS 源仓库 `D:/PythonProgram/OnmyojiAutoScript` 在 14:14–18:27 有新的未提交改动（`module/config/*`、`script_router.py`、`tasks/AutoStory`、`tasks/CustomTask`、DailyTrifles 等），`check-runtime` 因此报运行时快照过期；本轮 Android 修复不依赖这些 OAS 改动，未重新导出 runtime。

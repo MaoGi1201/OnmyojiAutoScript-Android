@@ -472,6 +472,10 @@ def _load_config(name):
     _sanitize_device_json(path)
     return _normalize_android_device(Config(name),create=not exists)
 
+def _has_saved_preset():
+    config_dir=_root/'config'
+    return any(p.stem not in _RESERVED_PRESETS for p in config_dir.glob('*.json'))
+
 def config(preset=None):
     """Desktop MainManager.config_cache(name) == Config(name): always read from disk.
 
@@ -482,6 +486,13 @@ def config(preset=None):
     with _config_lock:
         name=_config_name if preset is None else _validate_preset_name(preset)
         if not (_root/'config'/f'{name}.json').is_file():
+            # _list_presets() advertises a virtual "android" preset when config/ is
+            # empty, and the UI selects "android" by default. On a fresh install that
+            # file was never written, so every route (schedule_view, args, sync_next_run)
+            # died with ValueError 预设不存在：android. Materialize the defaults on first
+            # use instead; a genuinely missing non-default name is still an error.
+            if name=='android' or not _has_saved_preset():
+                return _load_config(name)
             raise ValueError('预设不存在：'+name)
         return _load_config(name)
 

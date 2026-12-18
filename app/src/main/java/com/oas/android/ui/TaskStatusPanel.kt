@@ -285,8 +285,9 @@ internal fun TaskActionButtons(
 @Composable
 internal fun RowActionIcon(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
     Surface(
+        // Always clickable: a locked/running row must explain the refusal instead of
+        // swallowing the tap silently (mutateSchedule notifies why).
         onClick = onClick,
-        enabled = enabled,
         modifier = Modifier.padding(start = 3.dp).size(26.dp),
         shape = RoundedCornerShape(OasDesignTokens.Radius.button),
         color = oasxSurface2()

@@ -73,11 +73,21 @@ def main() -> int:
         os.chdir(root)
         import android_oas.bootstrap as engine
         engine.initialize(str(root), FakeHost())
-        # Fresh default configs (ConfigModel defaults), same as a clean install.
-        engine._load_config('android')
+        # Fresh install: config/ is empty, yet the UI's default preset is "android".
+        # schedule_view must materialize config/android.json instead of failing.
+        assert not (root / 'config/android.json').is_file()
+        fresh_view = json.loads(engine.schedule_view('android'))
+        assert set(fresh_view) == {'running', 'pending', 'waiting'}, fresh_view
+        assert (root / 'config/android.json').is_file()
+        # An arbitrary missing preset is still rejected.
+        try:
+            engine.config('does-not-exist')
+            raise AssertionError('missing preset should raise')
+        except ValueError as error:
+            assert '预设不存在' in str(error), error
         engine._load_config('template')
 
-        passed = []
+        passed = ['fresh default preset materialized']
 
         # ---- script_menu / config_list / config_new_name / config_all
         menu = ok(engine, 'GET', '/script_menu')

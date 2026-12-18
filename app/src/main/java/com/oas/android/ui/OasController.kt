@@ -564,9 +564,13 @@ class OasController(internal val activity: Activity) {
     private fun mutateSchedule(task: TaskItem, doneText: String? = null, action: String? = null, call: () -> Unit) {
         val id = task.id
         // Was a silent return: the button just looked dead. Say why instead.
+        if(!task.schedulable) { notify("「${task.title}」不支持调度"); return }
         if(task.running) { notify("「${task.title}」正在运行中，结束后才能调整"); return }
         if(id in pending) { notify("上一项调度还在提交，请稍候"); return }
         if(bulkMode != "none") { notify("批量调度进行中，请稍候"); return }
+        // Quick run/wait only make sense for a task already in the plan; without this
+        // guard an always-clickable icon would silently rewrite a disabled task.
+        if(action != null && !task.enabled) { notify("「${task.title}」未启用，请先勾选启用"); return }
         pending = pending + id
         executor.submit {
             try {
