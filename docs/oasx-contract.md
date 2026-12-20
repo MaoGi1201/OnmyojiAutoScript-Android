@@ -828,3 +828,19 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - Android `OasxArgsForm`：`task_list` 组改用专用 `OasxCustomTaskListCard`（任务清单多选 + ↑ 排序、追加同类任务下拉、编辑任务下拉、条目列表带删除按钮）；`OasApi.changeTaskList`/`customTaskEntryArgs`；`OasController` 加载/保存/删除后刷新 `customTaskEntries` 与参数分组；`OasArgsDraftModel.changes()` 把 `task_list` 组放到最后提交，避免 `task_types`/`append_entry` 重建条目后把同批 entry 参数写错条目。
 - **验证**：探测脚本验证 list/add/reorder/remove/entry-args 与错误分支（400/404）；`contract_test.py` 通过；`:app:testDebugUnitTest` + `:app:assembleRelease` 成功；MuMu 模拟器（720x1280，Android 12）实测配置页：自定义任务列表卡片正常显示，任务清单多选保存后生成条目、追加同类任务生成第 2 条、编辑任务下拉可切换、删除按钮立即删除条目并刷新、选中条目的独立参数分组随条目切换。
 - **构建发布**：`versionCode 30` / `1.0.18-jp`；`build.ps1 -Release` 成功；`dist/OASA-1.0.18-jp.apk`（315,064,759B，sha256 `a789c275…`）；删除旧 `v1.0.16-jp` Release（id 1469941）后发布 `v1.0.18-jp`（runtime 同 1.0.17，未变）。
+
+### Step 27（更新通道改为双通道：GitHub 主源 + Gitee 备源）— 2026-12-20
+
+- **背景**：Gitee 有单附件 100MB 上限（APK 必须切片）、匿名下载大附件 429 限流、Release 配额有限需删旧版，维护成本高。改为 GitHub 主源、Gitee 备源双通道。
+- **GitHub 仓库**：`MaoGi1201/OnmyojiAutoScript-Android`（public，默认分支 `main`，已推送 `9bd95b6`），本地新增远端 `github`；本机 GitHub 令牌存于 Windows 凭据管理器（`git:https://github.com`，账号 MaoGi1201，`repo`/`workflow` scope），无需写入令牌文件。
+- **App 端**：
+  - `app/build.gradle.kts`：默认 `releaseHost=github`、`releaseRepo=MaoGi1201/OnmyojiAutoScript-Android`；新增 `fallbackHost=gitee`、`fallbackRepo=onikiri/OnmyojiAutoScript-Android`（`BuildConfig.FALLBACK_*`，可用 `-PfallbackHost/-PfallbackRepo` 或 `OASA_FALLBACK_*` 覆盖）。
+  - `RuntimeUpdater`：`normalizeManifestUrl()` 把旧版内置 Gitee 默认源（`https://gitee.com/onikiri/.../releases/latest/download/update.json`）自动迁移到 GitHub 主源；`checkUpdate()` 主源失败自动改用备源（Gitee）清单；清单新增 `fallbackRuntimeArchiveUrl/fallbackRuntimeManifestUrl/fallbackApkUrl/fallbackApkParts`，脚本包/远端清单/APK（含分片）下载失败时自动切备源；429 提示改为通用的「下载被限流，请稍后重试」。
+  - `ApkUpdateManager`：`isAllowedReleaseUrl()` 同时放行主源/备源两套仓库的 Release 地址；`download()` 主源失败后按清单 fallback 字段重试。
+  - `OasController` 初始化 `updateManifestUrl` 走 `normalizeManifestUrl`；新增单测 `UpdateChannelTest.kt`（4 例：默认源为 GitHub、旧 Gitee 默认源迁移、自定义源保留、白名单只放行主/备源）。
+- **发布脚本**：
+  - 新增 `tools/publish_github.py`：GitHub Releases API 建/复用 release，清单改写为 GitHub 直链并写入 Gitee 备源字段（APK 超 100MB 时备源写 `fallbackApkParts`）；APK 整包上传（不分片）、已上传资产跳过、单资产重试 3 次、上传后匿名校验并检查 `releases/latest`；令牌依次取 `--token` / `GITHUB_TOKEN` / `--token-file` / `git credential fill`。
+  - 新增 `tools/publish_both.py`：先发 Gitee（备源，分片）再发 GitHub（主源，整包），保证 GitHub 清单里的 Gitee 备源地址已存在，且本地 `dist/update/update.json` 最终为 GitHub 主源版本。
+  - `tools/publish_gitee.py`：改写 Gitee 清单时清掉 `fallback*` 字段，避免残留旧 tag 地址。
+- **构建发布**：`versionCode 31` / `1.0.19-jp`；`build.ps1 -Release` 成功（单测 37 例 + lintDebug；同时修复 `build.ps1` 在 `gradlew.bat` 输出 javac 弃用警告（stderr）时被 `$ErrorActionPreference='Stop'` 中断、未复制 dist 的问题）；`dist/OASA-1.0.19-jp.apk`（315,070,271B，sha256 `6cc0b0fb…`）；runtime 同 1.0.17（`2026.12.20.1445`，sha256 `a5aaadec…`，OAS `27659f7` dirty=false）。删除旧 Gitee `v1.0.17-jp`（id 1475428）后双通道发布 `v1.0.19-jp`：Gitee 4 分片 + GitHub 整包，线上 `update.json` 与资产均校验 HTTP 200；GitHub `releases/latest` 与 Gitee latest 均为 `v1.0.19-jp`。`tools/hot-update.ps1` 改为调用 `publish_both.py`，默认发双通道。
+- **迁移说明**：1.0.18 及以前版本内置的是 Gitee 源，不会自动跨到 GitHub；安装 1.0.19-jp 后旧 prefs 里的 Gitee 默认地址会自动迁移为 GitHub 主源。GitHub 资产下载会 302 到 `objects.githubusercontent.com`，国内网络不稳时可依赖清单里的 Gitee 备源字段或设置 ghproxy 镜像前缀。

@@ -55,7 +55,11 @@ $taskVariant = if ($Release) { 'release' } else { 'debug' }
 $taskAssemble = if ($Release) { ':app:assembleRelease' } else { ':app:assembleDebug' }
 $taskGradleArgs=@('-p',$taskRoot,$taskAssemble,':app:testDebugUnitTest',':app:lintDebug','--console=plain','--no-daemon')
 if($PythonExecutable){$taskGradleArgs+="-PpythonExecutable=$PythonExecutable"}
-& (Join-Path $taskRoot 'gradlew.bat') @taskGradleArgs
+# gradlew 的 javac 警告走 stderr，在 Stop 下会变成 NativeCommandError 中断后续
+# 复制 dist 的步骤；这里临时降为 Continue，只按退出码判成败。
+$taskSavedEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { & (Join-Path $taskRoot 'gradlew.bat') @taskGradleArgs } finally { $ErrorActionPreference = $taskSavedEap }
 if ($LASTEXITCODE -ne 0) { throw 'Android 构建或检查失败' }
 $taskApk = Join-Path $taskRoot "app\build\outputs\apk\$taskVariant\app-$taskVariant.apk"
 Write-Host "APK: $taskApk"

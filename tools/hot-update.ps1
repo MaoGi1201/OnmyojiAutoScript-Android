@@ -25,6 +25,7 @@ param(
     [string]$Notes = "",
     [string]$Tag = "",
     [string]$Repo = "onikiri/OnmyojiAutoScript-Android",
+    [string]$GithubRepo = "MaoGi1201/OnmyojiAutoScript-Android",
     [string]$TokenFile = "$env:USERPROFILE\Desktop\令牌.txt",
     [string]$TokenName = "oasahot-update",
     [string]$Python = "",
@@ -96,7 +97,7 @@ Step '检查环境'
 if (-not (Test-Path -LiteralPath $OasSource)) { Fail "找不到 OAS 源码目录：$OasSource" }
 $exportScript = Join-Path $PSScriptRoot 'export-runtime.py'
 $packScript = Join-Path $PSScriptRoot 'pack-update.ps1'
-$publishScript = Join-Path $PSScriptRoot 'publish_gitee.py'
+$publishScript = Join-Path $PSScriptRoot 'publish_both.py'
 foreach ($script in @($exportScript, $packScript, $publishScript)) {
     if (-not (Test-Path -LiteralPath $script)) { Fail "缺少脚本：$script" }
 }
@@ -158,8 +159,8 @@ if (Test-Path -LiteralPath $updateJson) {
 
 if ($DryRun) {
     Step 'DryRun：以下命令会被执行，本次不做任何改动'
-    Note "powershell -File $packScript -OasSource $OasSource -RuntimeVersion $runtimeVersion -RuntimeNotes '$Notes' -Repo $Repo -AppVersion $appVersionName -AppVersionCode $appVersionCode"
-    Note "$pythonExe $publishScript --tag $Tag --repo $Repo --notes '$Notes' --token-file '$TokenFile' --token-name $TokenName"
+    Note "powershell -File $packScript -OasSource $OasSource -RuntimeVersion $runtimeVersion -RuntimeNotes '$Notes' -Repo $GithubRepo -AppVersion $appVersionName -AppVersionCode $appVersionCode"
+    Note "$pythonExe $publishScript --tag $Tag --gitee-repo $Repo --github-repo $GithubRepo --notes '$Notes' --token-file '$TokenFile' --token-name $TokenName"
     if (-not $NoSnapshot) { Note "git commit app/src/main/assets/runtime  →  chore(runtime): 同步 fix-jp@$oasHead 快照（$Tag）" }
     exit 0
 }
@@ -171,7 +172,7 @@ if (-not (Test-Path -LiteralPath $TokenFile)) {
 Step '导出并打包（export-runtime + pack-update）'
 Invoke-Native 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $packScript,
     '-OasSource', $OasSource, '-RuntimeVersion', $runtimeVersion, '-RuntimeNotes', $Notes,
-    '-Repo', $Repo, '-AppVersion', $appVersionName, '-AppVersionCode', "$appVersionCode")
+    '-Repo', $GithubRepo, '-AppVersion', $appVersionName, '-AppVersionCode', "$appVersionCode")
 if ($script:lastExit -ne 0) { Fail '打包失败，dist/update 可能不完整' }
 
 if (-not (Test-Path -LiteralPath $zipPath)) { Fail "打包后没有 $zipPath" }
@@ -186,10 +187,12 @@ if ($previousSha -and $previousSha -eq $newSha -and -not $Force) {
     Fail "脚本内容和上一版一致（sha256 相同），没有可发的内容。确实要重发加 -Force。"
 }
 
-Step "发布到 Gitee Release：$Tag"
-Invoke-Native $pythonExe @($publishScript, '--tag', $Tag, '--repo', $Repo, '--notes', $Notes,
-    '--token-file', $TokenFile, '--token-name', $TokenName)
-if ($script:lastExit -ne 0) { Fail 'publish_gitee.py 失败，看上面的输出（常见是 token 过期或无 projects 权限）' }
+Step "发布到双通道 Release（Gitee 备源 + GitHub 主源）：$Tag"
+$publishArgs = @($publishScript, '--tag', $Tag, '--gitee-repo', $Repo, '--github-repo', $GithubRepo,
+    '--notes', $Notes, '--token-file', $TokenFile, '--token-name', $TokenName)
+if ($AllowDirty) { $publishArgs += '--allow-dirty' }
+Invoke-Native $pythonExe $publishArgs
+if ($script:lastExit -ne 0) { Fail 'publish_both.py 失败，看上面的输出（常见是 Gitee token 过期或 GitHub 凭据失效）' }
 
 Step '校验线上解析结果'
 # PS 5.1 往原生程序传参会吃掉内嵌引号，python -c 的代码里不能带双引号，
@@ -240,7 +243,8 @@ if (-not $NoSnapshot) {
 }
 
 Step '完成'
-Write-Host "    release     https://gitee.com/$Repo/releases/tag/$Tag" -ForegroundColor Green
-Write-Host "    更新源      https://gitee.com/$Repo/releases/download/$Tag/update.json" -ForegroundColor Green
+Write-Host "    release     https://github.com/$GithubRepo/releases/tag/$Tag （主源）" -ForegroundColor Green
+Write-Host "    更新源      https://github.com/$GithubRepo/releases/latest/download/update.json" -ForegroundColor Green
+Write-Host "    备源        https://gitee.com/$Repo/releases/tag/$Tag" -ForegroundColor Green
 Write-Host "    手机        设置 -> 检查更新 -> 下载 -> 重启应用后生效" -ForegroundColor Green
 Write-Host "    回滚        旧版本脚本在 App 里会保留上一份 runtime，出问题在设置里回退或装回上一版 APK" -ForegroundColor DarkGray
