@@ -18,8 +18,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // 上游 1.0.3 + 本仓日服改造（OASX 0.3.25 界面 / RapidOCR / 百鬼夜行 / 应用内更新）合成 1.0.5-jp。
-        versionCode = 30
-        versionName = "1.0.18-jp"
+        versionCode = 31
+        versionName = "1.0.19-jp"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // OpenCV's prefab ships a shared-STL build, so the pairing library must match it.
         externalNativeBuild {
@@ -29,17 +29,27 @@ android {
         }
         // Release repo baked into the built-in updater. CI passes -PreleaseRepo=<owner>/<repo>
         // so a fork publishes and checks its own Releases without touching code.
+        // 双通道：GitHub 为主，Gitee 为备（主源连不上/没有 Release 时自动回退）。
         // releaseHost=gitee 时用 Gitee 的 latest-release API 解析 tag（Gitee 没有 GitHub 的
         // releases/latest/download 别名）。
         val releaseRepo = providers.gradleProperty("releaseRepo").getOrElse(
             providers.environmentVariable("OASA_RELEASE_REPO")
-                .getOrElse("onikiri/OnmyojiAutoScript-Android")
+                .getOrElse("MaoGi1201/OnmyojiAutoScript-Android")
         )
         val releaseHost = providers.gradleProperty("releaseHost").getOrElse(
-            providers.environmentVariable("OASA_RELEASE_HOST").getOrElse("gitee")
+            providers.environmentVariable("OASA_RELEASE_HOST").getOrElse("github")
+        )
+        val fallbackRepo = providers.gradleProperty("fallbackRepo").getOrElse(
+            providers.environmentVariable("OASA_FALLBACK_REPO")
+                .getOrElse("onikiri/OnmyojiAutoScript-Android")
+        )
+        val fallbackHost = providers.gradleProperty("fallbackHost").getOrElse(
+            providers.environmentVariable("OASA_FALLBACK_HOST").getOrElse("gitee")
         )
         buildConfigField("String", "RELEASE_REPO", "\"$releaseRepo\"")
         buildConfigField("String", "RELEASE_HOST", "\"$releaseHost\"")
+        buildConfigField("String", "FALLBACK_REPO", "\"$fallbackRepo\"")
+        buildConfigField("String", "FALLBACK_HOST", "\"$fallbackHost\"")
     }
     signingConfigs {
         val propsFile = rootProject.file("keystore/keystore.properties")

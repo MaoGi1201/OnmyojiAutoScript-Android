@@ -36,7 +36,7 @@ object ApkUpdateManager {
 
     private val userAgent = "OASA/${BuildConfig.VERSION_NAME}"
 
-    /** Gitee 对匿名下载大附件有频率限制，429/5xx 属于可重试的临时失败。 */
+    /** Gitee 对匿名下载大附件有频率限制，429/5xx 属于可重试的临时失败（GitHub 同样适用）。 */
     private fun isRetryable(code: Int): Boolean = code == 429 || code in 500..599
 
     private fun retryDelayMs(attempt: Int, retryAfter: String?): Long {
@@ -46,7 +46,7 @@ object ApkUpdateManager {
     }
 
     private fun failureMessage(code: Int, label: String): String = when(code) {
-        429 -> "$label（HTTP 429）：Gitee 下载限流，请稍后重试"
+        429 -> "$label（HTTP 429）：下载被限流，请稍后重试"
         else -> "$label（HTTP $code）"
     }
 
@@ -59,11 +59,17 @@ object ApkUpdateManager {
         .followRedirects(true)
         .build()
 
-    /** 清单里的 APK 地址必须是本项目固定的 Gitee/GitHub Release 地址。 */
+    /** 清单里的 APK 地址必须是本项目固定的主源/备源 Release 地址（GitHub 或 Gitee）。 */
     fun isAllowedReleaseUrl(url: String): Boolean {
-        val repo = BuildConfig.RELEASE_REPO
-        return url.startsWith("https://gitee.com/$repo/releases/") ||
-            url.startsWith("https://github.com/$repo/releases/")
+        val targets = listOf(
+            BuildConfig.RELEASE_HOST to BuildConfig.RELEASE_REPO,
+            BuildConfig.FALLBACK_HOST to BuildConfig.FALLBACK_REPO,
+        )
+        return targets.any { (host, repo) ->
+            if(repo.isBlank()) return@any false
+            val hostName = if(host.equals("gitee", true)) "gitee.com" else "github.com"
+            url.startsWith("https://$hostName/$repo/releases/")
+        }
     }
 
     /** 与 RuntimeUpdater 相同的 ghproxy 形态镜像；Gitee 地址不套镜像。 */
@@ -123,24 +129,42 @@ object ApkUpdateManager {
         }
     }
 
-    /** 清单只有单个 APK 时走单文件，有 apkParts 时按顺序下载并合并。 */
+    /** 清单只有单个 APK 时走单文件，有 apkParts 时按顺序下载并合并；主源失败自动走备源。 */
     fun download(
         context: Context,
         info: RemoteUpdateInfo,
         mirrorPrefix: String,
         onProgress: (doneBytes: Long, totalBytes: Long) -> Unit
     ): File {
-        if (info.apkParts.isEmpty()) {
-            return download(
-                context,
-                applyMirror(info.apkUrl, mirrorPrefix),
-                info.apkSize,
-                info.apkSha256,
-                onProgress
-            )
+        val primaryParts = info.apkParts.map { it.copy(url = applyMirror(it.url, mirrorPrefix)) }
+        val fallbackParts = info.fallbackApkParts.map { it.copy(url = applyMirror(it.url, mirrorPrefix)) }
+        val hasFallback = fallbackParts.isNotEmpty() || info.fallbackApkUrl.isNotBlank()
+        try {
+            return if (primaryParts.isEmpty()) {
+                download(
+                    context,
+                    applyMirror(info.apkUrl, mirrorPrefix),
+                    info.apkSize,
+                    info.apkSha256,
+                    onProgress
+                )
+            } else {
+                downloadParts(context, primaryParts, info.apkSize, info.apkSha256, onProgress)
+            }
+        } catch (problem: Throwable) {
+            if (!hasFallback) throw problem
+            return if (fallbackParts.isNotEmpty()) {
+                downloadParts(context, fallbackParts, info.apkSize, info.apkSha256, onProgress)
+            } else {
+                download(
+                    context,
+                    applyMirror(info.fallbackApkUrl, mirrorPrefix),
+                    info.apkSize,
+                    info.apkSha256,
+                    onProgress
+                )
+            }
         }
-        val parts = info.apkParts.map { it.copy(url = applyMirror(it.url, mirrorPrefix)) }
-        return downloadParts(context, parts, info.apkSize, info.apkSha256, onProgress)
     }
 
     /**

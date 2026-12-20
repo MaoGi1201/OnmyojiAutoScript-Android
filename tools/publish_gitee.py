@@ -84,6 +84,10 @@ def rewrite_manifest(path, repo, tag, apk_name='', apk_path=None, parts=None):
     base = f'https://gitee.com/{repo}/releases/download/{tag}'
     payload['runtimeArchiveUrl'] = f'{base}/oas-runtime.zip'
     payload['runtimeManifestUrl'] = f'{base}/manifest.json'
+    # Gitee 清单是备源，清掉上一次 GitHub 主源清单写入的 fallback* 字段，避免指向旧 tag。
+    for key in ('fallbackRuntimeArchiveUrl', 'fallbackRuntimeManifestUrl',
+                'fallbackApkUrl', 'fallbackApkParts'):
+        payload.pop(key, None)
     # Gitee 的 /releases/latest 不是 release 页面，而是「最新 tag 的源码归档」下载，
     # 实测会 302 到 repository/blazearchive/<tag>.zip，用户拿到的是源码包而非 APK。
     # 因此：本次带了 APK 就直链到该资产；纯热更没有 APK 就给 release 列表页。

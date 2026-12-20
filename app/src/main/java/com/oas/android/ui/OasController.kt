@@ -139,7 +139,7 @@ class OasController(internal val activity: Activity) {
     internal var incomeTrendRequestId = 0
     internal var incomeBoundScript = ""
     var localRuntimeVersion by mutableStateOf(RuntimeUpdater.localRuntimeInfo(activity).version); internal set
-    var updateManifestUrl by mutableStateOf(preferences.getString("updateManifestUrl", RuntimeUpdater.DEFAULT_MANIFEST_URL) ?: RuntimeUpdater.DEFAULT_MANIFEST_URL); internal set
+    var updateManifestUrl by mutableStateOf(RuntimeUpdater.normalizeManifestUrl(preferences.getString("updateManifestUrl", RuntimeUpdater.DEFAULT_MANIFEST_URL) ?: "")); internal set
     var updateMirrorPrefix by mutableStateOf(preferences.getString("updateMirrorPrefix", "") ?: ""); internal set
     var remoteUpdate by mutableStateOf<RemoteUpdateInfo?>(null); internal set
     var updateBusy by mutableStateOf(false); internal set
