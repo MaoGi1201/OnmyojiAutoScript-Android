@@ -1,12 +1,12 @@
 {
   "source": {
-    "sourceCommit": "27659f7",
+    "sourceCommit": "9c83952",
     "branch": "fix-jp",
-    "committedAt": "2026-12-18",
-    "description": "feat(游戏辅助): 新增探索推进任务",
+    "committedAt": "2026-12-22",
+    "description": "feat(AutoStory): 跳过按钮统一改为OCR识别日文スキップ",
     "dirty": false,
-    "inputDigest": "4898cbb9704fe501dbdf69294ad597a7de0dac286744ddf450eff97fa5994bfe"
+    "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
   },
-  "archiveSha256": "a5aaadecb84bb31828a2275a772e6f7a69427186c1f240e89f96cdc789b1b7ab",
-  "inputDigest": "4898cbb9704fe501dbdf69294ad597a7de0dac286744ddf450eff97fa5994bfe"
+  "archiveSha256": "12467a435ac72eac286163abcd79e43c383262f883f24664fa14391418f7d7f9",
+  "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
 }

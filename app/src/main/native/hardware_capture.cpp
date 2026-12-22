@@ -230,7 +230,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_oas_android_bridge_NativeFrames_hard
 extern "C" JNIEXPORT jboolean JNICALL Java_com_oas_android_bridge_NativeFrames_readHardwareFrame(
     JNIEnv* env,jclass type,jlong handle,jobject store,jlong time) {
     auto frame = from(handle)->frame();
-    if (!frame.image || elapsedMillis()-frame.time > 5000) return false;
+    // SurfaceFlinger stops queueing buffers when the virtual display is static
+    // (loading overlays / paused transitions). The last composited frame is still
+    // the current screen content, so keep serving it; explicit invalidation after
+    // a task move already clears latest.image.
+    if (!frame.image) return false;
     AHardwareBuffer* buffer = nullptr;
     if (AImage_getHardwareBuffer(frame.image.get(),&buffer) != AMEDIA_OK || !buffer) return false;
     AHardwareBuffer_Desc info{};

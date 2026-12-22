@@ -108,7 +108,9 @@ final class DisplayRenderer extends FramePipeline {
         handler.removeCallbacks(capturePending);
         if (closed || !captureRequested || lastComposition == 0) return;
         long now = SystemClock.elapsedRealtime();
-        if (now - lastComposition > 5000) return;
+        // A static screen (loading overlay / paused transition) stops producing new
+        // texture frames, but the last composed texture is still the current screen.
+        // Keep allowing on-demand readback instead of failing after 5 seconds.
         long wait = lastCapture + captureIntervalMs - now;
         if (wait > 0) {
             handler.postDelayed(capturePending, wait);

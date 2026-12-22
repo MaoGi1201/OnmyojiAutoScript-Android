@@ -64,21 +64,21 @@
     "WeeklyTrifles"
   ],
   "taskCount": 62,
-  "fileCount": 3758,
-  "unpackedBytes": 69011222,
+  "fileCount": 3765,
+  "unpackedBytes": 69139344,
   "source": {
-    "sourceCommit": "27659f7",
+    "sourceCommit": "9c83952",
     "branch": "fix-jp",
-    "committedAt": "2026-12-18",
-    "description": "feat(游戏辅助): 新增探索推进任务",
+    "committedAt": "2026-12-22",
+    "description": "feat(AutoStory): 跳过按钮统一改为OCR识别日文スキップ",
     "dirty": false,
-    "inputDigest": "4898cbb9704fe501dbdf69294ad597a7de0dac286744ddf450eff97fa5994bfe"
+    "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "a5aaadecb84bb31828a2275a772e6f7a69427186c1f240e89f96cdc789b1b7ab",
+  "archiveSha256": "12467a435ac72eac286163abcd79e43c383262f883f24664fa14391418f7d7f9",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -95,6 +95,7 @@
     "cn2an",
     "colorama",
     "colorlog",
+    "cryptography",
     "cuda",
     "cv2",
     "decorator",
@@ -139,7 +140,9 @@
     "win32api",
     "win32com",
     "win32con",
+    "win32crypt",
     "win32gui",
+    "win32pdh",
     "win32print",
     "win32process",
     "win32ui",
@@ -175,8 +178,8 @@
     },
     {
       "path": "module/atom/image.py",
-      "size": 18307,
-      "sha256": "d12b1da7f7e5bc6352978df6098fa6b38c84611a2104fe60dc27d2945e02864c"
+      "size": 18378,
+      "sha256": "0fbf853ab11782649213b7d721599d3dc3b996c8d14be443d5cdc0d671ea1a84"
     },
     {
       "path": "module/atom/image_grid.py",
@@ -340,8 +343,8 @@
     },
     {
       "path": "module/config/config_model.py",
-      "size": 43336,
-      "sha256": "902388267cf501ddf381385bf23e6b11df578c47d1890eba80ae18f0755ffac3"
+      "size": 45893,
+      "sha256": "1e4af7380cf0312382e13aa972ab6932c2043d643f29847e1a14a8099c794bc7"
     },
     {
       "path": "module/config/config_modify.py",
@@ -425,18 +428,43 @@
     },
     {
       "path": "module/device/control.py",
-      "size": 10690,
-      "sha256": "c3d1b7d58a6cb88206033e3622a73eacc923f80b45a5aa743f6140d7d4ef4e2c"
+      "size": 11155,
+      "sha256": "a9409d9284637f55c558b86f0800c8230e21d3cdf73b5bf1eda3b83833b3eb76"
     },
     {
       "path": "module/device/desktop_window.py",
-      "size": 29143,
-      "sha256": "a9ef8212d96d1ea721e2e0889fb9be5aa84ccdf3feec024bf2b90ac9e35345ac"
+      "size": 55577,
+      "sha256": "22c8f293caf60719faf3c7dc5574f51426da7081ab7a484d7b42e068c4500c0b"
     },
     {
       "path": "module/device/device.py",
       "size": 14011,
       "sha256": "2a8eb515b5868cf8ec857e825ea7d8cdfdbf2de4d82ecbdd0df8a1e0663dc9e2"
+    },
+    {
+      "path": "module/device/dmm/__init__.py",
+      "size": 462,
+      "sha256": "304849e8cdde32f7fd5534a6490dee5e19e974e05456cb61b8d476b5f4150299"
+    },
+    {
+      "path": "module/device/dmm/api.py",
+      "size": 8545,
+      "sha256": "9fa731a6050c572202aedff37c1a36569c2c4bbc80cb7196bbe20218b66b5921"
+    },
+    {
+      "path": "module/device/dmm/browser.py",
+      "size": 22554,
+      "sha256": "6811848a16bf9698d46c20b539bfafc93dba089fd201af2d579b0986932e5b90"
+    },
+    {
+      "path": "module/device/dmm/client.py",
+      "size": 7480,
+      "sha256": "1cc1580a51fb888c5dc9e0e4b2ea8a3bbd86f98a59f6bc1ed454941c09357168"
+    },
+    {
+      "path": "module/device/dmm/launcher.py",
+      "size": 13431,
+      "sha256": "c04a387ad56076ded5d077be3829954cbbc62d1cdc892452adbc4afbcd5fa46d"
     },
     {
       "path": "module/device/emulator.py",
@@ -520,8 +548,8 @@
     },
     {
       "path": "module/device/method/window_win32_impl.py",
-      "size": 7282,
-      "sha256": "61c08d939b26364aa15d94ac483293f398fa191bfb41183723655d860a46a94a"
+      "size": 20983,
+      "sha256": "4dfd79970e25fb049fae4e9916edda899dfea6f24268756c3d25efd94dfd54d2"
     },
     {
       "path": "module/device/method/windows.py",
@@ -620,8 +648,8 @@
     },
     {
       "path": "module/device/window_account.py",
-      "size": 3993,
-      "sha256": "0f7fa6a39063c1232390ca6165c0ca289db0bb63f6f8ac3a5a10aafe72defbe6"
+      "size": 7064,
+      "sha256": "837f5b104d04d63839fde29bc63811258414aeeab97af50cce0cc7378f4f4ff9"
     },
     {
       "path": "module/exception.py",
@@ -755,13 +783,13 @@
     },
     {
       "path": "module/image/rpc.py",
-      "size": 16387,
-      "sha256": "aad3a7950fd6f200d560ffb64f40289bc1fc2a0d15db9db9797d1d72221c8b23"
+      "size": 17412,
+      "sha256": "6955201664e55db669415023ca98a1bba9913448255f1b23946e479d54c7d544"
     },
     {
       "path": "module/image/runtime.py",
-      "size": 40239,
-      "sha256": "54a28a2004487dca2728d9c1909eb48bb5501c0474e6604a6e3b6586e73a9b79"
+      "size": 41543,
+      "sha256": "c01146deb929bad0d63a782c97ad16f2eff2c22fa59c40793fdea06558b8fd6a"
     },
     {
       "path": "module/log_income.py",
@@ -825,8 +853,8 @@
     },
     {
       "path": "module/script/runtime_controller.py",
-      "size": 23029,
-      "sha256": "b33339b61aee485244fd5c18a8617ba083f33ff29451b7d987a8c1206f740b4d"
+      "size": 24986,
+      "sha256": "75ce5d464f15ab383506330cde7f7e75e6e5a3852dd3f1087b34bd4cea293339"
     },
     {
       "path": "module/server/__init__.py",
@@ -2000,8 +2028,8 @@
     },
     {
       "path": "tasks/AutoStory/assets.py",
-      "size": 3457,
-      "sha256": "55b97dd2e834b8f557bff3d083159723724d30b4b2e2ac55a11355906e9e80bd"
+      "size": 3297,
+      "sha256": "cf43b39ba8a2820a16cf2150bf4062987ee87f52e973708e85d98345a5469cef"
     },
     {
       "path": "tasks/AutoStory/config.py",
@@ -2015,8 +2043,8 @@
     },
     {
       "path": "tasks/AutoStory/res/image.json",
-      "size": 3398,
-      "sha256": "c60ae11ba94c8df8100497767b8a1c98bf707f77b3b056130755fb5be19efde8"
+      "size": 2914,
+      "sha256": "2486f54b63383e21ea3bc66f3761039bbc19797b52f26190d5155b4b894d3b4c"
     },
     {
       "path": "tasks/AutoStory/res/image_courtyard.json",
@@ -2025,8 +2053,8 @@
     },
     {
       "path": "tasks/AutoStory/res/ocr.json",
-      "size": 3,
-      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      "size": 249,
+      "sha256": "808d8084b00c6d9e7b6678924381b62d20b99fa4e8a488d8ef6033a1ad52cdf6"
     },
     {
       "path": "tasks/AutoStory/res/page_check_main_set.png",
@@ -2042,11 +2070,6 @@
       "path": "tasks/AutoStory/res/res_loading_2.png",
       "size": 11406,
       "sha256": "0f36b438117b45f7d65872f6d6adcd20480fe9cb27dce57045adb7e4cd8a3186"
-    },
-    {
-      "path": "tasks/AutoStory/res/res_main_chat_skip.png",
-      "size": 6663,
-      "sha256": "67d48b8364b43a80807ee95b7be27737deb9a98763964c7b8b77de9ec3442e61"
     },
     {
       "path": "tasks/AutoStory/res/res_new_onmyoji_red_close.png",
@@ -2067,11 +2090,6 @@
       "path": "tasks/AutoStory/res/res_story_chat_2.png",
       "size": 1920,
       "sha256": "b0fd0193080dc30f5f0d1f50ff4e19cc16a544a262f75e326e3e7f009ae75874"
-    },
-    {
-      "path": "tasks/AutoStory/res/res_story_chat_skip.png",
-      "size": 4331,
-      "sha256": "2131ff7705dc5ac964bf9c4568ffd0fe769d556b88ed55c96ef44da09f725220"
     },
     {
       "path": "tasks/AutoStory/res/res_story_check_video_speed.png",
@@ -2105,8 +2123,8 @@
     },
     {
       "path": "tasks/AutoStory/script_task.py",
-      "size": 10164,
-      "sha256": "c807ca039ae8e1a5b0cb219a1eb18b06afd1d000a1b50e24c4927773021258d8"
+      "size": 9955,
+      "sha256": "b579cf313476c6c6e5870fd539fa156784ce72b5365266bff8fc84b3a009a65b"
     },
     {
       "path": "tasks/base_task.py",
@@ -7675,8 +7693,8 @@
     },
     {
       "path": "tasks/Component/Login/service.py",
-      "size": 10676,
-      "sha256": "0995f677d25740ebbddc89a9bc5c5de20b5b7510c89d1fd33a53029a0661023e"
+      "size": 11601,
+      "sha256": "b10da45f71087bd34c6143e042afe8f38a471ebe8b6ae2cfbfd17ea85f5aa2a4"
     },
     {
       "path": "tasks/Component/LootStatistics/assets.py",
@@ -8300,8 +8318,8 @@
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
-      "size": 20231,
-      "sha256": "187a70ec57ffeaec46a3d2cc2cb1ec6bac05b721055e7ad842ed7ca4f38b8ff0"
+      "size": 20454,
+      "sha256": "d103e3b3899a4d57baabce9258ae037d5f0d36fa5a97f1deba2063424bdb672c"
     },
     {
       "path": "tasks/DailyTrifles/config.py",
@@ -8392,6 +8410,11 @@
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_one_collect.png",
       "size": 6332,
       "sha256": "d8c482a3909afacaf8d36b4dda5e87b225a6d67e200d558264da448df065f94b"
+    },
+    {
+      "path": "tasks/DailyTrifles/dt/dt_dt_gw_search.png",
+      "size": 5823,
+      "sha256": "1f4a33cdb61755fa880634e40e16f82fa39dad89eb76501504cd7c722f63b724"
     },
     {
       "path": "tasks/DailyTrifles/dt/dt_dt_gw_search_by_name.png",
@@ -8500,8 +8523,8 @@
     },
     {
       "path": "tasks/DailyTrifles/dt/image_guild_wish.json",
-      "size": 6573,
-      "sha256": "4e3f2e16c8de30104268087f5070384c8fb2eeb8a1b406d25036677e2310eca9"
+      "size": 6850,
+      "sha256": "211fb44d46739115e0f29b949d92bc7401d794f40eaf545d31c3cb21b17235ed"
     },
     {
       "path": "tasks/DailyTrifles/dt/image_pickup_email.json",
@@ -8665,8 +8688,8 @@
     },
     {
       "path": "tasks/DailyTrifles/script_task.py",
-      "size": 35022,
-      "sha256": "1188bc2995525ce9efcb77eb976e0e6a544a09c294577a25c90352f88f95798a"
+      "size": 36846,
+      "sha256": "e5afaf2e668ce6e98bf8096e25107457d23500c1116ea0989fc65e274af35fa3"
     },
     {
       "path": "tasks/DailyTrifles/store/image.json",
@@ -14695,8 +14718,8 @@
     },
     {
       "path": "tasks/Restart/assets.py",
-      "size": 10846,
-      "sha256": "e7a965316535f45df7693114b823ba5e7693b978f6438e5ce182b5ce14db9974"
+      "size": 11536,
+      "sha256": "cea79158f2620f7ad73039e6a0cba70f680d3d62b84bff49206c37806afdb54b"
     },
     {
       "path": "tasks/Restart/config.py",
@@ -14835,8 +14858,8 @@
     },
     {
       "path": "tasks/Restart/login/image.json",
-      "size": 5064,
-      "sha256": "b24f09cc40e3dc7afbaed26079ffec578a4036dee27730148e748a0e568b85d4"
+      "size": 5895,
+      "sha256": "488daa1569d9d9db25041b7a6ac07aa20e5bbffe1a11ec51291960ef8906abeb"
     },
     {
       "path": "tasks/Restart/login/login_cancel_battle.png",
@@ -14924,9 +14947,24 @@
       "sha256": "17323e62cfc9d5ec7d3f46bcc94855f3197fd73d09144c5a0237903dd461a9c2"
     },
     {
+      "path": "tasks/Restart/login/login_platform_android.png",
+      "size": 8948,
+      "sha256": "1d249e387e95b9b8d684978cda29c3747942765e6588a415d51604f5843bcd5e"
+    },
+    {
+      "path": "tasks/Restart/login/login_platform_ios.png",
+      "size": 8445,
+      "sha256": "2da05540447656253a9ff3c38dd3022a6ad254ad5610dcc5c8b056fec7ba4c15"
+    },
+    {
       "path": "tasks/Restart/login/login_return_chess_cancel.png",
       "size": 7288,
       "sha256": "c4f502e79ea6c60eaec49cfe05e44c120d00eacf252cb3862e4225dea44cdaaa"
+    },
+    {
+      "path": "tasks/Restart/login/login_terms_confirm.png",
+      "size": 5244,
+      "sha256": "cb7a3bc66af6b94778e4ad930e8f58c84b9699dec1af879e5f7a47526513d126"
     },
     {
       "path": "tasks/Restart/login/login_watch_video_cancel.png",
@@ -14935,8 +14973,8 @@
     },
     {
       "path": "tasks/Restart/login/ocr.json",
-      "size": 963,
-      "sha256": "27eae6de6a399727671da2073b6d4e04fceb91f5e9ebc30b3519582e801f492c"
+      "size": 926,
+      "sha256": "a13477517811fc85da364b5cdd547f016b67b4e9443be8698837a4d2fa795eda"
     },
     {
       "path": "tasks/Restart/login.py",
@@ -14945,8 +14983,8 @@
     },
     {
       "path": "tasks/Restart/script_task.py",
-      "size": 3575,
-      "sha256": "1e09335f1220fe0b4ff8112bb855a42f3e06a3cdd3d452958c651ce0f819f4ce"
+      "size": 4457,
+      "sha256": "59a2dbca96f4d5cb197ca405abe399af6edf46535e1f6a28f94c9bc66db3adbf"
     },
     {
       "path": "tasks/Restart/server_update.py",
@@ -15800,8 +15838,8 @@
     },
     {
       "path": "tasks/Script/config_device.py",
-      "size": 5189,
-      "sha256": "9b11cb873339c18307de571c1c92373c53f3d1014f74c6ec9a40487d13c6aef0"
+      "size": 5801,
+      "sha256": "bc6e31656325979ad31ade41e1115bf39a38e1b032f17c3978a66731088a7c4d"
     },
     {
       "path": "tasks/Script/config_error.py",
@@ -17790,8 +17828,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 66342,
-      "sha256": "7996c83b506c209550f84cbf7a35c9cccc78874d1dc147709be9225ceef441a4"
+      "size": 66676,
+      "sha256": "ac98c5004fc3b9cf61fb26b59387786400b0a3d0c0e1b6d07fb055fe18c6a52c"
     },
     {
       "path": "deploy/adb.py",
@@ -17865,8 +17903,8 @@
     },
     {
       "path": "script.py",
-      "size": 29978,
-      "sha256": "28a25becd7dedcc468a5759615c60e6368d916c2aa78bc5373aee3b8b6f7ec3c"
+      "size": 31623,
+      "sha256": "d4fc1eed190bbf49e0fb0bdc9a2b800b6124a143019c4a24ce93a3889cdd9ff3"
     },
     {
       "path": "dev_tools/assets_test.py",

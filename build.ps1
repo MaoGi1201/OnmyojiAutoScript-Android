@@ -27,12 +27,17 @@ if (-not $SkipRuntime) {
     }
     $taskRuntimeZip = Join-Path $taskRoot 'app\src\main\assets\runtime\oas-runtime.zip'
     if (Test-Path -LiteralPath (Join-Path $OasSource 'script.py')) {
-        & $taskPython (Join-Path $taskRoot 'tools\check-runtime.py') --source $OasSource --quiet
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "运行时包缺失或过期，重新导出: $OasSource"
-            & $taskPython (Join-Path $taskRoot 'tools\export-runtime.py') --source $OasSource
-            if ($LASTEXITCODE -ne 0) { throw '运行时导出失败' }
-        }
+        # check-runtime 用 stderr 报 stale，在 Stop 下会中断脚本，这里只按退出码判。
+        $taskSavedEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $taskPython (Join-Path $taskRoot 'tools\check-runtime.py') --source $OasSource --quiet
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "运行时包缺失或过期，重新导出: $OasSource"
+                & $taskPython (Join-Path $taskRoot 'tools\export-runtime.py') --source $OasSource
+                if ($LASTEXITCODE -ne 0) { throw '运行时导出失败' }
+            }
+        } finally { $ErrorActionPreference = $taskSavedEap }
     } elseif (-not (Test-Path -LiteralPath $taskRuntimeZip)) {
         throw "未找到 OAS 源目录（$OasSource）且缺少运行时包，请通过 -OasSource 指定 OAS 仓库"
     } else {
