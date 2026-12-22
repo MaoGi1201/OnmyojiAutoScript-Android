@@ -844,3 +844,18 @@ OAS `5d73a2c6 refactor(i18n)`：翻译改为后端单源 `assets/i18n/zh-CN.json
   - `tools/publish_gitee.py`：改写 Gitee 清单时清掉 `fallback*` 字段，避免残留旧 tag 地址。
 - **构建发布**：`versionCode 31` / `1.0.19-jp`；`build.ps1 -Release` 成功（单测 37 例 + lintDebug；同时修复 `build.ps1` 在 `gradlew.bat` 输出 javac 弃用警告（stderr）时被 `$ErrorActionPreference='Stop'` 中断、未复制 dist 的问题）；`dist/OASA-1.0.19-jp.apk`（315,070,271B，sha256 `6cc0b0fb…`）；runtime 同 1.0.17（`2026.12.20.1445`，sha256 `a5aaadec…`，OAS `27659f7` dirty=false）。删除旧 Gitee `v1.0.17-jp`（id 1475428）后双通道发布 `v1.0.19-jp`：Gitee 4 分片 + GitHub 整包，线上 `update.json` 与资产均校验 HTTP 200；GitHub `releases/latest` 与 Gitee latest 均为 `v1.0.19-jp`。`tools/hot-update.ps1` 改为调用 `publish_both.py`，默认发双通道。
 - **迁移说明**：1.0.18 及以前版本内置的是 Gitee 源，不会自动跨到 GitHub；安装 1.0.19-jp 后旧 prefs 里的 Gitee 默认地址会自动迁移为 GitHub 主源。GitHub 资产下载会 302 到 `objects.githubusercontent.com`，国内网络不稳时可依赖清单里的 Gitee 备源字段或设置 ghproxy 镜像前缀。
+
+### Step 28（页面加载/过场偶发「虚拟屏没有有效新画面」）— 2026-12-22
+
+- **现象**：1.0.19-jp 运行 `DailyTrifles` 时，在庭院事务点「完了」并返回主界面后，报 `IllegalStateException: 虚拟屏没有有效新画面`，任务中止；现场截图停在带加载转圈的庭院事务页（内容基本静止的加载/过场画面），点击后约 11.6 秒才抛错（约两次 5 秒取帧超时）。
+- **根因**：取帧链路把「虚拟屏没有新合成帧」当成「没有有效画面」：
+  - `DeviceBridge.awaitCapture()` 只等 `captureSequence` 变化，5 秒等不到就抛错；
+  - `hardware_capture.cpp` 的 `readHardwareFrame` 丢弃 `elapsedMillis() - frame.time > 5000` 的帧，且 `HardwareFramePipeline` 重试 4.9 秒后放弃；
+  - 回退渲染路径 `DisplayRenderer.renderCapture()` 在 `now - lastComposition > 5000` 时直接 return。
+  - SurfaceFlinger 对虚拟屏只在内容变化时送新 buffer；加载/过场画面静止超过 5 秒就没有新帧，但最后一帧仍然是当前屏幕内容，被判过期后任何截图都超时，偶发表现为「丢失虚拟屏」。
+- **修复**：
+  - `app/src/main/native/hardware_capture.cpp`：`readHardwareFrame` 去掉 5 秒过期判定，只要求 `frame.image` 存在，静止画面持续复用最后一帧（时间戳按本次读取刷新）；任务搬回/重建时仍由 `invalidateHardwareFrame` 清空并等待真正的新帧。
+  - `DisplayRenderer.java`：去掉 `now - lastComposition > 5000` 拦截，静止时允许按需回读最后合成的纹理；`lastComposition == 0`（从未合成）仍会等待。
+  - `build.ps1`：`check-runtime.py` 的 stderr 提示同样降级为 Continue（避免 stale 时构建脚本被 PowerShell `Stop` 中断）。
+- **同步 OAS**：OAS `fix-jp` 新提交 `9c83952`（AutoStory 跳过按钮改日文 OCR 识别、图像服务版本不一致提示重启、ROI 外扩仅桌面独显进程）重新导出 runtime（`sourceCommit 9c83952`、dirty=false、sha256 `12467a43…`、taskCount 62）；`golden_diff.py --update` 更新夹具（config export 新增 DMM 等桌面字段 + 错误日志时区随本机时区），31 例通过；`contract_test.py` 通过。
+- **构建发布**：`versionCode 32` / `1.0.20-jp`；`build.ps1 -Release` 成功（原生 `liboas_frames.so` 由 `build-frames` 重建，单测 37 例 + lintDebug 通过）；`dist/OASA-1.0.20-jp.apk`（315,057,875B，sha256 `6125bb77…`）；删除旧 Gitee `v1.0.18-jp`（id 1475653）后双通道发布 `v1.0.20-jp`：GitHub 整包 + Gitee 4 分片，线上 `update.json` 与资产校验 HTTP 200，GitHub `releases/latest` 与 Gitee latest 均为 `v1.0.20-jp`。
