@@ -1,12 +1,12 @@
 {
   "source": {
-    "sourceCommit": "9c83952",
+    "sourceCommit": "2f1437a",
     "branch": "fix-jp",
-    "committedAt": "2026-12-22",
-    "description": "feat(AutoStory): 跳过按钮统一改为OCR识别日文スキップ",
+    "committedAt": "2026-12-23",
+    "description": "fix(FindJade): 完善勾协查找与配置页实例选择",
     "dirty": false,
-    "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
+    "inputDigest": "85e7c4cdc171f0480a79bcc2f0f5d68750e2c0ca063b7ac713b8a1beeb815296"
   },
-  "archiveSha256": "12467a435ac72eac286163abcd79e43c383262f883f24664fa14391418f7d7f9",
-  "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
+  "archiveSha256": "5b84ce5c8675bcf1eede201749b3b837543519cc55dee581946a8578e40caeb7",
+  "inputDigest": "85e7c4cdc171f0480a79bcc2f0f5d68750e2c0ca063b7ac713b8a1beeb815296"
 }

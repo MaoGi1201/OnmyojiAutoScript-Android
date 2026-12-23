@@ -64,21 +64,21 @@
     "WeeklyTrifles"
   ],
   "taskCount": 62,
-  "fileCount": 3765,
-  "unpackedBytes": 69139344,
+  "fileCount": 3748,
+  "unpackedBytes": 68960410,
   "source": {
-    "sourceCommit": "9c83952",
+    "sourceCommit": "2f1437a",
     "branch": "fix-jp",
-    "committedAt": "2026-12-22",
-    "description": "feat(AutoStory): 跳过按钮统一改为OCR识别日文スキップ",
+    "committedAt": "2026-12-23",
+    "description": "fix(FindJade): 完善勾协查找与配置页实例选择",
     "dirty": false,
-    "inputDigest": "f843d9105c1b36c12a60c338f07b0a8c9fcb44742dfb1b1c7b288b6f3ff7e381"
+    "inputDigest": "85e7c4cdc171f0480a79bcc2f0f5d68750e2c0ca063b7ac713b8a1beeb815296"
   },
   "portabilityEdits": {
     "tasks/Component/SwitchAccount/switch_account.py": "from adbutils import device",
     "tasks/Quiz/script_task.py": "from module.device.screenshot import Screenshot"
   },
-  "archiveSha256": "12467a435ac72eac286163abcd79e43c383262f883f24664fa14391418f7d7f9",
+  "archiveSha256": "5b84ce5c8675bcf1eede201749b3b837543519cc55dee581946a8578e40caeb7",
   "thirdPartyImports": [
     "Crypto",
     "MNN",
@@ -343,8 +343,8 @@
     },
     {
       "path": "module/config/config_model.py",
-      "size": 45893,
-      "sha256": "1e4af7380cf0312382e13aa972ab6932c2043d643f29847e1a14a8099c794bc7"
+      "size": 47728,
+      "sha256": "3ffbe418bf299502ed7edc8e87a844b188d3aec77b0d6e3881197bf0a7d254c1"
     },
     {
       "path": "module/config/config_modify.py",
@@ -453,8 +453,8 @@
     },
     {
       "path": "module/device/dmm/browser.py",
-      "size": 22554,
-      "sha256": "6811848a16bf9698d46c20b539bfafc93dba089fd201af2d579b0986932e5b90"
+      "size": 30041,
+      "sha256": "90e84192651897402ad8307767a4785e1e98cec665a9da5def0f6a936ded1208"
     },
     {
       "path": "module/device/dmm/client.py",
@@ -883,8 +883,8 @@
     },
     {
       "path": "module/server/config_manager.py",
-      "size": 22549,
-      "sha256": "0bf1682161799c09a1eac08c689d8e50f21db0100ae00078d7163694fcb050b4"
+      "size": 22499,
+      "sha256": "d375970d6626981525d4fd06454a07b824b23a25875515921ba0b8aec7acc5cf"
     },
     {
       "path": "module/server/diagnostic.py",
@@ -2128,8 +2128,8 @@
     },
     {
       "path": "tasks/base_task.py",
-      "size": 36653,
-      "sha256": "b85bd811f780a9f318754a9fd6800f06e38406e9c88313e7c9ccd27c31295026"
+      "size": 36667,
+      "sha256": "99866a981e58fb7f8af8b78812640e151a9798d50335b66d278936ee202f310e"
     },
     {
       "path": "tasks/BondlingFairyland/assets.py",
@@ -7983,28 +7983,18 @@
     },
     {
       "path": "tasks/Component/SwitchAccount/assets.py",
-      "size": 7912,
-      "sha256": "d40ad1c8eaae40c0d85240c26bbda402d23a7c934630ba2f863cb54a1ef77278"
+      "size": 2046,
+      "sha256": "f8103f2709c05c19a465ab2ea65df24afed6348c6ea3aec5b47800006ee2457a"
     },
     {
       "path": "tasks/Component/SwitchAccount/click.json",
-      "size": 2091,
-      "sha256": "491a26f918f7b677d68e50f33b962cf138fe2861857db35cd826e08981712155"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/exit_game.py",
-      "size": 554,
-      "sha256": "6c15d610004878318574732886430679916655254229b7c37726b5b2b365cf36"
+      "size": 346,
+      "sha256": "650d69e03d22829ba6885967f571b56cc47c935f916db20c1240c20a37d171a0"
     },
     {
       "path": "tasks/Component/SwitchAccount/login_account.py",
-      "size": 16422,
-      "sha256": "d20671d7b08175c81ffb41113d1d2ed708ab11d7fb0b9d430bb246bfa093f662"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/ocr.json",
-      "size": 1791,
-      "sha256": "61927e4dd50dcc437d1d01bd86107a9f3beec8342d3d0d8c005ee3040179da3f"
+      "size": 1950,
+      "sha256": "e67ce9baa6a76021a092e8bb88615e8e09583fc647dadd9745e7eb27fe2ef7ed"
     },
     {
       "path": "tasks/Component/SwitchAccount/res/check_login_form.png",
@@ -8013,108 +8003,38 @@
     },
     {
       "path": "tasks/Component/SwitchAccount/res/image.json",
-      "size": 4005,
-      "sha256": "b210a9ebbf1cf1faf7d7a2d6c51fb1681666339847f9d29d06614b9a3de1b3bc"
+      "size": 1483,
+      "sha256": "034a05bb24a8e13557a89a059aa3ad4f4d33b78a35093bf06f889c101090463a"
     },
     {
-      "path": "tasks/Component/SwitchAccount/res/res_sa_check_select_svr_1.png",
-      "size": 13486,
-      "sha256": "818e37d91f2ed5f0739b008c52b67689722d03972cb2857cf31f4cf3f4e692fc"
+      "path": "tasks/Component/SwitchAccount/res/sa_jp_account_manage.png",
+      "size": 6805,
+      "sha256": "b67707e7cb0310b5c1ec6cf9bc94b9de3d0550a784d4d49bf03128cc80bfc5fa"
     },
     {
-      "path": "tasks/Component/SwitchAccount/res/res_sa_check_select_svr_2.png",
-      "size": 18639,
-      "sha256": "e531ec926d07d4cb97d7cf896dd69ae8b083c9c7a98341d39ab328bfaa614bd0"
+      "path": "tasks/Component/SwitchAccount/res/sa_jp_dmm_games.png",
+      "size": 3550,
+      "sha256": "721408e6b52b912079d503552995947ca574585252dc6471ae730ca7ce36bb9e"
     },
     {
-      "path": "tasks/Component/SwitchAccount/res/res_sa_login_form_android.png",
-      "size": 11809,
-      "sha256": "5378dd792693a95801e7effd6c418da37fb35be3d8db25d3b2609a981cadf8a8"
+      "path": "tasks/Component/SwitchAccount/res/sa_jp_switch_account_title.png",
+      "size": 6016,
+      "sha256": "ce85694719fb2bf15811fa418f75a10e1873ba63cd388c3fc5d61bca92671bf8"
     },
     {
-      "path": "tasks/Component/SwitchAccount/res/res_sa_login_form_apple.png",
-      "size": 7436,
-      "sha256": "8714cd981ef0ead840fbab696122633349830c9d19ce44caa2a6d5562af4b6c9"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_.png",
-      "size": 18360,
-      "sha256": "6bd933437a15d6df96ad5d1cb78f0ef7b5137a13913643a54658e6b1de29f3bb"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_account_drop_down_add_account.png",
-      "size": 4174,
-      "sha256": "f9b4528164a2dbb15cbc21ce420ad4c61e11ae960b39e2950f2057a272b77106"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_account_drop_down_closed.png",
-      "size": 836,
-      "sha256": "23bfe7e81db019a69f9b14264612deb31f8b70025284bd98a4cb06765b2ce96b"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_account_drop_down_opened.png",
-      "size": 477,
-      "sha256": "712622e3bc0e6d2c5a94b82325a4010b28302c30549be95f4b107b05e7cec27c"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_account_login_btn.png",
-      "size": 2312,
-      "sha256": "25a818d8ab9126887adee2442d3a7b94f5f579b78966ffe44ef0db93119d1f73"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_check_select_svr.png",
-      "size": 6754,
-      "sha256": "b5a387f775fd0a718c1acf92b211ab23d37d03c452e6bb91b8c35d7af74c7cf9"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_login_form_android.png",
-      "size": 3991,
-      "sha256": "d5df9e2329071d9201b49cf7bb5ad02adc3d929b69b7c1dcc93bcfdde2603861"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_login_form_apple.png",
-      "size": 4062,
-      "sha256": "6bf684e3f9f3104cd84c11cdfb863921039e4be5ad9ebfb06ba1f5de2270f2ba"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_netease_game_logo.png",
-      "size": 15630,
-      "sha256": "643560fa6efff77b79ff7f23eae10ca979e09dcdb0a90d83cf98669a4cc6221f"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_switch_account_btn.png",
-      "size": 2946,
-      "sha256": "1c1d3afb24a4aecefbd6930f8a4634b00c2c42a49128747ee1ff3ea588a1c567"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_user_center.png",
-      "size": 8787,
-      "sha256": "d43907e5a533a5c86a2ff106d91b36218cd3fbb8b43a393c99de7bb218c31cf4"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_user_center_copy_btn.png",
-      "size": 1073,
-      "sha256": "d0573e3fba5bbcccda490066c129832b0cd8e4928fbb6c8f8c14f564283e9d25"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/res/sa_user_center_profile.png",
-      "size": 5807,
-      "sha256": "8d9ec95c2cf80cdce2f8b1409da88aed3d172fffba2ce186ccff17a1d97540ca"
-    },
-    {
-      "path": "tasks/Component/SwitchAccount/swipe.json",
-      "size": 410,
-      "sha256": "0fb850f699666cd455f5fb75e85cd1fa60f0788fb3fc370b8ca4f867a22b56d0"
+      "path": "tasks/Component/SwitchAccount/res/sa_jp_user_manage.png",
+      "size": 12249,
+      "sha256": "64e3d6316d9ab9d7071a60623c19ffa57ea9aea893b4795c7b5a9dc616fcb6e7"
     },
     {
       "path": "tasks/Component/SwitchAccount/switch_account.py",
-      "size": 2263,
-      "sha256": "aaba1abfee62b84166efcdb5d9a1c2dac5de076d66f54c6c753a25871df9efcf"
+      "size": 2058,
+      "sha256": "bbae541e046247f2f0862ba550966335d2af4e38780bb6d63c20e6a38ba36b80"
     },
     {
       "path": "tasks/Component/SwitchAccount/switch_account_config.py",
-      "size": 1896,
-      "sha256": "08a87b218a9b7ece9f63e153ae088b88c50a2c67e618b9cbca448d00f84929a9"
+      "size": 687,
+      "sha256": "04cd5adea1252bb325b9edc24ca222f0650f417dd9622f3b11dd95edd2e14507"
     },
     {
       "path": "tasks/Component/SwitchOnmyoji/assets.py",
@@ -8308,13 +8228,13 @@
     },
     {
       "path": "tasks/CustomTask/config.py",
-      "size": 8290,
-      "sha256": "fbc2335566b5943c5bd60da1880eef0e1593c52048e70ffaed887b8218af3d24"
+      "size": 8049,
+      "sha256": "87e444150ab39a0e42473dd897253382a1d64a8d777ddc33952edbad7e1d994d"
     },
     {
       "path": "tasks/CustomTask/script_task.py",
-      "size": 4767,
-      "sha256": "f268b09d2e3952bf88115507f9c13000fc994e5a775ac8a6c6615fcc165eaa70"
+      "size": 4500,
+      "sha256": "6bb8f849a1f859dbc626937e62de8acb6addddeebbfd2f436da96a9fa448a7bd"
     },
     {
       "path": "tasks/DailyTrifles/assets.py",
@@ -10508,18 +10428,18 @@
     },
     {
       "path": "tasks/FindJade/config.py",
-      "size": 6263,
-      "sha256": "961bbface26ce45c0646941207d932f2a8e8ec2cc438fa12462a33048f9a6efa"
+      "size": 6930,
+      "sha256": "292fe0136665bc1ab9578960a77aa939df62438ddf08696e6e9a132da1ab07a3"
     },
     {
       "path": "tasks/FindJade/script_task.py",
-      "size": 4203,
-      "sha256": "94c58c3b5236843d0f87f9d41128488681698d7b173914cb71fb0e5bfbc19739"
+      "size": 8977,
+      "sha256": "6681a29c7a6183afa1694543b6de87e00339ac28e6961404e742b2b1c2cdc600"
     },
     {
       "path": "tasks/FindJade/WantedQuestsEx.py",
-      "size": 1080,
-      "sha256": "ce822bf8274fe73f31731388c688f8dc3c1a6de146ff15cd1f88188d2874f26d"
+      "size": 2202,
+      "sha256": "f948ea87547ea8357add58e775f2ddbac8e90a8089fd5d3b96776cd1bb8c6c95"
     },
     {
       "path": "tasks/FloatParade/assets.py",
@@ -10874,7 +10794,7 @@
     {
       "path": "tasks/GameUi/assets.py",
       "size": 22351,
-      "sha256": "da2c469c7cde434789117f12c71f3aa18e0cb2b5b273e05bec2d723286424828"
+      "sha256": "e916a74cd761c6ec7cfc1b07c69a9a3c9dc9ab9bdb07e9556a8808de302af0e1"
     },
     {
       "path": "tasks/GameUi/chess_battle.py",
@@ -10929,7 +10849,7 @@
     {
       "path": "tasks/GameUi/page/image_main.json",
       "size": 8152,
-      "sha256": "b1411eaa8ac503ae8ee0cb176b016ee5ade9f7978f2b64bc0d701804abbe850b"
+      "sha256": "41da9a92d66dd035dd122e71f37092bf97790bceace74a9fd14cfe603807b9bd"
     },
     {
       "path": "tasks/GameUi/page/image_name.png",
@@ -11543,8 +11463,8 @@
     },
     {
       "path": "tasks/GlobalGame/assets.py",
-      "size": 4835,
-      "sha256": "38de905be6e4b041fb6debd363978117c30e4314dc40a9de6e8d04681c312387"
+      "size": 4839,
+      "sha256": "f8711e8866dd8791fc03ac5f810bacaee56740dfad488f79c6461108eaebcb90"
     },
     {
       "path": "tasks/GlobalGame/config.py",
@@ -11588,8 +11508,8 @@
     },
     {
       "path": "tasks/GlobalGame/gg/gg_g_accept.png",
-      "size": 4783,
-      "sha256": "906c4b0e85f55ccde805a48c9fb1766963d91582980d7a22efeb6e4fef84b552"
+      "size": 4705,
+      "sha256": "5b1b7b2d015b2457f5585e7c1d10f9911e8d97b4422a434fe42c4cd73f64e23c"
     },
     {
       "path": "tasks/GlobalGame/gg/gg_g_cat_food.png",
@@ -11613,8 +11533,8 @@
     },
     {
       "path": "tasks/GlobalGame/gg/gg_g_reject.png",
-      "size": 5193,
-      "sha256": "34b932c866430560be707fd4115474511eeaf7ef3ff9bef5b2f525d1d3b83269"
+      "size": 4929,
+      "sha256": "decfe58d79d7c378162b92ae811be2fedab9514517eccff6162f3321f446dc44"
     },
     {
       "path": "tasks/GlobalGame/gg/gg_network_abnormal.png",
@@ -11633,8 +11553,8 @@
     },
     {
       "path": "tasks/GlobalGame/gg/image.json",
-      "size": 2427,
-      "sha256": "50473def730e51462318ed8621c5e8c98e7d0bc91284aac4b221d25dbaa2547f"
+      "size": 2432,
+      "sha256": "84e516b0367bfe5da90a73fc15e5eb6d10ad73ffa633546432120b9e855acf07"
     },
     {
       "path": "tasks/GlobalGame/ui/click.json",
@@ -17318,8 +17238,8 @@
     },
     {
       "path": "tasks/WantedQuests/assets.py",
-      "size": 15880,
-      "sha256": "2a9c9271883eb8efc33987dc6038eeeaa0bde9539a6a9390894634a15c5250e1"
+      "size": 15966,
+      "sha256": "c1d0e10fb5465138c6f753d35d0e3935e79fa3310e8da5fa86f21b0cc3f1d22a"
     },
     {
       "path": "tasks/WantedQuests/chanllenge/chanllenge_wqc_fire.png",
@@ -17353,23 +17273,38 @@
     },
     {
       "path": "tasks/WantedQuests/invite/image.json",
-      "size": 8477,
-      "sha256": "0fa26d3bf52b46fbe71847c55466910eb858e0e074cb472387fc30ebaee73321"
+      "size": 8740,
+      "sha256": "22506c50bf9225f95dd9c062f03bb759bb6b3e6a90685e3b44ba97c2cda6d799"
     },
     {
       "path": "tasks/WantedQuests/invite/invite_wq_invite_1.png",
-      "size": 3142,
-      "sha256": "0c78034521c6d969ef3f35e9a723c1a92fefad3deb7cfb38974c4a39c2f5f04d"
+      "size": 3161,
+      "sha256": "93156f064aede9bb59a13d5a923acf3684f54bf3cd8fab931030c9ba4988142b"
+    },
+    {
+      "path": "tasks/WantedQuests/invite/invite_wq_invite_1_bk.png",
+      "size": 2561,
+      "sha256": "6fd2b26371ce15b706753cde5bfefc7d80d67f08d722cf98cfc83c4a9c5304ec"
     },
     {
       "path": "tasks/WantedQuests/invite/invite_wq_invite_2.png",
-      "size": 2978,
-      "sha256": "a1689d030994b42e88af9c66a720687259a304dbd6eb8024150c4142f290da37"
+      "size": 3161,
+      "sha256": "93156f064aede9bb59a13d5a923acf3684f54bf3cd8fab931030c9ba4988142b"
+    },
+    {
+      "path": "tasks/WantedQuests/invite/invite_wq_invite_2_bk.png",
+      "size": 1995,
+      "sha256": "2f478bce8d2fc742645ba1e6fc8992557b3b9d1f5c854d7d8d045601b48ce7cb"
     },
     {
       "path": "tasks/WantedQuests/invite/invite_wq_invite_3.png",
-      "size": 2738,
-      "sha256": "9d6c97d350e8dc0f6e3c54468c4a75da5af6cbbd295d2b745081301d94b848d3"
+      "size": 3161,
+      "sha256": "93156f064aede9bb59a13d5a923acf3684f54bf3cd8fab931030c9ba4988142b"
+    },
+    {
+      "path": "tasks/WantedQuests/invite/invite_wq_invite_3_bk.png",
+      "size": 2487,
+      "sha256": "e3262cc25f116dc20f7ce7c702a4cde28b0fca5407ca1332b9853728cb9b5941"
     },
     {
       "path": "tasks/WantedQuests/invite/ocr.json",
@@ -17378,28 +17313,28 @@
     },
     {
       "path": "tasks/WantedQuests/invite/wq_cooperation_type_cat_food.png",
-      "size": 10114,
-      "sha256": "59eeda25897cfed1c97b796296126df9485d70d9382745896c8ed0dc09ba2531"
+      "size": 4880,
+      "sha256": "40de664e719fbe867740ac35f904d68c42fd05f5324587364bad468359e717dd"
     },
     {
       "path": "tasks/WantedQuests/invite/wq_cooperation_type_dog_food.png",
-      "size": 7905,
-      "sha256": "5bc2bf0891f54df6a27a0d0830d79cc6562da3186e803e3f9f6648af89f7e65a"
+      "size": 3786,
+      "sha256": "3860f5645ff2257549d04152fed70823390a69f3a550ba8b6651aac4e378c0e1"
     },
     {
       "path": "tasks/WantedQuests/invite/wq_cooperation_type_gold.png",
-      "size": 8697,
-      "sha256": "4cb534b74450cbd006bdddd3175eceba708b5d30883408925659f6a2ac1a7a12"
+      "size": 4304,
+      "sha256": "c244f4ad3ceb08339ee204249d5b6545d2a0679e05792ff40f8bda75d239d627"
     },
     {
       "path": "tasks/WantedQuests/invite/wq_cooperation_type_jade.png",
-      "size": 8834,
-      "sha256": "9b869302c8524624498ccb5d9ea393c547c0d19f51e892284257499820924159"
+      "size": 4008,
+      "sha256": "8ae8902c46d38301b2b82fa8c38555b78f66653dbe82b78565c1a37a62433bfd"
     },
     {
       "path": "tasks/WantedQuests/invite/wq_cooperation_type_sushi.png",
-      "size": 8473,
-      "sha256": "0827c3a9e27ff913adb840e15f782859e41a91bcd989975a573f0cad56df5a24"
+      "size": 3726,
+      "sha256": "78cc4f86393e7bc3aca0dd5b405d3f242d5e7b32e1ad59d747fd9f4a100e0b8d"
     },
     {
       "path": "tasks/WantedQuests/invite/wq_invite_cancel.png",
@@ -17438,23 +17373,23 @@
     },
     {
       "path": "tasks/WantedQuests/script_task.py",
-      "size": 40012,
-      "sha256": "11a33b3b87bd003ba83db40e455dc4c2976b38bcaa6a33f7dfabb3fed261a24b"
+      "size": 44039,
+      "sha256": "8d37b820ab2bea21ec5e8d59702ec0a3dce9318cebc1f83ae4fde6dd64c3dc7f"
     },
     {
       "path": "tasks/WantedQuests/wq/click.json",
-      "size": 538,
-      "sha256": "a2b7e5ef5c4acf88e93d70a64c127f8d7da253c7ae1979800c66b204504d3374"
+      "size": 340,
+      "sha256": "62f92cbb45470631a520153a5c1445c840ef365fb5a9006d6eeb60cfa022eabc"
     },
     {
       "path": "tasks/WantedQuests/wq/image.json",
-      "size": 4604,
-      "sha256": "7e5868e8b04eace8ee86c6814ab2ea52696ec7495f1c3360e105824e9ecfc21f"
+      "size": 3939,
+      "sha256": "fb307443a91ae7a303ca3ab4939c586c2252de6c5fbbcae258d5c1f7c9728ce8"
     },
     {
       "path": "tasks/WantedQuests/wq/ocr.json",
-      "size": 2512,
-      "sha256": "2be2d8e4f987e1fa25971629ae7c2cdcd6b0d49ffd05f13ccbf11bcdad1e1cee"
+      "size": 2621,
+      "sha256": "5b1bf7f07dd1c610c02eaf24332cc1cbe44ef879ad7d2324e22441fec5194e07"
     },
     {
       "path": "tasks/WantedQuests/wq/se_image.json",
@@ -17468,28 +17403,33 @@
     },
     {
       "path": "tasks/WantedQuests/wq/wq_goto_1.png",
-      "size": 8271,
-      "sha256": "52d7e0ebcdf15028bf14188cd769d4b9664050696378813aaad1b7946f64dc38"
+      "size": 5344,
+      "sha256": "3d18e8483118f47e29b1e3a95b58bbee06af1973a89574d9f8db02bc2ecdcfb6"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_goto_2.png",
-      "size": 8031,
-      "sha256": "e11185d207a3e112b396c597320214d5ada0e2a0aa898a16a9a3ef8adce50c8b"
+      "size": 5286,
+      "sha256": "3e9c072ad6dbe51eb85d636ac9fc840114ae85a06595712e5f5ba211bcbe1f5a"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_goto_3.png",
-      "size": 6453,
-      "sha256": "17bcdab9312bfd917ee2c121bc0cd8f4ca81f909c0432f62bb9bd40bc16a6150"
+      "size": 5587,
+      "sha256": "64b6b8034beb0169eb66b7e1bd89597ba0e07d267215ba3f95c88d783371d978"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_goto_4.png",
-      "size": 7613,
-      "sha256": "7389cf9b4a9bb739bf3b8913a0535ff878268a7666699c1a3e5173df0c26fb19"
+      "size": 5010,
+      "sha256": "ac6fcdaedce825e092d9f8d896ca9e112fc10eb706ae6c542d4a6a9ae01c4da3"
+    },
+    {
+      "path": "tasks/WantedQuests/wq/wq_goto_exploration.png",
+      "size": 4320,
+      "sha256": "df675dafb4299f73da06949bfb03c83e8e477d6c3093429d694af69d80ef44b0"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_list_top_bottom_check.png",
-      "size": 725,
-      "sha256": "5424e3263352fe9d5624d6633261208800ef114dfb411717603eb4e1b6014547"
+      "size": 2275,
+      "sha256": "1f8ca1ddb6b636de947ee6ae6eb5948adce04b7e1ce27cd151d9819265ad9582"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_soul_fire.png",
@@ -17497,59 +17437,34 @@
       "sha256": "35ebb81ddf4eb13890197c0a7391d382498a53cc9c9224d242a72c91c84b1786"
     },
     {
-      "path": "tasks/WantedQuests/wq/wq_tarce_disenable.png",
-      "size": 16384,
-      "sha256": "e662c747eea46aae8f8bbf896ced670e4513b585c25b85b7efd01c11ca9609d7"
-    },
-    {
       "path": "tasks/WantedQuests/wq/wq_trace_disable.png",
-      "size": 17208,
-      "sha256": "63604e4ebcb4f0556f48459ecf7cd4777ce77919a20bd6776bd5f079248418d2"
+      "size": 13881,
+      "sha256": "d1dff0d20757cf7371feb800aaf00477eb184ce420e7b8e47dbaf19c799ebe55"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_trace_enable.png",
-      "size": 15586,
-      "sha256": "fb9a70c8756c943b194e7873141957f5142e8422968a9c31b607826e966bfe28"
+      "size": 12698,
+      "sha256": "c014533a0b2565e93b10c96cda7232f54dde641ace2b55f019332b53669ec5d9"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_trace_false.png",
-      "size": 1644,
-      "sha256": "4b95c81bf7895f7f746a96b7dc035e80c1c3464e26cb5f6cd874599f852ebef1"
+      "size": 14076,
+      "sha256": "970306d7d1b664a20e34db517763e0fe1ca9ab9590ed19791b782c6afd723be2"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_trace_one_check_opened.png",
-      "size": 15532,
-      "sha256": "5b891018e763247365a89e4564c8182240d0772f7482a07b8f3584817fb77b51"
-    },
-    {
-      "path": "tasks/WantedQuests/wq/wq_trace_one_disable.png",
-      "size": 2903,
-      "sha256": "12f097bc18bf7e96d1f16cb22fee76029903f64d52a596749d073926c1975848"
-    },
-    {
-      "path": "tasks/WantedQuests/wq/wq_trace_one_enable.png",
-      "size": 4111,
-      "sha256": "276caa9d72658ee62791a10ec746f1479be1dbe42aca503cd5becb0c8269cb69"
+      "size": 3478,
+      "sha256": "a4a9327f449b0c369bd02476c41c2866a4eed9e56c127908e7847d5456130fa7"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_trace_one_realworld.png",
-      "size": 22523,
-      "sha256": "32464ed048d67e9b51f65dbe2bf938af977bf30fe474f8de5634f047fba1361a"
-    },
-    {
-      "path": "tasks/WantedQuests/wq/wq_trace_true.png",
-      "size": 1960,
-      "sha256": "ae424cb8c1bac49353294f5631cf629bb4fccf505027bdbaceb95bfb04d52570"
+      "size": 5225,
+      "sha256": "ed6733eb7e1e8ff18196a17e91c23a9bbda79e1e428dd8ed9179bd597ab95839"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_wq_box.png",
       "size": 3715,
       "sha256": "91b52148af1cf6d43de6486fd9b0ad6e7982b33a345993a9c4bbd737cc6bab1b"
-    },
-    {
-      "path": "tasks/WantedQuests/wq/wq_wq_check_task.png",
-      "size": 3318,
-      "sha256": "3bf98e75adbe2c118f6f2a68850eebc66480ed00a0e436b1db2898d1aa138647"
     },
     {
       "path": "tasks/WantedQuests/wq/wq_wq_d1111.png",
@@ -17828,8 +17743,8 @@
     },
     {
       "path": "assets/i18n/zh-CN.json",
-      "size": 66676,
-      "sha256": "ac98c5004fc3b9cf61fb26b59387786400b0a3d0c0e1b6d07fb055fe18c6a52c"
+      "size": 66578,
+      "sha256": "9f85b57360d91208cafde88f733bcfd3d8c10b902725c916af5f54de7b5ada30"
     },
     {
       "path": "deploy/adb.py",
