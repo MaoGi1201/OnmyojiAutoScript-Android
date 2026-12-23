@@ -517,6 +517,9 @@ def main() -> int:
                 if isinstance(name, str):
                     menu_tasks.append(name)
         missing_keys = {}
+        # OAS 会把 config 目录下的实例配置名动态注入这两个字段的 enumEnum（下拉选择），
+        # 选项来自用户的配置名而不是翻译表，不能要求它们出现在 zh-CN labels 里。
+        dynamic_enum_fields = {'instance', 'cooperation_script'}
         for task in dict.fromkeys(menu_tasks):
             groups = ok(engine, 'GET', f'/android/{task}/args')
             for group, items in groups.items():
@@ -525,7 +528,8 @@ def main() -> int:
                     keys.append(item.get('name'))
                     if item.get('description'):
                         keys.append(item['description'])
-                    keys.extend(item.get('enumEnum') or [])
+                    if item.get('name') not in dynamic_enum_fields:
+                        keys.extend(item.get('enumEnum') or [])
                 for key in keys:
                     if not key:
                         continue
